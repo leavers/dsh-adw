@@ -41,7 +41,6 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── src/                  # Zig sources and Blueprint templates
 ├── .gitignore
 ├── .githooks/            # pre-commit and pre-push Git hooks
-├── .gtrconfig            # git-gtr worktree location
 ├── .worktreeinclude      # local files copied into a new worktree
 ├── AGENTS.md
 ├── README.md
@@ -51,7 +50,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 └── justfile
 ```
 
-`.gtrconfig` points `git gtr` at `../.worktrees/dsh-adw`; `.worktreeinclude` lists the local files copied into a new worktree. [src/AGENTS.md](src/AGENTS.md) lists the source files and the coding rules for them.
+The local git config key `gtr.worktrees.dir` points `git gtr` at `../.worktrees/dsh-adw`; set it once per clone with `git config --local gtr.worktrees.dir ../.worktrees/dsh-adw`. `.worktreeinclude` lists the local files copied into a new worktree. [src/AGENTS.md](src/AGENTS.md) lists the source files and the coding rules for them.
 
 ## Constraints
 

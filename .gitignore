@@ -7,3 +7,4 @@ scripts/just/.venv/
 scripts/just/.ruff_cache/
 __pycache__/
 .pytest_cache/
+.gtrconfig
