@@ -35,6 +35,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── po/
 │   └── native/           # gettext template and Chinese catalog
 ├── scripts/
+│   ├── code-health/      # vendored repository structure checker
 │   ├── just/             # Python worktree helper used by the justfile
 │   └── i18n.sh           # extract and check native catalogs
 ├── src/                  # Zig sources and Blueprint templates
@@ -45,6 +46,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── README.md
 ├── build.zig
 ├── build.zig.zon
+├── code-health.toml      # repository-specific code-health thresholds
 └── justfile
 ```
 
@@ -69,6 +71,9 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 ```sh
 just build # compile and install into zig-out/
 just format # format Zig, Blueprint, Python, TOML, and shell files
+just code-health check # run the repository structure checker
+just check-py # lint and type-check the helper packages
+just test-code-health # run the code-health test suite
 just i18n-update # refresh the gettext template after changing a string
 just i18n-check # verify the gettext template and catalogs
 zig build test # run the URL unit test

@@ -28,6 +28,7 @@ pub const Application = extern struct {
         window: ?*Window = null,
     };
 
+    /// Installs the application virtual methods and dispose hook.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         gio.Application.virtual_methods.startup.implement(class, &startup);
@@ -36,18 +37,22 @@ pub const Application = extern struct {
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
+    /// Returns the private application state.
     pub fn state(self: *Self) *State {
-        return template.state(Self, self);
+        return template.stateOf(Self, self);
     }
 
+    /// Returns the application as its Adw base type.
     pub fn native(self: *Self) *adw.Application {
         return gobject.ext.as(adw.Application, self);
     }
 
+    /// Initializes the private state for a new application instance.
     fn init(self: *Self, _: *Class) callconv(.c) void {
         self.state().* = .{};
     }
 
+    /// Creates the application with command-line handling enabled.
     pub fn create() !*Self {
         return gobject.ext.newInstance(Self, .{
             .@"application-id" = names.app_id,
@@ -55,15 +60,18 @@ pub const Application = extern struct {
         });
     }
 
+    /// Runs the GTK application main loop.
     pub fn run(self: *Self, argc: c_int, argv: [*][*:0]u8) c_int {
         return gio.Application.run(gobject.ext.as(gio.Application, self), argc, argv);
     }
 
+    /// Drops the application reference and releases registered resources.
     pub fn release(self: *Self) void {
         self.cleanup();
         gobject.Object.unref(@ptrCast(@alignCast(self)));
     }
 
+    /// Loads resources, icons, and actions after GTK startup.
     fn startup(self: *Self) callconv(.c) void {
         gio.Application.virtual_methods.startup.call(Class.parent, gobject.ext.as(Parent, self));
         self.prepareResources() catch |err| {
@@ -75,10 +83,12 @@ pub const Application = extern struct {
         self.registerActions();
     }
 
+    /// Presents the window for a plain activation.
     fn activate(self: *Self) callconv(.c) void {
         self.showWindow(null);
     }
 
+    /// Forwards an HTTP(S) URL from a command line to the window.
     fn commandLine(self: *Self, cmdline: *gio.ApplicationCommandLine) callconv(.c) c_int {
         var argc: c_int = 0;
         const argv = gio.ApplicationCommandLine.getArguments(cmdline, &argc);
@@ -92,16 +102,18 @@ pub const Application = extern struct {
         return 0;
     }
 
+    /// Creates or reuses the window and loads the requested URL.
     fn showWindow(self: *Self, target: ?[*:0]const u8) void {
         const data = self.state();
         const had_window = data.window != null;
         const window = data.window orelse blk: {
-            const created = Window.create(self) catch |err| {
+            const created = Window.create(self.native()) catch |err| {
                 std.debug.print("Cannot create window: {s}\n", .{@errorName(err)});
                 gio.Application.quit(gobject.ext.as(gio.Application, self));
                 return;
             };
             data.window = created;
+            _ = Window.signals.closed.connect(created, *Self, onWindowClosed, self, .{});
             break :blk created;
         };
 
@@ -116,6 +128,7 @@ pub const Application = extern struct {
         }
     }
 
+    /// Registers the embedded GResource bundle and its base path.
     fn prepareResources(self: *Self) !void {
         var err: ?*glib.Error = null;
         const bytes = glib.Bytes.newStatic(resources.data.ptr, resources.data.len);
@@ -132,6 +145,7 @@ pub const Application = extern struct {
         gio.Application.setResourceBasePath(gobject.ext.as(gio.Application, self), names.resource_base_path);
     }
 
+    /// Adds the bundled icon path and sets the default icon.
     fn installIcons(self: *Self) void {
         _ = self;
         if (gdk.Display.getDefault()) |display| {
@@ -140,6 +154,7 @@ pub const Application = extern struct {
         gtk.Window.setDefaultIconName(names.app_id);
     }
 
+    /// Registers application-wide actions.
     fn registerActions(self: *Self) void {
         actions.add(Self, self, gobject.ext.as(gio.ActionMap, self), .{
             .name = "color-scheme",
@@ -148,6 +163,12 @@ pub const Application = extern struct {
         });
     }
 
+    /// Clears the window pointer when the window closes.
+    fn onWindowClosed(_: *Window, data: *Self) callconv(.c) void {
+        data.state().window = null;
+    }
+
+    /// Applies the requested color scheme to the style manager.
     fn onColorScheme(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         _ = data;
         const value = glib.Variant.getString(parameter.?, null);
@@ -160,6 +181,7 @@ pub const Application = extern struct {
         adw.StyleManager.setColorScheme(adw.StyleManager.getDefault(), scheme);
     }
 
+    /// Unregisters resources and clears window state.
     fn cleanup(self: *Self) void {
         const data = self.state();
         if (data.resource) |resource| {
@@ -170,6 +192,7 @@ pub const Application = extern struct {
         data.window = null;
     }
 
+    /// Releases resources and chains to the parent dispose.
     fn dispose(self: *Self) callconv(.c) void {
         self.cleanup();
         gobject.Object.virtual_methods.dispose.call(Class.parent, gobject.ext.as(Parent, self));

@@ -17,7 +17,7 @@ pub const WebView = extern struct {
 
     const Self = @This();
 
-    pub const getGObjectType = template.defineClass(Self, "DshAdwWebView", &instanceInit);
+    pub const getGObjectType = template.defineClass(Self, "DshAdwWebView", template.Methods(Self).instanceInit);
 
     pub const Class = template.Class(Self, classInit);
 
@@ -35,6 +35,7 @@ pub const WebView = extern struct {
         };
     };
 
+    /// Loads the template and registers the title signal.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         template.setTemplate(Self, class, "/ui/web-view.ui");
@@ -42,18 +43,11 @@ pub const WebView = extern struct {
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
-    fn instanceInit(self: *Self, _: *Class) callconv(.c) void {
-        template.initInstance(Self, self);
-    }
+    pub const state = template.Methods(Self).state;
 
-    pub fn state(self: *Self) *State {
-        return template.state(Self, self);
-    }
+    pub const widget = template.Methods(Self).widget;
 
-    pub fn widget(self: *Self) *gtk.Widget {
-        return gobject.ext.as(gtk.Widget, self);
-    }
-
+    /// Creates the WebKit view and its view-scoped actions.
     pub fn create() !*Self {
         const self = template.newInstance(Self);
         const data = self.state();
@@ -102,6 +96,7 @@ pub const WebView = extern struct {
         return self;
     }
 
+    /// Returns the per-user data directory for WebKit.
     fn dataDirectory() ![:0]u8 {
         if (glib.getenv("XDG_DATA_HOME")) |value| {
             return std.fmt.allocPrintSentinel(allocator, "{s}/dsh-adw", .{std.mem.span(value)}, 0);
@@ -110,17 +105,20 @@ pub const WebView = extern struct {
         return std.fmt.allocPrintSentinel(allocator, "{s}/.local/share/dsh-adw", .{std.mem.span(home)}, 0);
     }
 
+    /// Reloads the current document.
     fn onReload(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         if (self.state().web_view) |view| webkit.webkit_web_view_reload(view);
     }
 
+    /// Loads a URI received from the load-uri action.
     fn onLoadUri(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const view = self.state().web_view orelse return;
         webkit.webkit_web_view_load_uri(view, glib.Variant.getString(parameter.?, null));
     }
 
+    /// Opens new-window requests in the default browser.
     fn onCreate(
         _: *webkit.WebView,
         action: *webkit.NavigationAction,
@@ -132,6 +130,7 @@ pub const WebView = extern struct {
         return null;
     }
 
+    /// Emits title-changed with the current document title.
     fn onTitle(_: *webkit.WebView, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const view = self.state().web_view orelse return;
@@ -139,6 +138,7 @@ pub const WebView = extern struct {
         signals.title_changed.impl.emit(self, null, .{title}, null);
     }
 
+    /// Disposes template children and chains to the parent.
     fn dispose(self: *Self) callconv(.c) void {
         template.dispose(Self, self);
     }

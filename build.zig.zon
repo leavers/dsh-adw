@@ -18,6 +18,7 @@
         "po",
         "justfile",
         "scripts",
+        "code-health.toml",
         "README.md",
         "AGENTS.md",
     },

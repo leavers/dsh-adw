@@ -12,7 +12,7 @@ pub const ThemeSelector = extern struct {
 
     const Self = @This();
 
-    pub const getGObjectType = template.defineClass(Self, "DshAdwThemeSelector", &instanceInit);
+    pub const getGObjectType = template.defineClass(Self, "DshAdwThemeSelector", template.Methods(Self).instanceInit);
 
     pub const Class = template.Class(Self, classInit);
 
@@ -23,6 +23,7 @@ pub const ThemeSelector = extern struct {
 
     const template_children = [_][:0]const u8{"theme_group"};
 
+    /// Loads the template, binds the toggle group, and installs the callback.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         template.setTemplate(Self, class, "/ui/theme-selector.ui");
@@ -37,22 +38,16 @@ pub const ThemeSelector = extern struct {
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
-    fn instanceInit(self: *Self, _: *Class) callconv(.c) void {
-        template.initInstance(Self, self);
-    }
+    pub const state = template.Methods(Self).state;
 
-    pub fn state(self: *Self) *State {
-        return template.state(Self, self);
-    }
+    pub const widget = template.Methods(Self).widget;
 
-    pub fn widget(self: *Self) *gtk.Widget {
-        return gobject.ext.as(gtk.Widget, self);
-    }
-
+    /// Creates a theme selector instance.
     pub fn create() *Self {
         return template.newInstance(Self);
     }
 
+    /// Applies the selected theme through the application action.
     fn onActiveName(group: *adw.ToggleGroup, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const name = adw.ToggleGroup.getActiveName(group) orelse return;
@@ -60,6 +55,7 @@ pub const ThemeSelector = extern struct {
         _ = gtk.Widget.activateActionVariant(self.widget(), "app.color-scheme", value);
     }
 
+    /// Disposes template children and chains to the parent.
     fn dispose(self: *Self) callconv(.c) void {
         template.dispose(Self, self);
     }

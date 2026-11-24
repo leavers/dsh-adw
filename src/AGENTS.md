@@ -32,7 +32,7 @@ src/
 
 Use the GTK/GObject ownership model instead of a plain object graph.
 
-- A class is an `extern struct` with `parent_instance: Parent`, `Parent`, `Self`, `getGObjectType`, `Class`, `instanceInit`, and `dispose`. `host/template.zig` supplies the boilerplate.
+- A class is an `extern struct` with `parent_instance: Parent`, `Parent`, `Self`, `getGObjectType`, `Class`, `state`, `widget`, and `dispose`. `host/template.zig` supplies the class, initializer, state accessor, and widget cast; use `template.Methods(Self).state` and `template.Methods(Self).widget` instead of repeating those bodies.
 - Per-instance data lives in the private `State` block. Do not add fields to the `extern struct`; its layout must match the parent class.
 - Static layout belongs in Blueprint. Build widgets in Zig only when the widget needs a construct-only property or runtime data, as `web_view.zig` does for `WebKit.NetworkSession`.
 - User-visible Blueprint strings use `_()` and every template declares `translation-domain "dsh-adw";`. Update `po/native/` with `just i18n-update` after changing one.
@@ -94,9 +94,9 @@ for (defs) |def| actions.add(Self, self, action_map, def);
 - `gtk.Widget.activateActionVariant` consumes the `GVariant`. Do not call `unref` on it afterwards.
 - `gio.SimpleAction` is a GObject: unref it after adding it to an action map. `gio.Resource` is not: unref it with `resource.unref()`.
 - Register the gresource in `startup`, not in `create`. A remote application instance does not run `startup`, so it must not own a resource it never registered.
-- Disconnect or release controllers, signal handlers, and resources in `dispose` or in the window's `destroy` handler. A window clears `Application.State.window` on `destroy`.
+- Disconnect or release controllers, signal handlers, and resources in `dispose` or in the window's `destroy` handler. The window emits `closed`; the application clears its window pointer from that signal.
 - WebKit's `network-session` is construct-only. Create the view with `gobject.Object.new(webkit_web_view_get_type(), "network-session", session, null)` and drop the session reference after construction.
 
 ## Validation
 
-Run `just build` after changing Zig or Blueprint files. Run `just format` to format the tree, and `just i18n-check` after changing a translated string. Run `zig build test` for `url.zig`. Use `G_DEBUG=fatal-criticals` when exercising the app so a GLib critical fails the run instead of scrolling past.
+Run `just build` after changing Zig or Blueprint files. Run `just format` to format the tree, `just code-health check` for structure and documentation, and `just i18n-check` after changing a translated string. Run `zig build test` for `url.zig`. Use `G_DEBUG=fatal-criticals` when exercising the app so a GLib critical fails the run instead of scrolling past.

@@ -2,6 +2,7 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 
+/// Describes a SimpleAction callback and its optional parameter and state.
 pub fn Def(comptime T: type) type {
     _ = T;
     return struct {
@@ -12,6 +13,7 @@ pub fn Def(comptime T: type) type {
     };
 }
 
+/// Creates an action, connects its callback, and adds it to the map.
 pub fn add(comptime T: type, self: *T, map: *gio.ActionMap, def: Def(T)) void {
     const action = if (def.state) |state|
         gio.SimpleAction.newStateful(def.name, def.parameter_type, state)

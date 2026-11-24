@@ -1,0 +1,33 @@
+# Repository-specific code-health configuration.
+
+[comment-coverage]
+# Test fixtures are intentionally repetitive and undocumented.
+excludes = [
+  "scripts/code-health/tests/**",
+  "scripts/just/tests/**",
+  "**/test_*.py",
+]
+
+[directory-structure]
+# The flat src tree holds the application classes and their template helpers.
+max-code-files = 10
+
+[dependency-direction]
+ignore-cycles = []
+
+[gtk-widget-construction]
+scope = ["src/**/*.zig"]
+allow-if = "template.defineClass"
+forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
+severity = "blocker"
+canonical = "Create a GObject subclass with template.defineClass; put layout in ui/*.blp."
+refactor = "Move the widget tree into a component (Zig class + .blp)."
+
+[common]
+excludes = [
+  ".agents/local/",
+  ".zig-cache/",
+  "scripts/code-health/.venv/",
+  "zig-out/",
+  "zig-pkg/",
+]

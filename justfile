@@ -41,6 +41,10 @@ worktree-switch:
 worktree-remove *args:
     uv run --locked --project scripts/just worktree-remove {{ forward }}
 
+# Run the repository structure checker with forwarded arguments.
+code-health *args:
+    uv run --project scripts/code-health --frozen code-health {{ forward }}
+
 # Format Zig, Blueprint, Python, TOML, and shell sources.
 [linux]
 [parallel]
@@ -54,17 +58,28 @@ format-zig:
 format-blp:
     git ls-files -z --cached --others --exclude-standard '*.blp' | xargs -0 -r blueprint-compiler format --fix
 
-# Format the worktree helper's Python sources.
+# Format the helper packages' Python sources.
 format-py:
     uv run --locked --directory scripts/just ruff format
+    uv run --project scripts/code-health --frozen ruff format scripts/code-health/src scripts/code-health/tests
 
-# Format the worktree helper's Python project file.
+# Format Python project files and the code-health config.
 format-toml:
-    tombi format --offline scripts/just/pyproject.toml
+    tombi format --offline scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml
 
 # Format the i18n extraction script.
 format-sh:
     shfmt -w -i 2 -ci scripts/i18n.sh
+
+# Check Python sources and types in both helper packages.
+check-py:
+    uv run --locked --directory scripts/just ruff check
+    uv run --project scripts/code-health --frozen ruff check scripts/code-health/src scripts/code-health/tests
+    uv run --project scripts/code-health --frozen ty check scripts/code-health
+
+# Run the code-health test suite.
+test-code-health:
+    uv run --project scripts/code-health --frozen pytest -q scripts/code-health/tests
 
 # Extract messages and merge them into the native catalogs.
 i18n-update:
