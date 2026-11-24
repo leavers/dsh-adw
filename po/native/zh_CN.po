@@ -1,0 +1,36 @@
+# Chinese translations for DshAdw.
+# Copyright (C) 2026 DshAdw contributors
+# This file is distributed under the same license as the DshAdw package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: DshAdw\n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: 2026-11-24 00:00+0000\n"
+"Last-Translator: DshAdw contributors\n"
+"Language-Team: Simplified Chinese\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: src/ui/theme-selector.blp:25
+msgid "Automatic"
+msgstr "自动"
+
+#: src/ui/theme-selector.blp:40
+msgid "Light"
+msgstr "浅色"
+
+#: src/ui/theme-selector.blp:55
+msgid "Dark"
+msgstr "深色"
+
+#: src/ui/window.blp:38
+msgid "Reload (F5)"
+msgstr "重新加载 (F5)"
+
+#: src/ui/window.blp:45
+msgid "View Menu"
+msgstr "视图菜单"

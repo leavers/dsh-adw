@@ -1,0 +1,146 @@
+# code-health
+
+A structural checker for a repository. The tool never modifies the tree it checks.
+
+## Requirements
+
+- Python 3.15 and uv. Git is only needed for `--base`/`--head`. Checks run in a process pool by default; set `CODE_HEALTH_SERIAL=1` to force serial execution.
+
+```bash
+uv sync --project scripts/code-health --frozen
+```
+
+## Commands
+
+| Command                   | What it checks                                                        |
+| ------------------------- | --------------------------------------------------------------------- |
+| `check`                   | All checks, or the checks selected by `--metrics`                     |
+| `readability`             | Function/file/scope size, cognitive complexity, nesting, parameters   |
+| `code-growth`             | Function growth over Git history; skipped without a Git range         |
+| `comment-coverage`        | Documentation comments on changed declarations                        |
+| `duplication`             | Duplicate code blocks compared across the whole tree                  |
+| `directory-structure`     | Code-file count and single-file subdirectories                        |
+| `document-quality`        | README length/growth and Markdown link validity                       |
+| `dependency-direction`    | Import direction and cross-directory dependency cycles                |
+| `gtk-widget-construction` | GTK widget trees built only from GObject/Blueprint components         |
+
+`--metrics` only works with `check` and may be repeated:
+
+```bash
+code-health check \
+  --metrics readability \
+  --metrics dependency-direction
+```
+
+## Options
+
+| Option           | Default      | Meaning                                                       |
+| ---------------- | ------------ | ------------------------------------------------------------- |
+| `PATH`           | current dir  | Tree to check; does not change where the config is read       |
+| `--base REV`     | none         | Check changes after this commit                               |
+| `--head REV`     | none         | Check this commit alone, or use it as the right boundary      |
+| `--metrics NAME` | all          | Limit `check` to these checks; repeats are deduplicated       |
+| `--output FILE`  | stdout       | Write to this file; one target per run, no Markdown output    |
+| `--format json`  | human text   | Emit JSON; only `json` is supported today                     |
+| `-h`, `--help`   | —            | Print help and exit 0                                         |
+
+### Ranges
+
+| Arguments            | Checked set                                                     |
+| -------------------- | --------------------------------------------------------------- |
+| none                 | Current full tree; no Git required, historical issues are `introduced` |
+| `--base X`           | `(X, working tree]`, including uncommitted changes              |
+| `--head Y`           | `(Y^, Y]`; a root commit uses the empty tree as its parent      |
+| `--base X --head Y`  | `(X, Y]`, left-open and right-closed                            |
+
+`REV` is resolved like Git: commit SHA prefixes, branch names, `HEAD~1`, and so on. An unknown revision is an error. When both boundaries are given, base must be an ancestor of head; with only `--base`, a non-ancestor base is allowed. `gtk-widget-construction` does not shrink with the range: it always scans the current full tree.
+
+Without a range, `PATH` is walked directly through the filesystem. The result does not depend on Git history or tracked state.
+
+## Output
+
+```bash
+code-health check --base main --head HEAD --format json --output /tmp/report.json
+```
+
+Exit codes:
+
+| Code | Meaning                                                              |
+| ---- | -------------------------------------------------------------------- |
+| `0`  | Completed; no newly introduced or worsened issue                     |
+| `1`  | An issue or blocker was found; existing issues are listed but do not fail |
+| `2`  | Usage, configuration, Git revision, I/O, or worker error             |
+| `4`  | Parse coverage is incomplete                                        |
+
+## Configuration
+
+The tool looks for `code-health.toml` in the **working directory**, not in parent directories or in `PATH`. If absent, built-in defaults apply. If present, listed values override defaults, unknown sections or keys are errors, and underscores and hyphens are equivalent in key names.
+
+See [docs/configuration.md](docs/configuration.md) for a full example and the semantics of `excludes`.
+
+## Checks
+
+### readability
+
+In range mode only changed files are measured; in full mode every code file is measured. Thresholds live in `[readability]`. Cognitive complexity is a tree-sitter approximation, not Biome's original metric.
+
+Scope sizes are checked against four thresholds (comparison uses `>`): `max-if-branch-lines` (the if consequence, default 25), `max-switch-branch-lines` (case/arm, default 15), `max-loop-lines` (loop body, default 25), and `max-handler-lines` (try body/finalizer/handler, default 25). Only non-empty, non-comment lines inside the branch are counted.
+
+The current Python implementation covers if consequences, loop bodies, switch/match cases, and try handlers that the syntax tree can identify. `else`, Zig `catch`, and `defer` branches are not modeled separately yet. Nested scopes are checked independently; when a scope exceeds a threshold it is matched to base by path, function, kind, and ordinal. A scope absent from base is `introduced`; a larger scope is `worsened`.
+
+Add a comment on the scope's first line or the line immediately above it:
+
+```ts
+if (condition) { // code-health:scope-off
+```
+
+- `code-health:scope-off` skips scope-size checks for this scope and its nested scopes.
+- `code-health:scope-on` restores checking inside an inherited ignore range. It only affects scope size; file-level `[readability].excludes` still wins.
+
+### code-growth
+
+Uses the `[code-growth]` thresholds and Git history to count function growth events. Without `--base` or `--head` there is no range to check, so it passes silently and returns 0. `--base` alone compares to the working tree; `--head` alone compares to that commit's parent.
+
+### comment-coverage
+
+Range mode reports only new or worsened undocumented declarations in changed files. Full mode has no base to compare, so every current undocumented declaration is marked `introduced`. Zig functions and types local to a test use a plain `//` comment on the adjacent line because Zig does not allow `///` there. Module-level types, members, and methods still require documentation comments.
+
+### duplication
+
+Compares normalized code lines across the whole checked tree; any hit is `introduced`. The default threshold is 6 lines, configured by `[duplication]`. See [docs/duplication.md](docs/duplication.md) for the ignore list, range exemptions, and window matching. The check does not rename tokens or model scope boundaries; confirm hits manually before merging.
+
+### directory-structure
+
+Checks the directories touched by the checked set. A full scan checks every directory; a range scan checks only directories touched by changes. Existing violations are notes; newly introduced or worsened violations become candidates. Directories in `excludes` skip both checks; files in `ignored-files` do not count as code files.
+
+### document-quality
+
+Checks the Markdown files in the checked set. A full scan checks README length and link validity and does not report historical growth; a range scan additionally compares README growth against base.
+
+### dependency-direction
+
+Builds a file-level import graph for the checked tree and compares only strongly connected components in head and base. A new cycle is a blocker; cycles already present in base are not reported. `ignore-cycles` matches a substring of the cycle text and skips a hit. The current implementation does not report notes and does not detect a new edge into an existing cycle. Python parsing supports relative and absolute package imports; Zig parsing supports local and ancestor `@import`; TS/JS only parses relative paths.
+
+### gtk-widget-construction
+
+Checks that GTK widget trees are built only through `template.defineClass` components. The config section is `[gtk-widget-construction]`; the command is `code-health gtk-widget-construction [PATH]`, and `check` includes it automatically.
+
+- `scope`, `exclude`, and `allow-if` use the same path/substring semantics as the other checks. A file-wide `allow-if` match skips the file.
+- `forbid` is an exact callee-name list. The current extractor only covers Zig `call_expression`; other languages are skipped during file selection.
+- `severity = "warning"` prints `[warning]` and does not fail the command; the default `blocker` exits 1.
+- The implementation lives in `src/code_health/checks/gtk_widget_construction/`. For a new check, create a directory with the same name as the command; its `check.py` exposes `invoke(context) -> CheckResult`, and its `__init__.py` re-exports it with `from . import check` and `invoke = check.invoke`. `dimensions.py` only scans subdirectories that also contain `__init__.py`.
+
+## Development checks
+
+```bash
+uv run --project scripts/code-health --frozen \
+  ruff check scripts/code-health/{src,tests}
+uv run --project scripts/code-health --frozen \
+  ty check scripts/code-health
+uv run --project scripts/code-health --frozen \
+  pytest -q scripts/code-health/tests
+```
+
+## Limits
+
+The tool checks structure and documentation. It does not prove that a design is sound, that tests cover behavior, or that a change is correct, and it does not replace review. `gtk-widget-construction` only proves that the declared `forbid` calls are absent; it does not prove that aliases, wrappers, or a second style outside `scope` are absent.

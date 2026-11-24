@@ -1,0 +1,30 @@
+[project]
+name = "code-health"
+version = "0.1.0"
+description = "Structural checks for a repository"
+requires-python = ">=3.15"
+dependencies = [
+  "flexexecutor>=0.0.13",
+  "fluentmap>=0.1.1",
+  "tree-sitter-language-pack>=1.25.2",
+]
+
+[project.scripts]
+code-health = "code_health.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff", "ty"]
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 88
+include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py"]
+
+[tool.ruff.lint]
+select = ["I", "F", "E"]
+
+[tool.uv]
+package = true

@@ -1,0 +1,25 @@
+.{
+    .name = .dsh_adw,
+    .version = "0.1.0",
+    .fingerprint = 0xd3ea00b4542934ce,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        .gobject = .{
+            .url = "https://github.com/ghostty-org/zig-gobject/releases/download/0.11.0-zig-0.17.0-2026-10-02-38-1/ghostty-gobject-0.11.0-zig-0.17.0-2026-10-02-38-1.tar.gz",
+            .hash = "gobject-0.3.2-Skun7LuIogBbEh-6WrLeEzMaRCnOMB3eOf__RaPYSMCZ",
+            .lazy = true,
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "data",
+        "po",
+        "justfile",
+        "scripts",
+        "code-health.toml",
+        "README.md",
+        "AGENTS.md",
+    },
+}

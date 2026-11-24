@@ -1,0 +1,14 @@
+.theme-options { min-width: 240px; }
+.theme-options toggle { padding: 0; background: none; border: none; box-shadow: none; }
+.theme-options toggle:hover,
+.theme-options toggle:checked { background: none; box-shadow: none; }
+.theme-choice {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1px alpha(currentColor, 0.15);
+}
+.theme-choice.auto { background-image: linear-gradient(to bottom right, #ffffff 49.99%, #202020 50.01%); }
+.theme-choice.light { background-color: #ffffff; }
+.theme-choice.dark { background-color: #202020; }
+.theme-options toggle:checked .theme-choice { box-shadow: inset 0 0 0 2px var(--accent-bg-color); }

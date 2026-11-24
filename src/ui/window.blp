@@ -1,0 +1,65 @@
+using Gtk 4.0;
+using Adw 1;
+translation-domain "dsh-adw";
+
+template $DshAdwWindow: Adw.ApplicationWindow {
+  title: "DeepSeek";
+  default-width: 1100;
+  default-height: 800;
+  icon-name: "io.github.leavers.DshAdw";
+
+  content: Overlay {
+    hexpand: true;
+    vexpand: true;
+
+    Box view_slot {
+      hexpand: true;
+      vexpand: true;
+    }
+
+    [overlay]
+    WindowHandle {
+      hexpand: true;
+      valign: start;
+
+      child: Revealer header_revealer {
+        transition-type: slide_down;
+        transition-duration: 160;
+        reveal-child: false;
+
+        child: Adw.HeaderBar header {
+          title-widget: Adw.WindowTitle window_title {
+            title: "DeepSeek";
+          };
+
+          [start]
+          Button reload_button {
+            icon-name: "view-refresh-symbolic";
+            tooltip-text: _("Reload (F5)");
+            action-name: "win.reload";
+          }
+
+          [end]
+          MenuButton menu_button {
+            icon-name: "view-more-symbolic";
+            tooltip-text: _("View Menu");
+
+            popover: Popover theme_popover {
+              child: Box {
+                orientation: vertical;
+                margin-top: 10;
+                margin-bottom: 10;
+                margin-start: 10;
+                margin-end: 10;
+
+                Box theme_selector_slot {
+                  hexpand: true;
+                }
+              };
+            };
+          }
+        };
+      };
+    }
+  };
+}
