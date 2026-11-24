@@ -16,7 +16,7 @@ build:
 
 # Example: just worktree-add feat/my-change
 # Example: just worktree-add "修复登录页的布局问题"
-# Create a worktree from the current local branch without fetching, then enter it.
+# Create a worktree from the current local branch without fetching, then start the agent in it.
 [unix]
 worktree-add *args:
     uv run --locked --project scripts/just worktree-add {{ forward }}

@@ -186,7 +186,6 @@ class Arguments:
         self.harness = os.environ.get("AGENT_HARNESS", "")
         self.model = os.environ.get("AGENT_MODEL", "")
         self.effort = os.environ.get("AGENT_EFFORT", "")
-        self.agent_flag = False
         self.go = False
         self.subject = ""
 
@@ -197,8 +196,8 @@ class Arguments:
         self.subject = value
 
 
-def parse_arguments(argv: list[str]) -> tuple[str, str, str, str, bool, bool]:
-    """Returns subject, harness, model, effort, agent flag and go flag."""
+def parse_arguments(argv: list[str]) -> tuple[str, str, str, str, bool]:
+    """Returns subject, harness, model, effort and go flag."""
     arguments = Arguments()
     index = 0
     while index < len(argv):
@@ -210,7 +209,6 @@ def parse_arguments(argv: list[str]) -> tuple[str, str, str, str, bool, bool]:
         arguments.harness,
         arguments.model,
         arguments.effort,
-        arguments.agent_flag,
         arguments.go,
     )
 
@@ -239,7 +237,6 @@ def read_option(argv: list[str], index: int, arguments: Arguments) -> int:
     """Reads the value of a harness, model or effort option."""
     if index + 1 >= len(argv):
         raise UsageError
-    arguments.agent_flag = True
     value = argv[index + 1]
     if argv[index] == "--harness":
         arguments.harness = value
@@ -247,7 +244,7 @@ def read_option(argv: list[str], index: int, arguments: Arguments) -> int:
         arguments.model = value
     else:
         arguments.effort = value
-    return index + 1
+    return index + 2
 
 
 def read_prompt(rest: list[str], arguments: Arguments) -> None:
@@ -283,8 +280,8 @@ def add_arguments(harness: str, model: str, effort: str) -> list[str]:
 
 
 def run(argv: list[str]) -> int:
-    """Creates the worktree and hands the terminal to the chosen shell or CLI."""
-    subject, harness, model, effort, agent_flag, go = parse_arguments(argv)
+    """Creates the worktree and hands the terminal to the agent CLI."""
+    subject, harness, model, effort, go = parse_arguments(argv)
 
     # A queued worktree is about to disappear; do not start new work from one.
     current = git.run_git("rev-parse", "--abbrev-ref", "HEAD")
@@ -293,19 +290,16 @@ def run(argv: list[str]) -> int:
         die("this worktree is queued for removal; run worktree-add from another one")
     drain()
 
-    prompt_mode = bool(re.search(r"\s", subject) or NON_PRINTABLE.search(subject))
-    if not prompt_mode:
-        if agent_flag or go:
-            print(
-                "worktree-add: --harness, --model, --effort and --go need a prompt "
-                "argument (a prompt must contain a space or non-ASCII text)",
-                file=sys.stderr,
-            )
-            return 2
-        branch = subject
-    else:
-        harness = choose_harness(harness)
-        branch = generated_branch(harness, subject)
+    prompt_mode = bool(WHITESPACE.search(subject) or NON_PRINTABLE.search(subject))
+    if not prompt_mode and go:
+        print(
+            "worktree-add: --go needs a prompt argument (a prompt must contain a "
+            "space or non-ASCII text)",
+            file=sys.stderr,
+        )
+        return 2
+    harness = choose_harness(harness)
+    branch = generated_branch(harness, subject) if prompt_mode else subject
 
     created = subprocess.run(
         [
@@ -326,20 +320,11 @@ def run(argv: list[str]) -> int:
         die(f"git gtr new {branch} failed")
     directory = Path(git.check_git("gtr", "go", branch).strip())
 
-    if not prompt_mode:
-        # Only an interactive terminal gets a subshell; scripts receive the path.
-        if sys.stdin.isatty():
-            os.chdir(directory)
-            shell = os.environ.get("SHELL") or "sh"
-            os.execvpe(shell, [shell, "-i"], os.environ)
-        print(directory)
-        return 0
-
     extra = add_arguments(harness, model, effort)
     if sys.stdin.isatty():
         os.chdir(directory)
         command = [harness, *extra]
-        if go:
+        if prompt_mode and go:
             command += ["--", subject]
         os.execvp(harness, command)
 
@@ -347,7 +332,7 @@ def run(argv: list[str]) -> int:
     command = ["cd", quote_arg(str(directory)), "&&", harness]
     for argument in extra:
         command.append(quote_arg(argument))
-    if go:
+    if prompt_mode and go:
         command += ["--", quote_arg(subject)]
     print(" ".join(command))
     return 0
