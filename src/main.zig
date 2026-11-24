@@ -1,12 +1,12 @@
 const std = @import("std");
-const gio = @import("gio");
+const gobject = @import("gobject");
 const application = @import("application.zig");
 const i18n = @import("i18n.zig");
 
 /// Creates the application, initializes translations, and runs it.
 pub fn main(init: std.process.Init) !void {
     const app = try application.Application.create();
-    defer app.release();
+    defer gobject.Object.unref(@ptrCast(@alignCast(app)));
 
     i18n.init() catch {};
 

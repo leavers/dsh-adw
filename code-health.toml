@@ -15,13 +15,13 @@ max-code-files = 10
 [dependency-direction]
 ignore-cycles = []
 
-[gtk-widget-construction]
+[gtk-components]
 scope = ["src/**/*.zig"]
-allow-if = "template.defineClass"
+ui-scope = ["src/ui/*.blp"]
 forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
 severity = "blocker"
-canonical = "Create a GObject subclass with template.defineClass; put layout in ui/*.blp."
-refactor = "Move the widget tree into a component (Zig class + .blp)."
+canonical = "Create a GObject subclass with template.defineClass or gobject.ext.defineClass; put static layout in src/ui/*.blp."
+refactor = "Move the widget tree into a component (Zig class + .blp) or communicate via actions/signals."
 
 [common]
 excludes = [

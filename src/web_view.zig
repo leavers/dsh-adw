@@ -7,23 +7,21 @@ const gtk = @import("gtk");
 const actions = @import("actions.zig");
 const template = @import("host/template.zig");
 const webkit = @import("webkit_abi");
-const names = @import("names.zig");
 const allocator = std.heap.page_allocator;
 
 pub const WebView = extern struct {
     parent_instance: Parent,
 
-    pub const Parent = gtk.Box;
+    pub const Parent = adw.Bin;
 
     const Self = @This();
 
-    pub const getGObjectType = template.defineClass(Self, "DshAdwWebView", template.Methods(Self).instanceInit);
+    pub const getGObjectType = template.defineClass(Self, "DshAdwWebView", &init);
 
     pub const Class = template.Class(Self, classInit);
 
     pub const State = struct {
         web_view: ?*webkit.WebView = null,
-        group: ?*gio.SimpleActionGroup = null,
         disposed: bool = false,
     };
 
@@ -35,10 +33,9 @@ pub const WebView = extern struct {
         };
     };
 
-    /// Loads the template and registers the title signal.
+    /// Registers the title signal and dispose hook.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
-        template.setTemplate(Self, class, "/ui/web-view.ui");
         signals.title_changed.impl.register(.{});
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
@@ -47,19 +44,24 @@ pub const WebView = extern struct {
 
     pub const widget = template.Methods(Self).widget;
 
+    /// Initializes the WebKit view and view-scoped actions.
+    fn init(self: *Self, _: *Class) callconv(.c) void {
+        self.state().* = .{};
+        gtk.Widget.setHexpand(self.widget(), 1);
+        gtk.Widget.setVexpand(self.widget(), 1);
+        self.setup() catch |err| {
+            std.debug.print("Cannot initialize web view: {s}\n", .{@errorName(err)});
+        };
+    }
+
     /// Creates the WebKit view and its view-scoped actions.
-    pub fn create() !*Self {
-        const self = template.newInstance(Self);
+    fn setup(self: *Self) !void {
         const data = self.state();
 
-        const base = try dataDirectory();
-        defer allocator.free(base);
-        const data_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/data", .{base}, 0);
+        const data_dir = try ensureSubdir(glib.getUserDataDir(), "dsh-adw/data");
         defer allocator.free(data_dir);
-        const cache_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/cache", .{base}, 0);
+        const cache_dir = try ensureSubdir(glib.getUserCacheDir(), "dsh-adw");
         defer allocator.free(cache_dir);
-        try std.Io.Dir.cwd().createDirPath(std.Io.Threaded.global_single_threaded.io(), data_dir);
-        try std.Io.Dir.cwd().createDirPath(std.Io.Threaded.global_single_threaded.io(), cache_dir);
 
         const session = webkit.webkit_network_session_new(data_dir, cache_dir);
         const object = gobject.Object.new(
@@ -74,13 +76,12 @@ pub const WebView = extern struct {
         gtk.Widget.setHexpand(web_widget, 1);
         gtk.Widget.setVexpand(web_widget, 1);
         data.web_view = @ptrCast(@alignCast(object));
-        gtk.Box.append(gobject.ext.as(gtk.Box, self), web_widget);
+        adw.Bin.setChild(gobject.ext.as(adw.Bin, self), web_widget);
 
         _ = gobject.signalConnectData(object, "create", @ptrCast(&onCreate), self, null, .{});
         _ = gobject.signalConnectData(object, "notify::title", @ptrCast(&onTitle), self, null, .{});
 
         const group = gio.SimpleActionGroup.new();
-        data.group = group;
         actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
             .name = "reload",
             .callback = &onReload,
@@ -88,21 +89,18 @@ pub const WebView = extern struct {
         actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
             .name = "load-uri",
             .callback = &onLoadUri,
-            .parameter_type = glib.VariantType.new("s"),
+            .parameter_type = "s",
         });
         gtk.Widget.insertActionGroup(self.widget(), "view", gobject.ext.as(gio.ActionGroup, group));
         gobject.Object.unref(@ptrCast(@alignCast(group)));
-
-        return self;
     }
 
-    /// Returns the per-user data directory for WebKit.
-    fn dataDirectory() ![:0]u8 {
-        if (glib.getenv("XDG_DATA_HOME")) |value| {
-            return std.fmt.allocPrintSentinel(allocator, "{s}/dsh-adw", .{std.mem.span(value)}, 0);
-        }
-        const home = glib.getenv("HOME") orelse return error.HomeNotSet;
-        return std.fmt.allocPrintSentinel(allocator, "{s}/.local/share/dsh-adw", .{std.mem.span(home)}, 0);
+    /// Joins a base directory and relative path, creating missing parents.
+    fn ensureSubdir(base: [*:0]const u8, sub: []const u8) ![:0]u8 {
+        const path = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ std.mem.span(base), sub }, 0);
+        errdefer allocator.free(path);
+        if (glib.mkdirWithParents(path, 0o700) != 0) return error.DirectoryCreateFailed;
+        return path;
     }
 
     /// Reloads the current document.
@@ -138,8 +136,11 @@ pub const WebView = extern struct {
         signals.title_changed.impl.emit(self, null, .{title}, null);
     }
 
-    /// Disposes template children and chains to the parent.
+    /// Clears the child widget and chains to the parent dispose.
     fn dispose(self: *Self) callconv(.c) void {
-        template.dispose(Self, self);
+        if (template.beginDispose(Self, self)) {
+            adw.Bin.setChild(gobject.ext.as(adw.Bin, self), null);
+        }
+        template.chainDispose(Self, self);
     }
 };

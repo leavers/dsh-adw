@@ -51,7 +51,7 @@ Examples:
   code-health
   code-health check --base main
   code-health readability ../repo
-  code-health gtk-widget-construction
+  code-health gtk-components
 
 Dimensions:
 """

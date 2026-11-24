@@ -8,17 +8,18 @@ pub fn Def(comptime T: type) type {
     return struct {
         name: [:0]const u8,
         callback: *const fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void,
-        parameter_type: ?*const glib.VariantType = null,
+        parameter_type: ?[:0]const u8 = null,
         state: ?*glib.Variant = null,
     };
 }
 
 /// Creates an action, connects its callback, and adds it to the map.
 pub fn add(comptime T: type, self: *T, map: *gio.ActionMap, def: Def(T)) void {
+    const param_type = if (def.parameter_type) |value| glib.VariantType.checked(value) else null;
     const action = if (def.state) |state|
-        gio.SimpleAction.newStateful(def.name, def.parameter_type, state)
+        gio.SimpleAction.newStateful(def.name, param_type, state)
     else
-        gio.SimpleAction.new(def.name, def.parameter_type);
+        gio.SimpleAction.new(def.name, param_type);
     _ = gobject.signalConnectData(@ptrCast(@alignCast(action)), "activate", @ptrCast(def.callback), self, null, .{});
     map.addAction(gobject.ext.as(gio.Action, action));
     gobject.Object.unref(@ptrCast(@alignCast(action)));

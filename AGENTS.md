@@ -55,7 +55,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ## Constraints
 
 - Linux only. Do not add a `src/platform/` split or a non-Linux backend.
-- Data lives in `$XDG_DATA_HOME/dsh-adw/{data,cache}`.
+- Data lives in `$XDG_DATA_HOME/dsh-adw/data` and cache in `$XDG_CACHE_HOME/dsh-adw`.
 - The tray is out of scope. The planned GTK4 StatusNotifierItem work is tracked in the task database.
 - Keep the gobject dependency pinned to the version in `build.zig.zon`.
 - Do not edit `README.md` without the user's permission; it is user-facing.
@@ -73,7 +73,6 @@ just build # compile and install into zig-out/
 just format # format Zig, Blueprint, Python, TOML, and shell files
 just code-health check # run the repository structure checker
 just check-py # lint and type-check the helper packages
-just test-code-health # run the code-health test suite
 just i18n-update # refresh the gettext template after changing a string
 just i18n-check # verify the gettext template and catalogs
 zig build test # run the URL unit test

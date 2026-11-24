@@ -1,6 +1,5 @@
 const std = @import("std");
 const adw = @import("adw");
-const gdk = @import("gdk");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
@@ -11,6 +10,10 @@ const template = @import("host/template.zig");
 const url = @import("url.zig");
 const Window = @import("window.zig").Window;
 const resources = @import("native_resources");
+
+const reload_accels = [_]?[*:0]const u8{ "F5", null };
+const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
+const close_accels = [_]?[*:0]const u8{ "<control>w", null };
 
 pub const Application = extern struct {
     parent_instance: Parent,
@@ -25,7 +28,6 @@ pub const Application = extern struct {
 
     pub const State = struct {
         resource: ?*gio.Resource = null,
-        window: ?*Window = null,
     };
 
     /// Installs the application virtual methods and dispose hook.
@@ -65,22 +67,20 @@ pub const Application = extern struct {
         return gio.Application.run(gobject.ext.as(gio.Application, self), argc, argv);
     }
 
-    /// Drops the application reference and releases registered resources.
-    pub fn release(self: *Self) void {
-        self.cleanup();
-        gobject.Object.unref(@ptrCast(@alignCast(self)));
-    }
-
-    /// Loads resources, icons, and actions after GTK startup.
+    /// Registers embedded resources before GTK startup, then sets icons, actions, and accels.
     fn startup(self: *Self) callconv(.c) void {
-        gio.Application.virtual_methods.startup.call(Class.parent, gobject.ext.as(Parent, self));
-        self.prepareResources() catch |err| {
+        const loaded = if (self.prepareResources()) |_| true else |err| blk: {
             std.debug.print("Cannot load resources: {s}\n", .{@errorName(err)});
+            break :blk false;
+        };
+        gio.Application.virtual_methods.startup.call(Class.parent, gobject.ext.as(Parent, self));
+        if (!loaded) {
             gio.Application.quit(gobject.ext.as(gio.Application, self));
             return;
-        };
-        self.installIcons();
+        }
+        gtk.Window.setDefaultIconName(names.app_id);
         self.registerActions();
+        self.registerAccels();
     }
 
     /// Presents the window for a plain activation.
@@ -102,26 +102,16 @@ pub const Application = extern struct {
         return 0;
     }
 
-    /// Creates or reuses the window and loads the requested URL.
+    /// Creates or reuses the active window and loads the requested URL.
     fn showWindow(self: *Self, target: ?[*:0]const u8) void {
-        const data = self.state();
-        const had_window = data.window != null;
-        const window = data.window orelse blk: {
-            const created = Window.create(self.native()) catch |err| {
-                std.debug.print("Cannot create window: {s}\n", .{@errorName(err)});
-                gio.Application.quit(gobject.ext.as(gio.Application, self));
-                return;
-            };
-            data.window = created;
-            _ = Window.signals.closed.connect(created, *Self, onWindowClosed, self, .{});
-            break :blk created;
-        };
+        const active = gtk.Application.getActiveWindow(gobject.ext.as(gtk.Application, self));
+        const window = active orelse Window.new(self.native()).native();
 
-        gtk.Window.present(gobject.ext.as(gtk.Window, window.native()));
-        const uri: ?[*:0]const u8 = target orelse (if (had_window) null else names.default_url.ptr);
+        gtk.Window.present(window);
+        const uri: ?[*:0]const u8 = target orelse (if (active != null) null else names.default_url.ptr);
         if (uri) |value| {
             _ = gtk.Widget.activateActionVariant(
-                window.widget(),
+                gobject.ext.as(gtk.Widget, window),
                 "win.load-uri",
                 glib.Variant.newString(value),
             );
@@ -145,56 +135,47 @@ pub const Application = extern struct {
         gio.Application.setResourceBasePath(gobject.ext.as(gio.Application, self), names.resource_base_path);
     }
 
-    /// Adds the bundled icon path and sets the default icon.
-    fn installIcons(self: *Self) void {
-        _ = self;
-        if (gdk.Display.getDefault()) |display| {
-            gtk.IconTheme.addResourcePath(gtk.IconTheme.getForDisplay(display), names.icons_resource_path);
-        }
-        gtk.Window.setDefaultIconName(names.app_id);
-    }
-
     /// Registers application-wide actions.
     fn registerActions(self: *Self) void {
         actions.add(Self, self, gobject.ext.as(gio.ActionMap, self), .{
             .name = "color-scheme",
             .callback = &onColorScheme,
-            .parameter_type = glib.VariantType.new("s"),
+            .parameter_type = "s",
+            .state = glib.Variant.newString("auto"),
         });
     }
 
-    /// Clears the window pointer when the window closes.
-    fn onWindowClosed(_: *Window, data: *Self) callconv(.c) void {
-        data.state().window = null;
+    /// Installs application-wide keyboard accelerators for window actions.
+    fn registerAccels(self: *Self) void {
+        const app = gobject.ext.as(gtk.Application, self);
+        gtk.Application.setAccelsForAction(app, "win.reload", @ptrCast(&reload_accels));
+        gtk.Application.setAccelsForAction(app, "win.fullscreen", @ptrCast(&fullscreen_accels));
+        gtk.Application.setAccelsForAction(app, "win.close", @ptrCast(&close_accels));
     }
 
-    /// Applies the requested color scheme to the style manager.
-    fn onColorScheme(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+    /// Applies the requested color scheme and updates the action state.
+    fn onColorScheme(action: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         _ = data;
-        const value = glib.Variant.getString(parameter.?, null);
-        const scheme: adw.ColorScheme = if (std.mem.eql(u8, std.mem.span(value), "light"))
-            .force_light
-        else if (std.mem.eql(u8, std.mem.span(value), "dark"))
-            .force_dark
+        const variant = parameter orelse return;
+        const value = std.mem.span(glib.Variant.getString(variant, null));
+        const scheme: adw.ColorScheme, const state_name: [:0]const u8 = if (std.mem.eql(u8, value, "light"))
+            .{ .force_light, "light" }
+        else if (std.mem.eql(u8, value, "dark"))
+            .{ .force_dark, "dark" }
         else
-            .default;
+            .{ .default, "auto" };
         adw.StyleManager.setColorScheme(adw.StyleManager.getDefault(), scheme);
+        gio.SimpleAction.setState(action, glib.Variant.newString(state_name));
     }
 
-    /// Unregisters resources and clears window state.
-    fn cleanup(self: *Self) void {
+    /// Unregisters resources and chains to the parent dispose.
+    fn dispose(self: *Self) callconv(.c) void {
         const data = self.state();
         if (data.resource) |resource| {
             gio.resourcesUnregister(resource);
             resource.unref();
             data.resource = null;
         }
-        data.window = null;
-    }
-
-    /// Releases resources and chains to the parent dispose.
-    fn dispose(self: *Self) callconv(.c) void {
-        self.cleanup();
         gobject.Object.virtual_methods.dispose.call(Class.parent, gobject.ext.as(Parent, self));
     }
 };

@@ -3,7 +3,7 @@ const names = @import("src/names.zig");
 
 const blueprint_names = [_][]const u8{
     "window",
-    "web-view",
+    "chrome",
     "theme-selector",
 };
 

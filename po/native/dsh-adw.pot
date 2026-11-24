@@ -16,22 +16,22 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/ui/theme-selector.blp:25
-msgid "Automatic"
-msgstr ""
-
-#: src/ui/theme-selector.blp:40
-msgid "Light"
-msgstr ""
-
-#: src/ui/theme-selector.blp:55
-msgid "Dark"
-msgstr ""
-
-#: src/ui/window.blp:38
+#: src/ui/chrome.blp:33
 msgid "Reload (F5)"
 msgstr ""
 
-#: src/ui/window.blp:45
+#: src/ui/chrome.blp:40
 msgid "View Menu"
+msgstr ""
+
+#: src/ui/theme-selector.blp:24
+msgid "Automatic"
+msgstr ""
+
+#: src/ui/theme-selector.blp:39
+msgid "Light"
+msgstr ""
+
+#: src/ui/theme-selector.blp:54
+msgid "Dark"
 msgstr ""

@@ -77,10 +77,6 @@ check-py:
     uv run --project scripts/code-health --frozen ruff check scripts/code-health/src scripts/code-health/tests
     uv run --project scripts/code-health --frozen ty check scripts/code-health
 
-# Run the code-health test suite.
-test-code-health:
-    uv run --project scripts/code-health --frozen pytest -q scripts/code-health/tests
-
 # Extract messages and merge them into the native catalogs.
 i18n-update:
     sh scripts/i18n.sh update

@@ -1,4 +1,4 @@
-"""gtk_widget_construction check."""
+"""gtk_components check."""
 
 from . import check
 
