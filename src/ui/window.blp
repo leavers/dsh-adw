@@ -1,5 +1,6 @@
 using Gtk 4.0;
 using Adw 1;
+translation-domain "dsh-adw";
 
 template $DshAdwWindow: Adw.ApplicationWindow {
   title: "DeepSeek";
@@ -34,14 +35,14 @@ template $DshAdwWindow: Adw.ApplicationWindow {
           [start]
           Button reload_button {
             icon-name: "view-refresh-symbolic";
-            tooltip-text: "Reload (F5)";
+            tooltip-text: _("Reload (F5)");
             action-name: "win.reload";
           }
 
           [end]
           MenuButton menu_button {
             icon-name: "view-more-symbolic";
-            tooltip-text: "View Menu";
+            tooltip-text: _("View Menu");
 
             popover: Popover theme_popover {
               child: Box {

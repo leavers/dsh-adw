@@ -1,5 +1,6 @@
 using Gtk 4.0;
 using Adw 1;
+translation-domain "dsh-adw";
 
 template $DshAdwThemeSelector: Gtk.Box {
   hexpand: true;
@@ -8,7 +9,6 @@ template $DshAdwThemeSelector: Gtk.Box {
   styles [
     "theme-options",
   ]
-
 
   Adw.ToggleGroup theme_group {
     active-name: "auto";
@@ -22,7 +22,7 @@ template $DshAdwThemeSelector: Gtk.Box {
 
     Adw.Toggle {
       name: "auto";
-      tooltip: "Automatic";
+      tooltip: _("Automatic");
 
       child: Box {
         halign: center;
@@ -37,7 +37,7 @@ template $DshAdwThemeSelector: Gtk.Box {
 
     Adw.Toggle {
       name: "light";
-      tooltip: "Light";
+      tooltip: _("Light");
 
       child: Box {
         halign: center;
@@ -52,7 +52,7 @@ template $DshAdwThemeSelector: Gtk.Box {
 
     Adw.Toggle {
       name: "dark";
-      tooltip: "Dark";
+      tooltip: _("Dark");
 
       child: Box {
         halign: center;

@@ -15,6 +15,7 @@
         "build.zig.zon",
         "src",
         "data",
+        "po",
         "justfile",
         "scripts",
         "README.md",

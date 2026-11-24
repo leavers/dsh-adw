@@ -1,19 +1,19 @@
 # just
 
-根 `justfile` 里 worktree 相关配方的实现。
+Implementation of the worktree recipes in the root `justfile`.
 
-## 用法
+## Usage
 
 ```bash
-just worktree-add feat/my-change              # 按分支名建 worktree 并进入
-just worktree-add "修复登录页的布局问题"      # 按自然语言命名分支并启动 agent
-just worktree-add "修复登录页的布局问题" --go # 同时把这句作为 agent 的第一条消息
-just worktree-remove feat/my-change       # 确认后删除 worktree 和本地分支
-just worktree-remove feat/my-change --no-confirm   # 不提问，立即删除
+just worktree-add feat/my-change              # create a worktree from the branch name and enter it
+just worktree-add "fix the login page layout" # name a branch from natural language and start an agent
+just worktree-add "fix the login page layout" --go # also send the text as the agent's first message
+just worktree-remove feat/my-change            # confirm, then remove the worktree and local branch
+just worktree-remove feat/my-change --no-confirm # remove without asking
 ```
 
-- `worktree-add` 从当前本地分支建 worktree，不 fetch。在交互终端里，参数是分支名时进入 subshell，是自然语言时直接启动 agent CLI；非交互时只打印路径或 `cd ... && <agent>` 命令。
-- 在当前 worktree 里执行 `worktree-remove` 不会立刻删掉自己，而是排队；下次 add/remove 前统一回收，也可以加 `--no-confirm` 当场删。
-- agent CLI 在 `.agents/local/.env` 配置（`AGENT_HARNESS`、`AGENT_MODEL`、`AGENT_EFFORT`），单个命令可用 `--harness claude|codex|pi`、`--model`、`--effort` 覆盖。
+- `worktree-add` creates a worktree from the current local branch and does not fetch. In an interactive terminal it enters a subshell when the argument is a branch name, and starts the agent CLI when the argument is natural language. Without a terminal it prints the path or a `cd ... && <agent>` command.
+- Running `worktree-remove` inside the target worktree queues the removal instead of deleting the current directory. The next add or remove drains the queue; `--no-confirm` removes it immediately.
+- The agent CLI is configured in `.agents/local/.env` with `AGENT_HARNESS`, `AGENT_MODEL`, and `AGENT_EFFORT`. One command can override them with `--harness claude|codex|pi`, `--model`, and `--effort`.
 
-退出码：0 成功，1 拒绝或失败，2 用法错误。
+Exit codes: `0` success, `1` refusal or failure, `2` usage error.

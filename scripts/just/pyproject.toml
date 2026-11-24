@@ -10,15 +10,12 @@ worktree-add = "pageisle_worktree.add:main"
 worktree-drain = "pageisle_worktree.drain:main"
 worktree-remove = "pageisle_worktree.remove:main"
 
+[dependency-groups]
+dev = ["ruff", "ty"]
+
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
 build-backend = "uv_build"
-
-[tool.uv]
-default-groups = ["dev"]
-
-[tool.uv.build-backend]
-module-root = "src"
 
 [tool.ruff]
 line-length = 88
@@ -27,19 +24,22 @@ include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py"]
 [tool.ruff.lint]
 select = ["I"]
 
-[tool.ty.src]
-exclude = ["tests"]
-
 [tool.tombi.files]
 include = ["pyproject.toml"]
 
 [tool.tombi.format.rules]
 indent-style = "space"
-line-width = 88
 indent-width = 2
+line-width = 88
 
 [tool.tombi.schema]
 enabled = false
 
-[dependency-groups]
-dev = ["ruff", "ty"]
+[tool.ty.src]
+exclude = ["tests"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.build-backend]
+module-root = "src"

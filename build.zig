@@ -65,6 +65,33 @@ fn addNativeResources(b: *std.Build) std.Build.LazyPath {
     return embedded.add("root.zig", "pub const data = @embedFile(\"dsh-adw.gresource\");");
 }
 
+/// Installs the Chinese catalog and a generated English catalog. The English
+/// catalog is explicit: LANGUAGE=en:zh_CN otherwise skips English and falls
+/// through to Chinese in gettext.
+fn addTranslations(b: *std.Build) void {
+    const update = b.addSystemCommand(&.{ "sh", "scripts/i18n.sh", "update" });
+    b.step("update-translations", "Update native gettext catalogs").dependOn(&update.step);
+
+    const msgfmt = b.addSystemCommand(&.{ "msgfmt", "--check", "-o" });
+    const chinese = msgfmt.addOutputFileArg("dsh-adw.mo");
+    msgfmt.addFileArg(b.path("po/native/zh_CN.po"));
+    b.getInstallStep().dependOn(&b.addInstallFile(
+        chinese,
+        b.fmt("share/locale/zh_CN/LC_MESSAGES/{s}.mo", .{names.gettext_domain}),
+    ).step);
+
+    const msgen = b.addSystemCommand(&.{ "msgen", "-o" });
+    const english_po = msgen.addOutputFileArg("en.po");
+    msgen.addFileArg(b.path("po/native/dsh-adw.pot"));
+    const english_msgfmt = b.addSystemCommand(&.{ "msgfmt", "-o" });
+    const english = english_msgfmt.addOutputFileArg("dsh-adw.mo");
+    english_msgfmt.addFileArg(english_po);
+    b.getInstallStep().dependOn(&b.addInstallFile(
+        english,
+        b.fmt("share/locale/en/LC_MESSAGES/{s}.mo", .{names.gettext_domain}),
+    ).step);
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -103,6 +130,7 @@ pub fn build(b: *std.Build) void {
         b.path(b.fmt("data/{s}.desktop", .{names.app_id})),
         b.fmt("share/applications/{s}.desktop", .{names.app_id}),
     ).step);
+    addTranslations(b);
 
     const run = b.addRunFile(.{ .relative = .{ .base = .install_bin, .sub_path = "dsh-adw" } });
     run.step.dependOn(b.getInstallStep());
