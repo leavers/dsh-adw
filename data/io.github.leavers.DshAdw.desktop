@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=DeepSeek
+Comment=DeepSeek Harness desktop client
+Exec=dsh-adw %u
+Icon=io.github.leavers.DshAdw
+Terminal=false
+Type=Application
+Categories=Network;Development;
+StartupWMClass=io.github.leavers.DshAdw
