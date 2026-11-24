@@ -15,22 +15,22 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/ui/theme-selector.blp:25
-msgid "Automatic"
-msgstr "自动"
-
-#: src/ui/theme-selector.blp:40
-msgid "Light"
-msgstr "浅色"
-
-#: src/ui/theme-selector.blp:55
-msgid "Dark"
-msgstr "深色"
-
-#: src/ui/window.blp:38
+#: src/ui/chrome.blp:33
 msgid "Reload (F5)"
 msgstr "重新加载 (F5)"
 
-#: src/ui/window.blp:45
+#: src/ui/chrome.blp:40
 msgid "View Menu"
 msgstr "视图菜单"
+
+#: src/ui/theme-selector.blp:24
+msgid "Automatic"
+msgstr "自动"
+
+#: src/ui/theme-selector.blp:39
+msgid "Light"
+msgstr "浅色"
+
+#: src/ui/theme-selector.blp:54
+msgid "Dark"
+msgstr "深色"

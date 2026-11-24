@@ -33,7 +33,7 @@ pub fn Class(comptime Self: type, comptime class_init: *const fn (*anyopaque) ca
         pub var offset: c_int = 0;
 
         /// Calls the user-provided class initializer.
-        fn init(class: *@This()) callconv(.c) void {
+        pub fn init(class: *@This()) callconv(.c) void {
             class_init(class);
         }
     };

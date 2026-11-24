@@ -11,7 +11,6 @@ template $DshAdwThemeSelector: Gtk.Box {
   ]
 
   Adw.ToggleGroup theme_group {
-    active-name: "auto";
     homogeneous: true;
     hexpand: true;
     notify::active-name => $on_active_name();

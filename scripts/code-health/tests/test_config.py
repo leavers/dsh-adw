@@ -17,14 +17,27 @@ def test_defaults_are_loaded_without_a_file(tmp_path: Path) -> None:
 
     assert config.readability.max_function_lines == 80
     assert config.duplication.min_lines == 6
-    assert config.gtk_widget_construction.scope == []
+    assert config.gtk_components.scope == []
+    assert config.gtk_components.ui_scope == []
 
 
 def test_gtk_parameters_parse_and_normalize_hyphens() -> None:
-    config = parse_config({"gtk-widget-construction": gtk(**{"allow-if": "x"})})
+    config = parse_config(
+        {
+            "gtk-components": gtk(
+                **{
+                    "ui-scope": ["src/ui/*.blp"],
+                    "lint-rules": ["use_adw_bin"],
+                    "ignore-rules": ["missing-dispose"],
+                }
+            )
+        }
+    )
 
-    parsed = config.gtk_widget_construction
-    assert parsed.allow_if == "x"
+    parsed = config.gtk_components
+    assert parsed.ui_scope == ["src/ui/*.blp"]
+    assert parsed.lint_rules == ["use_adw_bin"]
+    assert parsed.ignore_rules == ["missing-dispose"]
     assert parsed.exclude == []
     assert parsed.severity == "blocker"
 
@@ -36,17 +49,17 @@ def test_unknown_top_level_key_is_rejected() -> None:
 
 def test_unknown_check_field_is_rejected() -> None:
     with pytest.raises(ConfigError, match="unknown"):
-        parse_config({"gtk-widget-construction": gtk(extra=1)})
+        parse_config({"gtk-components": gtk(extra=1)})
 
 
 def test_invalid_severity_is_rejected() -> None:
     with pytest.raises(ConfigError):
-        parse_config({"gtk-widget-construction": gtk(severity="sometimes")})
+        parse_config({"gtk-components": gtk(severity="sometimes")})
 
 
-def test_empty_allow_if_is_rejected() -> None:
-    with pytest.raises(ConfigError, match="allow_if"):
-        parse_config({"gtk-widget-construction": gtk(**{"allow-if": " "})})
+def test_empty_lint_rules_entry_is_rejected() -> None:
+    with pytest.raises(ConfigError, match="lint_rules"):
+        parse_config({"gtk-components": gtk(**{"lint-rules": [" "]})})
 
 
 def test_integer_fields_reject_floats() -> None:
