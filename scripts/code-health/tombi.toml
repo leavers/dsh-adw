@@ -1,0 +1,10 @@
+[files]
+include = ["tombi.toml"]
+
+[format.rules]
+indent-style = "space"
+line-width = 88
+indent-width = 2
+
+[schema]
+enabled = false

@@ -1,0 +1,5 @@
+# Copy untracked local agent notes into new gtr worktrees; see .agents/local.
+.agents/local/AGENTS.md
+.agents/local/IDEAS.md
+.agents/local/references/**
+.agents/local/.env

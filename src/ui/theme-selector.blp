@@ -1,0 +1,68 @@
+using Gtk 4.0;
+using Adw 1;
+translation-domain "dsh-adw";
+
+template $DshAdwThemeSelector: Gtk.Box {
+  hexpand: true;
+  width-request: 240;
+
+  styles [
+    "theme-options",
+  ]
+
+  Adw.ToggleGroup theme_group {
+    active-name: "auto";
+    homogeneous: true;
+    hexpand: true;
+    notify::active-name => $on_active_name();
+
+    styles [
+      "flat",
+    ]
+
+    Adw.Toggle {
+      name: "auto";
+      tooltip: _("Automatic");
+
+      child: Box {
+        halign: center;
+        valign: center;
+
+        styles [
+          "theme-choice",
+          "auto",
+        ]
+      };
+    }
+
+    Adw.Toggle {
+      name: "light";
+      tooltip: _("Light");
+
+      child: Box {
+        halign: center;
+        valign: center;
+
+        styles [
+          "theme-choice",
+          "light",
+        ]
+      };
+    }
+
+    Adw.Toggle {
+      name: "dark";
+      tooltip: _("Dark");
+
+      child: Box {
+        halign: center;
+        valign: center;
+
+        styles [
+          "theme-choice",
+          "dark",
+        ]
+      };
+    }
+  }
+}

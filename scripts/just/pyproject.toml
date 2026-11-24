@@ -1,0 +1,45 @@
+[project]
+name = "pageisle-worktree"
+version = "0.1.0"
+description = "Create Pageisle worktrees and clean them up without killing the session."
+requires-python = ">=3.15"
+dependencies = []
+
+[project.scripts]
+worktree-add = "pageisle_worktree.add:main"
+worktree-drain = "pageisle_worktree.drain:main"
+worktree-remove = "pageisle_worktree.remove:main"
+
+[dependency-groups]
+dev = ["ruff", "ty"]
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 88
+include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py"]
+
+[tool.ruff.lint]
+select = ["I"]
+
+[tool.tombi.files]
+include = ["pyproject.toml"]
+
+[tool.tombi.format.rules]
+indent-style = "space"
+indent-width = 2
+line-width = 88
+
+[tool.tombi.schema]
+enabled = false
+
+[tool.ty.src]
+exclude = ["tests"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.build-backend]
+module-root = "src"
