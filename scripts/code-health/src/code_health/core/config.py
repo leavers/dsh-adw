@@ -80,13 +80,15 @@ class DependencyDirectionLimits:
 
 
 @dataclass(slots=True)
-class GtkWidgetConstructionLimits:
-    """Parameters for the GTK widget-construction check."""
+class GtkComponentsLimits:
+    """Parameters for the GTK/GObject component architecture check."""
 
     scope: list[str] = field(default_factory=list)
-    allow_if: str | None = None
+    ui_scope: list[str] = field(default_factory=list)
     forbid: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
+    lint_rules: list[str] = field(default_factory=list)
+    ignore_rules: list[str] = field(default_factory=list)
     severity: CheckSeverity = "blocker"
     canonical: str = (
         "Create a GObject subclass with template.defineClass; "
@@ -150,9 +152,7 @@ class Config:
     dependency_direction: DependencyDirectionLimits = field(
         default_factory=DependencyDirectionLimits
     )
-    gtk_widget_construction: GtkWidgetConstructionLimits = field(
-        default_factory=GtkWidgetConstructionLimits
-    )
+    gtk_components: GtkComponentsLimits = field(default_factory=GtkComponentsLimits)
     common: CommonOptions = field(default_factory=CommonOptions)
 
 
@@ -222,15 +222,19 @@ def _validate_config(config: Config) -> None:
         "document-quality.max_readme_units",
     )
 
-    gtk = config.gtk_widget_construction
-    if gtk.allow_if is not None and not gtk.allow_if.strip():
-        raise ConfigError("gtk-widget-construction.allow_if must be a non-empty string")
+    gtk = config.gtk_components
     if not gtk.canonical.strip():
-        raise ConfigError(
-            "gtk-widget-construction.canonical must be a non-empty string"
-        )
+        raise ConfigError("gtk-components.canonical must be a non-empty string")
     if gtk.refactor is not None and not gtk.refactor.strip():
-        raise ConfigError("gtk-widget-construction.refactor must be a non-empty string")
+        raise ConfigError("gtk-components.refactor must be a non-empty string")
+    for field_name, items in (
+        ("lint_rules", gtk.lint_rules),
+        ("ignore_rules", gtk.ignore_rules),
+    ):
+        if any(not item.strip() for item in items):
+            raise ConfigError(
+                f"gtk-components.{field_name} entries must be non-empty strings"
+            )
 
 
 def _coerce(value: Any, expected: Any, path: str) -> Any:

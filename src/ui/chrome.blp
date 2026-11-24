@@ -1,0 +1,60 @@
+using Gtk 4.0;
+using Adw 1;
+translation-domain "dsh-adw";
+
+template $DshAdwChrome: Adw.Bin {
+  hexpand: true;
+  vexpand: true;
+
+  Gtk.EventControllerMotion {
+    motion => $on_motion();
+    enter => $on_enter();
+    leave => $on_leave();
+  }
+
+  child: Overlay overlay {
+    hexpand: true;
+    vexpand: true;
+
+    [overlay]
+    WindowHandle {
+      hexpand: true;
+      valign: start;
+
+      child: Revealer header_revealer {
+        transition-type: slide_down;
+        transition-duration: 160;
+        reveal-child: false;
+
+        child: Adw.HeaderBar header {
+          [start]
+          Button reload_button {
+            icon-name: "view-refresh-symbolic";
+            tooltip-text: _("Reload (F5)");
+            action-name: "win.reload";
+          }
+
+          [end]
+          MenuButton menu_button {
+            icon-name: "view-more-symbolic";
+            tooltip-text: _("View Menu");
+
+            popover: Popover {
+              notify::visible => $on_popover_visible();
+
+              child: Box {
+                orientation: vertical;
+                margin-top: 10;
+                margin-bottom: 10;
+                margin-start: 10;
+                margin-end: 10;
+
+                $DshAdwThemeSelector {}
+              };
+            };
+          }
+        };
+      };
+    }
+  };
+}

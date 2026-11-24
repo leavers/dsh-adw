@@ -12,91 +12,251 @@ src/
 │   ├── template.zig       # extern struct + GtkWidget template plumbing
 │   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig
 ├── ui/
+│   ├── chrome.blp         # overlay chrome, header revealer, popover, motion controller
 │   ├── style.css          # theme swatch styles
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
-│   ├── web-view.blp       # empty Gtk.Box that hosts the WebKit view
-│   └── window.blp         # window chrome, header revealer, popover
+│   └── window.blp         # application window embedding chrome and web view
 ├── AGENTS.md              # this file
 ├── actions.zig            # small helper for registering GSimpleActions
-├── application.zig        # Adw.Application, resources, command line, window lifecycle
+├── application.zig        # Adw.Application, resources, command line, accels
+├── chrome.zig             # overlay chrome, header auto-hide, popover visibility
 ├── i18n.zig               # gettext catalog binding and translation helper
 ├── main.zig               # process entry point
 ├── names.zig              # app id, resource paths, gettext domain, default URL
 ├── theme_selector.zig     # theme popover content; activates app.color-scheme
 ├── url.zig                # http(s) URL validation and its unit test
 ├── web_view.zig           # WebKitGTK wrapper, view.* actions, title-changed signal
-└── window.zig             # window state, win.* actions, header auto-hide
+└── window.zig             # window state, win.* actions, title wiring
 ```
 
-## GTK/GObject style
+## GTK/GObject Coding Standards
 
-Use the GTK/GObject ownership model instead of a plain object graph.
+### GObject Class Layout and Private State
 
-- A class is an `extern struct` with `parent_instance: Parent`, `Parent`, `Self`, `getGObjectType`, `Class`, `state`, `widget`, and `dispose`. `host/template.zig` supplies the class, initializer, state accessor, and widget cast; use `template.Methods(Self).state` and `template.Methods(Self).widget` instead of repeating those bodies.
-- Per-instance data lives in the private `State` block. Do not add fields to the `extern struct`; its layout must match the parent class.
-- Static layout belongs in Blueprint. Build widgets in Zig only when the widget needs a construct-only property or runtime data, as `web_view.zig` does for `WebKit.NetworkSession`.
-- User-visible Blueprint strings use `_()` and every template declares `translation-domain "dsh-adw";`. Update `po/native/` with `just i18n-update` after changing one.
-- Bind template children with `gtk.ext.impl_helpers.bindTemplateChildPrivate`; the `State` field name must match the template id.
-- Actions are the public verbs of a widget. Signals are its notifications. Do not add a public method just so another widget can call it.
-- Actions registered on a window are addressed as `win.*`; register the bare name (`reload`) and use the prefix in Blueprint and accels. Application actions use `app.*`. View actions are exported through the view's `GSimpleActionGroup` under `view.*`.
-- When one widget needs another to act, activate an action on the other widget or on the application. When one widget needs to report a change, emit a signal and let the consumer decide what to do.
-- Do not call a public method on another custom widget to change its UI. Holding a pointer for wiring is fine: append the child, connect its signal, or activate its action. Store a template child only when you need to configure its own properties, add a controller, or present it.
+Every custom widget or GObject subclass must be an `extern struct` whose first field is `parent_instance: Parent` (never append instance fields directly to the `extern struct`). Declare `Parent`, `Self`, `getGObjectType`, `Class`, `state`, `widget`, and `dispose`. Reuse `instanceInit`, `state`, and `widget` via `template.Methods(Self)`, place instance fields in the private `State` struct, and match `State` field names to template `id`s.
 
-## Examples
-
-Loading a URL from the window:
+**Bad**
 
 ```zig
-// Bad: if the view exposed loadUri(), the window would reach into it.
-self.web_view.?.loadUri(uri);
-
-// Good: the view owns the action; the window only activates it.
-gtk.Widget.activateActionVariant(
-    gobject.ext.as(gtk.Widget, self.web_view.?),
-    "view.load-uri",
-    glib.Variant.newString(uri),
-);
-```
-
-Changing the color scheme from the theme selector:
-
-```zig
-// Bad: the selector stores the window and changes its style manager.
-self.window.?.setColorScheme(.force_dark);
-
-// Good: the selector activates the application action.
-gtk.Widget.activateAction(self.widget(), "app.color-scheme", "s", "dark");
-```
-
-Reporting the page title from the view:
-
-```zig
-// Bad: the view knows about the window and calls its setter.
-self.window.?.setTitle(title);
-
-// Good: the view emits its own signal; the window connects to it.
-WebView.signals.title_changed.impl.emit(self, null, .{title}, null);
-```
-
-Adding a new action:
-
-```zig
-const defs = [_]actions.Def(Self){
-    .{ .name = "reload", .callback = onReload },
+pub const Window = extern struct {
+    parent_instance: adw.ApplicationWindow,
+    web_view: ?*WebView = null, // breaks parent C ABI layout
 };
-
-// In class or instance setup:
-for (defs) |def| actions.add(Self, self, action_map, def);
 ```
 
-## Memory and lifetime
+**Good**
 
-- `gtk.Widget.activateActionVariant` consumes the `GVariant`. Do not call `unref` on it afterwards.
-- `gio.SimpleAction` is a GObject: unref it after adding it to an action map. `gio.Resource` is not: unref it with `resource.unref()`.
-- Register the gresource in `startup`, not in `create`. A remote application instance does not run `startup`, so it must not own a resource it never registered.
-- Disconnect or release controllers, signal handlers, and resources in `dispose` or in the window's `destroy` handler. The window emits `closed`; the application clears its window pointer from that signal.
-- WebKit's `network-session` is construct-only. Create the view with `gobject.Object.new(webkit_web_view_get_type(), "network-session", session, null)` and drop the session reference after construction.
+```zig
+pub const Window = extern struct {
+    parent_instance: Parent,
+    pub const Parent = adw.ApplicationWindow;
+    const Self = @This();
 
-## Validation
+    pub const getGObjectType = template.defineClass(Self, "DshAdwWindow", &init);
+    pub const Class = template.Class(Self, classInit);
+    pub const State = struct {
+        web_view: ?*WebView = null,
+        disposed: bool = false,
+    };
 
-Run `just build` after changing Zig or Blueprint files. Run `just format` to format the tree, `just code-health check` for structure and documentation, and `just i18n-check` after changing a translated string. Run `zig build test` for `url.zig`. Use `G_DEBUG=fatal-criticals` when exercising the app so a GLib critical fails the run instead of scrolling past.
+    pub const state = template.Methods(Self).state;
+    pub const widget = template.Methods(Self).widget;
+};
+```
+
+### Declarative Blueprint Layouts and i18n
+
+Keep static widget trees in `src/ui/*.blp`, declare `translation-domain "dsh-adw";` at the top of each template, and wrap user-visible strings in `_()` (run `just i18n-update` after changing strings). Only construct child widgets in Zig when they require construct-only properties or runtime parameters (such as `WebKit.NetworkSession`).
+
+**Bad**
+
+```zig
+// Hand-building static widgets in Zig, or missing translation-domain / _() in .blp
+const button = gtk.Button.newWithLabel("Reload");
+gtk.Box.append(box, gobject.ext.as(gtk.Widget, button));
+```
+
+**Good**
+
+```blueprint
+using Gtk 4.0;
+using Adw 1;
+
+translation-domain "dsh-adw";
+
+template $DshAdwWindow: Adw.ApplicationWindow {
+  title: _("DeepSeek Harness");
+  content: $DshAdwChrome {
+    $DshAdwWebView web_view {}
+  };
+}
+```
+
+### Wrapping Final Types and Single-Child Containers
+
+Final or opaque GTK types such as `gtk.Overlay` cannot be subclassed directly as `Parent`. Wrap them in `adw.Bin` and implement `gtk.Buildable.add_child` to forward template children into the inner container (see `src/chrome.zig`). When a custom widget wraps a single child without extra layout chrome, subclass `adw.Bin` and call `adw.Bin.setChild` directly instead of creating an empty `.blp` template with only a `gtk.Box` (see `src/web_view.zig`).
+
+**Bad**
+
+```zig
+// Directly subclassing final type gtk.Overlay, or adding a dummy .blp with a single gtk.Box
+pub const Chrome = extern struct {
+    parent_instance: Parent,
+    pub const Parent = gtk.Overlay;
+};
+```
+
+**Good**
+
+```zig
+pub const Chrome = extern struct {
+    parent_instance: Parent,
+    pub const Parent = adw.Bin;
+    pub const Implements = [_]type{gtk.Buildable};
+
+    fn addChild(buildable: *gtk.Buildable, builder: *gtk.Builder, child: *gobject.Object, child_type: ?[*:0]const u8) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(buildable));
+        if (child_type == null) {
+            if (gobject.ext.cast(gtk.Widget, child)) |w| {
+                if (self.state().overlay) |overlay| return gtk.Overlay.setChild(overlay, w);
+            }
+        }
+        parent_buildable.f_add_child.?(buildable, builder, child, child_type);
+    }
+};
+```
+
+### Construct Properties and Unified `init` Setup
+
+Pass construct-time and GObject properties (such as `.application`, `.@"application-id"`, and `.flags`) to `gobject.ext.newInstance` instead of calling setters after construction. Register widget-owned actions, assemble runtime children, and connect to singletons inside `init` (`instanceInit`) so widgets behave identically whether instantiated from Blueprint or Zig.
+
+**Bad**
+
+```zig
+pub fn create(app: *adw.Application) *Self {
+    const self = template.newInstance(Self);
+    gtk.Window.setApplication(self.native(), gobject.ext.as(gtk.Application, app));
+    self.registerActions(); // skipped when instantiated from .blp
+    return self;
+}
+```
+
+**Good**
+
+```zig
+pub fn new(app: *adw.Application) *Self {
+    return gobject.ext.newInstance(Self, .{ .application = app });
+}
+
+fn init(self: *Self, _: *Class) callconv(.c) void {
+    template.initInstance(Self, self);
+    self.registerActions();
+}
+```
+
+### Component Boundaries via Actions and Signals
+
+Actions are the public command interface of a component, and signals are its state-change notifications. Do not expose public methods for cross-component calls, and do not store a window pointer in any non-`Application` component's `State`. Hold child pointers only to wire children, connect signals, or activate their actions.
+
+**Bad**
+
+```zig
+// Calling imperative methods across widgets or mutating the window from a child
+self.web_view.?.loadUri(uri);
+self.window.?.setColorScheme(.force_dark);
+```
+
+**Good**
+
+```zig
+// Activate an action on the target widget/app, or emit a signal upward
+_ = gtk.Widget.activateActionVariant(view.widget(), "view.load-uri", glib.Variant.newString(uri));
+_ = gtk.Widget.activateActionVariant(self.widget(), "app.color-scheme", glib.Variant.newString("dark"));
+signals.title_changed.impl.emit(self, null, .{title}, null);
+```
+
+### Action Scopes, PropertyAction, and State Sync
+
+Register window actions with bare names on the window (`win.*`), app actions under `app.*`, and view actions via `GSimpleActionGroup` (`view.*`); install app-wide accelerators once in `Application.startup` with `gtk.Application.setAccelsForAction`. Use `gio.PropertyAction` to mirror a GObject property directly. Update stateful actions (like `app.color-scheme`) via `gio.SimpleAction.setState`, and have controls sync from the authoritative singleton (such as `adw.StyleManager.getDefault()`) in `init` and `notify::*` with a re-entrancy guard instead of hardcoding initial state in `.blp`.
+
+**Bad**
+
+```zig
+// Hand-wrapping a property forwarder or binding global accels inside Window
+actions.add(Self, self, map, .{ .name = "fullscreen", .callback = &onFullscreen });
+gtk.Application.setAccelsForAction(app, "win.reload", &reload_accels);
+```
+
+**Good**
+
+```zig
+const fullscreen = gio.PropertyAction.new("fullscreen", @ptrCast(@alignCast(self)), "fullscreened");
+map.addAction(gobject.ext.as(gio.Action, fullscreen));
+fullscreen.unref();
+
+// Sync from the authoritative singleton in init, and guard against no-op changes in onActiveName
+```
+
+### Reference Counting and GVariant / GObject Ownership
+
+`gtk.Widget.activateActionVariant` consumes the floating `GVariant` passed to it; never call `.unref()` on it afterward. Prefer `glib.VariantType.checked` (via `actions.Def.parameter_type`) over `glib.VariantType.new`, which heap-allocates and leaks unless freed. Unref `gio.SimpleAction`, `gio.SimpleActionGroup`, `gio.PropertyAction`, and construct-only `WebKit.NetworkSession` once ownership is transferred; unref `gio.Resource` with `resource.unref()`.
+
+**Bad**
+
+```zig
+const value = glib.Variant.newString(uri);
+_ = gtk.Widget.activateActionVariant(self.widget(), "view.load-uri", value);
+value.unref(); // already consumed; double-free triggers a critical / UAF
+```
+
+**Good**
+
+```zig
+const session = webkit.webkit_network_session_new(data_dir, cache_dir);
+const object = gobject.Object.new(webkit.webkit_web_view_get_type(), "network-session", session, @as(?[*:0]const u8, null));
+gobject.Object.unref(@ptrCast(@alignCast(session)));
+
+_ = gtk.Widget.activateActionVariant(self.widget(), "view.load-uri", glib.Variant.newString(uri));
+```
+
+### Lifecycle, Startup Order, and Dispose Cleanup
+
+In `Application.startup`, register `gio.Resource` before chaining up to the parent `startup` so GTK loads icons and `style.css` automatically (remote instances skip `startup` and must not own an unregistered resource). Perform all cleanup in `dispose` (via `template.beginDispose` / `template.dispose`), connect to singletons with `gobject.signalConnectObject`, and query `gtk.Application.getActiveWindow` instead of caching a window pointer in `Application.State`.
+
+**Bad**
+
+```zig
+// Registering resources after parent startup, or retaining a raw pointer via signalConnectData
+gio.Application.virtual_methods.startup.call(Class.parent, gobject.ext.as(Parent, self));
+_ = self.prepareResources();
+_ = gobject.signalConnectData(@ptrCast(@alignCast(adw.StyleManager.getDefault())), "notify::color-scheme", @ptrCast(&onChanged), self, null, .{});
+```
+
+**Good**
+
+```zig
+_ = self.prepareResources() catch {};
+gio.Application.virtual_methods.startup.call(Class.parent, gobject.ext.as(Parent, self));
+
+_ = gobject.signalConnectObject(@ptrCast(@alignCast(adw.StyleManager.getDefault())), "notify::color-scheme", @ptrCast(&onChanged), @ptrCast(@alignCast(self)), .{});
+const window = gtk.Application.getActiveWindow(gobject.ext.as(gtk.Application, self)) orelse Window.new(self.native()).native();
+```
+
+### Standard XDG Data and Cache Directories
+
+Resolve persistent data and cache directories through `glib.getUserDataDir()` (joined with `dsh-adw/data`) and `glib.getUserCacheDir()` (joined with `dsh-adw`), and create them with `glib.mkdirWithParents(..., 0o700)`. Never read `$XDG_*` or `$HOME` environment variables manually.
+
+**Bad**
+
+```zig
+const base = std.posix.getenv("XDG_DATA_HOME") orelse "/tmp";
+const data_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh-adw/data", .{base}, 0);
+```
+
+**Good**
+
+```zig
+const data_dir = try ensureSubdir(glib.getUserDataDir(), "dsh-adw/data");
+defer allocator.free(data_dir);
+if (glib.mkdirWithParents(path, 0o700) != 0) return error.DirectoryCreateFailed;
+```

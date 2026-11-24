@@ -24,7 +24,7 @@ _ORDER = (
     "directory-structure",
     "document-quality",
     "dependency-direction",
-    "gtk-widget-construction",
+    "gtk-components",
 )
 
 DIMENSION_DESCRIPTIONS = {
@@ -37,8 +37,8 @@ DIMENSION_DESCRIPTIONS = {
     "directory-structure": "code-file counts and lone-file directories",
     "document-quality": "README size and growth, Markdown link integrity",
     "dependency-direction": "import direction and cross-dependency cycles",
-    "gtk-widget-construction": (
-        "GTK widget trees built only through GObject/Blueprint components"
+    "gtk-components": (
+        "GTK/GObject components, Blueprint templates, boundaries, and lifetimes"
     ),
 }
 

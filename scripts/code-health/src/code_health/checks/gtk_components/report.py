@@ -1,15 +1,15 @@
-"""Finding collection and coverage for GTK widget construction."""
+"""Finding collection and coverage for GTK component architecture checks."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 from code_health.analysis.metrics import Unit
-from code_health.checks.gtk_widget_construction.types import Finding
-from code_health.core.config import GtkWidgetConstructionLimits
+from code_health.checks.gtk_components.types import Finding
+from code_health.core.config import GtkComponentsLimits
 from code_health.core.models import Blocker, Candidate, Coverage
 
-CATEGORY = "gtk-widget-construction"
+CATEGORY = "gtk-components"
 
 
 @dataclass(slots=True)
@@ -56,37 +56,56 @@ def containing_unit(units: list[Unit], line: int) -> Unit | None:
     return min(matches, key=lambda unit: unit.end_line - unit.start_line, default=None)
 
 
+def _is_ignored(config: GtkComponentsLimits, path: str, rule_id: str) -> bool:
+    """Return whether ignore_rules suppresses this rule globally or for path."""
+    if not config.ignore_rules:
+        return False
+    target = f"{rule_id}:{path}"
+    return rule_id in config.ignore_rules or target in config.ignore_rules
+
+
 def finding_detail(
-    config: GtkWidgetConstructionLimits,
+    config: GtkComponentsLimits,
     path: str,
     finding: Finding,
     unit: str,
 ) -> str:
     """Build the reviewer-facing detail for one finding."""
-    detail = (
-        f"{unit}: {CATEGORY}: {finding.name} at {path}:{finding.line}; "
-        f"canonical: {config.canonical}"
+    canonical = finding.canonical or config.canonical
+    refactor = config.refactor if finding.rule_id == "forbid-call" else finding.refactor
+    label = (
+        finding.name
+        if finding.rule_id == "forbid-call"
+        else f"{finding.rule_id} ({finding.name})"
     )
-    if config.refactor:
-        detail += f"; refactor: {config.refactor}"
+    detail = (
+        f"{unit}: {CATEGORY}: {label} at {path}:{finding.line}; canonical: {canonical}"
+    )
+    if refactor:
+        detail += f"; refactor: {refactor}"
     return detail
 
 
 def record_finding(
     state: ScanState,
-    config: GtkWidgetConstructionLimits,
+    config: GtkComponentsLimits,
     occurrence: Occurrence,
 ) -> None:
-    """Record a finding that matches the configured forbidden calls."""
+    """Record a forbidden-call or component-rule finding when active."""
     finding = occurrence.finding
-    if finding.name not in config.forbid:
-        return
     path = occurrence.path
+    if finding.rule_id == "forbid-call":
+        if finding.name not in config.forbid:
+            return
+    elif _is_ignored(config, path, finding.rule_id):
+        return
+
     unit = containing_unit(occurrence.units, finding.line)
-    unit_name = unit.name if unit is not None else "<top-level>"
+    unit_name = finding.unit or (unit.name if unit is not None else "<top-level>")
     detail = finding_detail(config, path, finding, unit_name)
-    identifier = f"{CATEGORY}|{path}|{finding.name}|{finding.line}"
-    if config.severity == "warning":
+    severity = finding.severity or config.severity
+    identifier = f"{CATEGORY}|{path}|{finding.rule_id}|{finding.name}|{finding.line}"
+    if severity == "warning":
         state.candidates.append(
             Candidate(
                 id=identifier,

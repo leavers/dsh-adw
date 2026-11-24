@@ -55,14 +55,16 @@ excludes = []
 ignore-cycles = []
 excludes = []
 
-[gtk-widget-construction]
+[gtk-components]
 scope = ["src/platform/linux/**/*.zig"]
-allow-if = "template.defineClass"
+ui-scope = ["src/ui/*.blp"]
 forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
 exclude = []
+lint-rules = []
+ignore-rules = []
 severity = "blocker"
 canonical = "Create a GObject subclass with template.defineClass; put layout in ui/*.blp."
-refactor = "Move the widget tree into a component, or an explicitly allowlisted path."
+refactor = "Move the widget tree into a component, or communicate via actions/signals."
 
 [common]
 # Paths excluded during file discovery; same syntax as the other `excludes` lists.
@@ -71,4 +73,4 @@ excludes = [".git/", "node_modules/"]
 
 `[common].excludes`, `[directory-structure].ignored-files`, and each dimension's `excludes` use the same gitignore syntax: a pattern without a slash matches a file name at any depth; a pattern with a slash matches a path relative to the check root (the root is `PATH` for a full scan); a leading `/` anchors at that root; `*`, `**`, `?`, character classes, and `!` negation are supported. A directory match also excludes everything below it; for example, `*.pdf` skips every PDF. `.git`, `node_modules`, `.venv`, and `.cache/code-health` are always skipped. During a full scan, directories matched by `[common].excludes` are skipped by default; if the list contains a `!` negation, filtering becomes item-by-item so those files can be re-included. A dimension's own `excludes` does not participate in that step.
 
-The field semantics of `[gtk-widget-construction]` are described in the [gtk-widget-construction section of the code-health README](../README.md#gtk-widget-construction).
+The field semantics of `[gtk-components]` are described in the [gtk-components section of the code-health README](../README.md#gtk-components).

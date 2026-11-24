@@ -21,10 +21,10 @@ Category = Literal[
     "dependency-cycle",
     "broken-link",
     "duplication",
-    "gtk-widget-construction",
+    "gtk-components",
 ]
 State = Literal["introduced", "worsened", "existing"]
-BlockerKind = Literal["dependency-cycle", "broken-link", "gtk-widget-construction"]
+BlockerKind = Literal["dependency-cycle", "broken-link", "gtk-components"]
 
 
 @dataclass(slots=True)

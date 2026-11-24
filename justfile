@@ -67,19 +67,38 @@ format-py:
 format-toml:
     tombi format --offline scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml
 
-# Format the i18n extraction script.
+# Format the i18n extraction script and Git hooks.
 format-sh:
-    shfmt -w -i 2 -ci scripts/i18n.sh
+    shfmt -w -i 2 -ci scripts/i18n.sh .githooks/pre-commit .githooks/pre-push
+
+# Check Zig, Blueprint, Python, TOML, and shell formatting.
+[linux]
+format-check:
+    #!/bin/sh
+    set -eu
+    failed=0
+    zig fmt --check --exclude .zig-cache --exclude zig-out --exclude zig-pkg --exclude scripts/just/.venv . || failed=1
+    git ls-files -z --cached --others --exclude-standard '*.blp' | xargs -0 -r blueprint-compiler format || failed=1
+    uv run --locked --directory scripts/just ruff format --check || failed=1
+    uv run --project scripts/code-health --frozen ruff format --check scripts/code-health/src scripts/code-health/tests || failed=1
+    tombi format --check --offline scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
+    shfmt -d -i 2 -ci scripts/i18n.sh .githooks/pre-commit .githooks/pre-push || failed=1
+    if [ "$failed" -ne 0 ]; then
+        echo "Formatting check failed. Run 'just format' to format the files." >&2
+        exit 1
+    fi
 
 # Check Python sources and types in both helper packages.
 check-py:
     uv run --locked --directory scripts/just ruff check
+    uv run --locked --directory scripts/just ty check
     uv run --project scripts/code-health --frozen ruff check scripts/code-health/src scripts/code-health/tests
     uv run --project scripts/code-health --frozen ty check scripts/code-health
 
-# Run the code-health test suite.
-test-code-health:
-    uv run --project scripts/code-health --frozen pytest -q scripts/code-health/tests
+# Run static checks across Python packages and Zig sources.
+static-check: check-py
+    zig build
+    zig build test
 
 # Extract messages and merge them into the native catalogs.
 i18n-update:

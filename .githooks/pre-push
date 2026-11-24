@@ -1,0 +1,29 @@
+#!/bin/sh
+# Run formatting, static analysis, and code-health checks before pushing.
+# Enable with `git config core.hooksPath .githooks`.
+
+set -eu
+
+has_push=0
+if [ -t 0 ]; then
+  has_push=1
+else
+  while read -r local_ref _local_sha _remote_ref _remote_sha; do
+    if [ "$local_ref" != "(delete)" ]; then
+      has_push=1
+      break
+    fi
+  done
+fi
+
+if [ "$has_push" -eq 0 ]; then
+  exit 0
+fi
+
+# Git hooks export GIT_DIR/GIT_WORK_TREE; clear them so nested git commands
+# (such as code-health and git ls-files) resolve from the working tree cleanly.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
+just format-check
+just static-check
+just code-health check
