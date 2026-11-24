@@ -115,11 +115,24 @@ def test_format_is_validated(capsys) -> None:
     assert "--format" in capsys.readouterr().err
 
 
-def test_clean_run_writes_no_output(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_clean_run_prints_success_banner(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
     assert main([]) == 0
-    assert capsys.readouterr().out == ""
+    assert capsys.readouterr().out == "All checks passed!\n"
+
+
+def test_clean_run_uses_green_on_tty(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    assert main([]) == 0
+    assert capsys.readouterr().out == "\x1b[1;32mAll checks passed!\x1b[0m\n"
+
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert main([]) == 0
+    assert capsys.readouterr().out == "All checks passed!\n"
 
 
 def test_output_writes_a_file(tmp_path: Path, monkeypatch) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from concurrent.futures.process import BrokenProcessPool
@@ -166,6 +167,14 @@ def _selected_dimensions(options: Options) -> tuple[str, ...]:
     return tuple(selected)
 
 
+def _success_banner() -> str:
+    """Return the clean-run banner, colored green on interactive terminals."""
+    message = "All checks passed!"
+    if sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+        return f"\x1b[1;32m{message}\x1b[0m\n"
+    return f"{message}\n"
+
+
 def run(options: Options) -> int:
     """Load configuration, scan, render and return the exit code."""
     config = load_config(Path.cwd())
@@ -183,7 +192,7 @@ def run(options: Options) -> int:
     if options.output is not None:
         options.output.write_text(text, encoding="utf-8")
     else:
-        sys.stdout.write(text)
+        sys.stdout.write(text or _success_banner())
     return exit_code(report)
 
 

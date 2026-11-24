@@ -40,6 +40,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   └── i18n.sh           # extract and check native catalogs
 ├── src/                  # Zig sources and Blueprint templates
 ├── .gitignore
+├── .githooks/            # pre-commit and pre-push Git hooks
 ├── .gtrconfig            # git-gtr worktree location
 ├── .worktreeinclude      # local files copied into a new worktree
 ├── AGENTS.md
@@ -71,13 +72,17 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 ```sh
 just build # compile and install into zig-out/
 just format # format Zig, Blueprint, Python, TOML, and shell files
+just format-check # verify formatting without modifying files
 just code-health check # run the repository structure checker
 just check-py # lint and type-check the helper packages
+just static-check # run Python and Zig static checks
 just i18n-update # refresh the gettext template after changing a string
 just i18n-check # verify the gettext template and catalogs
 zig build test # run the URL unit test
 zig fmt --check src build.zig
 ```
+
+Enable the repository hooks once per clone with `git config core.hooksPath .githooks`.
 
 `just worktree-add`, `just worktree-switch`, and `just worktree-remove` manage worktrees under `../.worktrees/dsh-adw`.
 
