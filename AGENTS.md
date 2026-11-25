@@ -2,6 +2,10 @@
 
 Linux-only GTK/libadwaita client for DeepSeek Harness.
 
+## Communication
+
+Before any exchange with the user, read [communication.md](.agents/docs/standards/communication.md).
+
 ## Overview
 
 This file is the entry point for working in this repository. Read it before changing code, then load the nearest `AGENTS.md` and the standards that apply to the task.
@@ -14,7 +18,6 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 
 The tracked standards in `.agents/docs/standards/` apply to every task:
 
-- [Communication](.agents/docs/standards/communication.md): how to write and talk about the work.
 - [Development](.agents/docs/standards/development.md): the default workflow and when to skip steps.
 - [Documentation](.agents/docs/standards/doc.md): rules for README, AGENTS, and design docs.
 - [Investigation](.agents/docs/standards/investigation.md): how to research a question before designing.
@@ -70,6 +73,8 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 
 ```sh
 just build # compile and install into zig-out/
+just run # build, then run the installed binary
+just clean # remove .zig-cache, zig-out, and zig-pkg
 just format # format Zig, Blueprint, Python, TOML, and shell files
 just format-check # verify formatting without modifying files
 just code-health check # run the repository structure checker

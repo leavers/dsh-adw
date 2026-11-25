@@ -1,14 +1,14 @@
 [project]
-name = "pageisle-worktree"
+name = "just"
 version = "0.1.0"
-description = "Create Pageisle worktrees and clean them up without killing the session."
+description = "Helper commands behind the root justfile."
 requires-python = ">=3.15"
 dependencies = []
 
 [project.scripts]
-worktree-add = "pageisle_worktree.add:main"
-worktree-drain = "pageisle_worktree.drain:main"
-worktree-remove = "pageisle_worktree.remove:main"
+worktree-add = "just.worktree.add:main"
+worktree-drain = "just.worktree.drain:main"
+worktree-remove = "just.worktree.remove:main"
 
 [dependency-groups]
 dev = ["ruff", "ty"]

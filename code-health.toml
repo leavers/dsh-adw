@@ -11,6 +11,8 @@ excludes = [
 [directory-structure]
 # The flat src tree holds the application classes and their template helpers.
 max-code-files = 10
+# This package root holds only __init__.py; the command groups are the real directories.
+excludes = ["scripts/just/src/just"]
 
 [dependency-direction]
 ignore-cycles = []
