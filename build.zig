@@ -34,7 +34,7 @@ fn addNativeResources(b: *std.Build) std.Build.LazyPath {
     , .{names.resource_base_path});
     const manifest_footer = std.fmt.comptimePrint(
         \\    <file>style.css</file>
-        \\    <file>icons/hicolor/scalable/apps/{s}.svg</file>
+        \\    <file>icons/scalable/apps/{s}.svg</file>
         \\  </gresource>
         \\</gresources>
         \\
@@ -53,7 +53,7 @@ fn addNativeResources(b: *std.Build) std.Build.LazyPath {
     _ = files.addCopyFile(b.path("src/ui/style.css"), "style.css");
     _ = files.addCopyFile(
         b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{names.app_id})),
-        b.fmt("icons/hicolor/scalable/apps/{s}.svg", .{names.app_id}),
+        b.fmt("icons/scalable/apps/{s}.svg", .{names.app_id}),
     );
 
     const compile = b.addSystemCommand(&.{ "glib-compile-resources", "--target" });
