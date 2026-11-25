@@ -14,6 +14,14 @@ default:
 build:
     zig build
 
+# Build, then run the final artifact.
+run: build
+    zig-out/bin/dsh-adw
+
+# Remove build intermediates, the installed artifact, and the fetched dependency copy.
+clean:
+    rm -rf .zig-cache zig-out zig-pkg
+
 # Example: just worktree-add feat/my-change
 # Example: just worktree-add "修复登录页的布局问题"
 # Create a worktree from the current local branch without fetching, then start the agent in it.
