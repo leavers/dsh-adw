@@ -1,1 +1,1 @@
-"""Create and clean up Pageisle worktrees."""
+"""Create and clean up dsh-adw worktrees."""

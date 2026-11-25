@@ -2,7 +2,7 @@
 
 ## Overview
 
-This directory is the Python side of the worktree recipes in the root `justfile`. The package is still named `pageisle_worktree`; the name is historical and does not affect usage. The commands are `worktree-add`, `worktree-remove`, and `worktree-drain`. Usage examples are in [README.md](README.md).
+This directory is the Python side of the root `justfile`. The `just` package has one subpackage per command group; today that is only `just.worktree`, which provides `worktree-add`, `worktree-remove`, and `worktree-drain`. Usage examples are in [README.md](README.md).
 
 ## Conventions
 
@@ -13,8 +13,9 @@ This directory is the Python side of the worktree recipes in the root `justfile`
 
 ## Layout
 
-- `src/pageisle_worktree/gitutil.py`: Git queries, `Worktree` parsing, and marker reads.
-- `add.py` / `remove.py` / `drain.py`: the three entry points. `remove.py` holds most of the logic: target resolution, the y/N prompt, and the queue/delete order.
+- `src/just/worktree/gitutil.py`: Git queries, `Worktree` parsing, and marker reads.
+- `src/just/worktree/add.py` / `remove.py` / `drain.py`: the three entry points. `remove.py` holds most of the logic: target resolution, the y/N prompt, and the queue/delete order.
+- Add a new command group as `src/just/<group>/` and point its entry in `[project.scripts]` at `just.<group>.<module>:main`.
 - `pyproject.toml` and `uv.lock`: the uv project. Run commands through `uv run --locked --project scripts/just ...` from the repository root.
 
 ## Checks
