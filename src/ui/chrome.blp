@@ -21,10 +21,10 @@ template $DshAdwChrome: Adw.Bin {
       hexpand: true;
       valign: start;
 
-      child: Revealer header_revealer {
+      child: Revealer {
         transition-type: slide_down;
         transition-duration: 160;
-        reveal-child: false;
+        reveal-child: bind template.header-revealed;
 
         child: Adw.HeaderBar header {
           [start]
@@ -50,6 +50,21 @@ template $DshAdwChrome: Adw.Bin {
                 margin-end: 10;
 
                 $DshAdwThemeSelector {}
+
+                Separator {
+                  margin-top: 6;
+                  margin-bottom: 6;
+                }
+
+                Button {
+                  label: _("Switch Connection…");
+                  action-name: "win.choose-connection";
+                  halign: fill;
+
+                  styles [
+                    "flat",
+                  ]
+                }
               };
             };
           }

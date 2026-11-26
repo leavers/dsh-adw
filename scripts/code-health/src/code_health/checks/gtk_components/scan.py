@@ -20,6 +20,7 @@ from code_health.checks.gtk_components.types import (
     Finding,
     ZigClass,
     ZigFileInfo,
+    ZigProperty,
 )
 from code_health.checks.gtk_components.zig_ast import analyze_zig
 from code_health.core.config import GtkComponentsLimits
@@ -35,7 +36,6 @@ _PROTOCOL_MEMBERS = frozenset(
         "create",
         "widget",
         "native",
-        "state",
         "run",
         "signals",
     }
@@ -138,7 +138,7 @@ def _component_aliases(
 
 
 def _state_component_fields(info: ZigFileInfo, aliases: set[str]) -> dict[str, str]:
-    """Map State field names whose type references an imported component alias."""
+    """Map Private field names whose type references an imported component alias."""
     return {
         field_name: alias
         for cls in info.classes
@@ -208,6 +208,28 @@ def _cross_widget_findings(info: ZigFileInfo, aliases: set[str]) -> list[Finding
             )
         )
     return findings
+
+
+def _check_non_protocol_pub_fns(runner: _Runner, infos: list[ZigFileInfo]) -> None:
+    """Forbid non-protocol public methods on GObject component classes."""
+    for info in infos:
+        findings = [
+            Finding(
+                name=f"{cls.name}.{fn_name}",
+                line=line,
+                rule_id="non-protocol-pub-fn",
+                unit=cls.name,
+                canonical=(
+                    f"Keep `{fn_name}` non-pub on {cls.name}; expose commands "
+                    "via actions (`win.*`, `app.*`, `view.*`, `page.*`)."
+                ),
+            )
+            for cls in info.classes
+            for fn_name, line in cls.pub_fns
+            if fn_name not in _PROTOCOL_MEMBERS
+        ]
+        if findings:
+            runner.record(info.path, findings)
 
 
 def _check_cross_widget_calls(runner: _Runner, infos: list[ZigFileInfo]) -> None:
@@ -338,7 +360,7 @@ def _sync_header_and_children(cls: ZigClass, tpl: BlpTemplate) -> list[Finding]:
                     line=line,
                     rule_id="unbound-template-child",
                     unit=cls.name,
-                    canonical=f"Add `{child_id}` field to `{cls.name}.State`.",
+                    canonical=f"Add `{child_id}` field to `{cls.name}.Private`.",
                 )
             )
     return findings
@@ -363,7 +385,7 @@ def _sync_callbacks(
                 unit=cls.name,
                 canonical=(
                     f"Bind `{cb_name}` in `{tpl.blp_path}` or remove "
-                    "`bindTemplateCallbackFull`."
+                    "`bindTemplateCallback`."
                 ),
             )
             for cb_name, line in cls.bound_callbacks
@@ -380,13 +402,74 @@ def _sync_callbacks(
                 unit=tpl.blp_path,
                 canonical=(
                     f"Bind signal handler `{handler}` in `{zig_path}` with "
-                    "`bindTemplateCallbackFull`."
+                    "`class.bindTemplateCallback`."
                 ),
             )
             for handler in tpl.signal_handlers
             if handler not in zig_callbacks
         ],
     )
+
+
+def _check_bound_property(
+    binding: tuple[str, str],
+    props: tuple[dict[str, ZigProperty], set[str]],
+    paths: tuple[str, str],
+    cls_name: str,
+) -> Finding | None:
+    """Validate one Blueprint template property binding against Zig properties."""
+    prop_name, flags = binding
+    by_name, registered = props
+    zig_path, blp_path = paths
+    prop = by_name.get(prop_name)
+    if prop is None or prop.zig_name not in registered:
+        return Finding(
+            name=prop_name,
+            line=1,
+            rule_id="missing-template-property",
+            unit=blp_path,
+            canonical=(
+                f"Declare `{prop_name}` in `{cls_name}.properties` and "
+                f"register it in `{zig_path}`."
+            ),
+        )
+    if "bidirectional" in flags.split("|") and not prop.writable:
+        return Finding(
+            name=prop_name,
+            line=1,
+            rule_id="readonly-property-bidirectional-bind",
+            unit=blp_path,
+            canonical=(
+                f"Add a setter to `{cls_name}.properties.{prop.zig_name}` "
+                "or drop `bidirectional` in Blueprint."
+            ),
+        )
+    return None
+
+
+def _sync_properties(
+    runner: _Runner,
+    zig_path: str,
+    cls: ZigClass,
+    tpl: BlpTemplate,
+) -> None:
+    """Verify Blueprint `bind template.<prop>` targets exist and support bidi."""
+    props = (
+        {prop.prop_name: prop for prop in cls.properties},
+        {prop_name for prop_name, _ in cls.registered_properties},
+    )
+    blp_findings = [
+        finding
+        for prop_name, flags in tpl.bound_properties
+        if (
+            finding := _check_bound_property(
+                (prop_name, flags), props, (zig_path, tpl.blp_path), cls.name
+            )
+        )
+        is not None
+    ]
+    if blp_findings:
+        runner.record(tpl.blp_path, blp_findings)
 
 
 def _sync_zig_classes(
@@ -419,6 +502,7 @@ def _sync_zig_classes(
                 continue
             runner.record(info.path, _sync_header_and_children(cls, tpl))
             _sync_callbacks(runner, info.path, cls, tpl)
+            _sync_properties(runner, info.path, cls, tpl)
 
 
 def _check_blueprints(runner: _Runner, infos: list[ZigFileInfo]) -> list[BlpTemplate]:
@@ -522,6 +606,7 @@ def scan(
     """Inspect Zig files and Blueprint templates for GTK component rules."""
     runner = _Runner(context=context, config=config, state=state)
     infos = _scan_zig_files(runner)
+    _check_non_protocol_pub_fns(runner, infos)
     _check_cross_widget_calls(runner, infos)
     templates = _check_blueprints(runner, infos)
     _check_actions(runner, infos, templates)

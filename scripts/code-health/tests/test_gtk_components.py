@@ -45,8 +45,9 @@ def test_forbid_still_runs_inside_component_classes(tmp_path: Path) -> None:
         "pub const Widget = extern struct {\n"
         "    parent_instance: Parent,\n"
         "    pub const Parent = adw.Bin;\n"
-        '    pub const getGObjectType = template.defineClass(Self, "DshA", &init);\n'
-        "    pub const State = struct { disposed: bool = false };\n"
+        "    const Private = struct { pub var offset: c_int = 0; };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshA", &init, &.{});\n'
         "    fn classInit(c: *Class) void {\n"
         "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
         "    }\n"
@@ -145,8 +146,12 @@ def test_class_shape_and_window_pointer_rules(tmp_path: Path) -> None:
     (tmp_path / "src" / "bad.zig").write_text(
         "pub const Selector = struct {\n"
         "    pub const Parent = gtk.Box;\n"
-        '    pub const getGObjectType = template.defineClass(Self, "DshSel", &init);\n'
-        "    pub const State = struct { window: ?*Window = null };\n"
+        "    const Private = struct {\n"
+        "        window: ?*Window = null,\n"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshSel", &init, &.{});\n'
         "};\n",
         encoding="utf-8",
     )
@@ -166,8 +171,9 @@ def test_ignore_rules_suppresses_specific_rule(tmp_path: Path) -> None:
         "pub const Selector = extern struct {\n"
         "    parent_instance: Parent,\n"
         "    pub const Parent = gtk.Box;\n"
-        '    pub const getGObjectType = template.defineClass(Self, "DshSel", &init);\n'
-        "    pub const State = struct { disposed: bool = false };\n"
+        "    const Private = struct { pub var offset: c_int = 0; };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshSel", &init, &.{});\n'
         "};\n",
         encoding="utf-8",
     )
@@ -322,3 +328,194 @@ def test_blueprint_template_two_way_sync_and_lint(tmp_path: Path) -> None:
     assert "unused-template-callback" in details
     assert "missing-template-callback" in details
     assert "unregistered-action" in details
+
+
+@pytest.mark.skipif(
+    shutil.which("blueprint-compiler") is None,
+    reason="blueprint-compiler required for Blueprint sync tests",
+)
+def test_common_private_template_sync(tmp_path: Path) -> None:
+    (tmp_path / "src" / "ui").mkdir(parents=True)
+    (tmp_path / "src" / "ui" / "card.blp").write_text(
+        "using Gtk 4.0;\n"
+        "using Adw 1;\n"
+        "template $DshCard: Adw.Bin {\n"
+        "  child: Adw.EntryRow body { apply => $on_activate(); };\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "card.zig").write_text(
+        "pub const Card = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    const Private = struct {\n"
+        "        body: ?*adw.EntryRow = null,\n"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    const C = template.Common(Self, Private);\n"
+        "    pub const getGObjectType = C.defineClass(\n"
+        '        "DshCard", C.instanceInit, &.{}\n'
+        "    );\n"
+        '    const template_children = [_][:0]const u8{"body"};\n'
+        "    fn classInit(c: *Class) void {\n"
+        '        c.setTemplate("/ui/card.ui");\n'
+        '        c.bindTemplateCallback("on_activate", &onAct);\n'
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    result = _scan(tmp_path, _config(**{"ui-scope": ["src/ui/*.blp"]}))
+    assert result.blockers == []
+
+
+def test_encapsulation_and_legacy_template_api_rules(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "legacy.zig").write_text(
+        "pub const Legacy = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    pub const State = struct { disposed: bool = false };\n"
+        "    const M = template.Methods(Self);\n"
+        "    pub const state = M.state;\n"
+        '    pub const getGObjectType = template.defineClass(Self, "DshLeg", &init);\n'
+        "    fn classInit(c: *Class) void {\n"
+        '        template.setTemplate(Self, c, "/ui/legacy.ui");\n'
+        "        gtk.ext.impl_helpers.bindTemplateChildPrivate(\n"
+        '            c, "body", State, 0, .{}\n'
+        "        );\n"
+        '        gtk.Widget.Class.bindTemplateCallbackFull(c, "cb", &cb);\n'
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "exposed.zig").write_text(
+        "pub const Exposed = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    pub const Private = struct {\n"
+        "        disposed: bool = false,\n"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    const C = template.Common(Self, Private);\n"
+        "    pub const private = C.private;\n"
+        '    pub const getGObjectType = C.defineClass("DshExp", &init, &.{});\n'
+        "    pub const widget = C.widget;\n"
+        "    pub fn new() *Self { return C.newInstance(); }\n"
+        "    pub fn secretMethod(_: *Self) void {}\n"
+        "    fn classInit(c: *Class) void {\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    result = _scan(tmp_path, _config())
+    details = "\n".join(item.detail for item in result.blockers)
+
+    assert "legacy-template-api (Legacy.State)" in details
+    assert "legacy-template-api (Legacy.state)" in details
+    assert "legacy-template-api (template.Methods)" in details
+    assert "legacy-template-api (template.defineClass)" in details
+    assert "legacy-template-api (template.setTemplate)" in details
+    bind_child_api = "gtk.ext.impl_helpers.bindTemplateChildPrivate"
+    assert f"legacy-template-api ({bind_child_api})" in details
+    assert "legacy-template-api (gtk.Widget.Class.bindTemplateCallbackFull)" in details
+    assert "public-private-state (Exposed.Private)" in details
+    assert "public-private-state (Exposed.private)" in details
+    assert "non-protocol-pub-fn (Exposed.secretMethod)" in details
+    assert "Exposed.new" not in details
+    assert "Exposed.widget" not in details
+
+
+def _good_prop_zig(props_body: str, reg_items: str) -> str:
+    return (
+        "pub const Good = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    const Private = struct { pub var offset: c_int = 0; };\n"
+        "    const C = template.Common(Self, Private);\n"
+        "    pub const getGObjectType = C.defineClass(\n"
+        '        "DshGood", C.instanceInit, &.{}\n'
+        "    );\n"
+        "    fn busyProp(comptime prop_name: [:0]const u8) type {\n"
+        "        return struct {\n"
+        "            pub const impl = gobject.ext.defineProperty(\n"
+        "                prop_name, Self, bool, .{\n"
+        "                    .accessor = gobject.ext.typedAccessor(\n"
+        "                        Self, bool, .{ .getter = &get }\n"
+        "                    ),\n"
+        "                }\n"
+        "            );\n"
+        "        };\n"
+        "    }\n"
+        f"    pub const properties = struct {{\n{props_body}    }};\n"
+        "    fn classInit(c: *Class) void {\n"
+        '        c.setTemplate("/ui/good.ui");\n'
+        f"        gobject.ext.registerProperties(c, &.{{ {reg_items} }});\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "};\n"
+    )
+
+
+def _scan_prop_case(
+    tmp_path: Path,
+    bindings: tuple[str, str],
+    props_body: str,
+    reg_items: str,
+):
+    active, sensitive = bindings
+    (tmp_path / "src" / "ui").mkdir(parents=True)
+    (tmp_path / "src" / "ui" / "good.blp").write_text(
+        "using Gtk 4.0;\n"
+        "using Adw 1;\n"
+        "template $DshGood: Adw.Bin {\n"
+        "  child: Adw.SwitchRow row {\n"
+        '    title: "Save";\n'
+        f"    active: {active};\n"
+        f"    sensitive: {sensitive};\n"
+        "  };\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "good.zig").write_text(
+        _good_prop_zig(props_body, reg_items),
+        encoding="utf-8",
+    )
+    return _scan(tmp_path, _config(**{"ui-scope": ["src/ui/*.blp"]}))
+
+
+@pytest.mark.skipif(
+    shutil.which("blueprint-compiler") is None,
+    reason="blueprint-compiler required for Blueprint sync tests",
+)
+def test_property_binding_sync_valid(tmp_path: Path) -> None:
+    result = _scan_prop_case(
+        tmp_path,
+        ("bind template.remember bidirectional", "bind template.url-busy inverted"),
+        '        pub const remember = C.boolProperty("remember", "remember");\n'
+        '        pub const @"url-busy" = busyProp("url-busy");\n',
+        'properties.remember.impl, properties.@"url-busy".impl',
+    )
+    assert result.blockers == []
+
+
+@pytest.mark.skipif(
+    shutil.which("blueprint-compiler") is None,
+    reason="blueprint-compiler required for Blueprint sync tests",
+)
+def test_property_binding_sync_errors(tmp_path: Path) -> None:
+    result = _scan_prop_case(
+        tmp_path,
+        ("bind template.url-busy bidirectional", "bind template.missing"),
+        '        pub const unreg = C.boolProperty("unreg", "unreg");\n'
+        '        pub const @"url-busy" = busyProp("url-busy");\n',
+        'properties.@"url-busy".impl',
+    )
+    details = "\n".join(item.detail for item in result.blockers)
+    assert "unregistered-property (Good.properties.unreg)" in details
+    assert "readonly-property-bidirectional-bind (url-busy)" in details
+    assert "missing-template-property (missing)" in details

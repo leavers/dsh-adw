@@ -32,6 +32,23 @@ def _write_inputs(root: Path, files: dict[str, str]) -> list[str]:
     return written
 
 
+def _collect_property_meta(
+    elem: ET.Element,
+    template_class: str | None,
+    action_names: list[str],
+    bound_properties: list[tuple[str, str]],
+) -> None:
+    """Record action-name and template property bindings from a UI property tag."""
+    if elem.attrib.get("name") == "action-name" and elem.text and elem.text.strip():
+        action_names.append(elem.text.strip())
+    if (
+        template_class
+        and elem.attrib.get("bind-source") == template_class
+        and (bind_prop := elem.attrib.get("bind-property"))
+    ):
+        bound_properties.append((bind_prop, elem.attrib.get("bind-flags", "")))
+
+
 def _parse_ui_xml(blp_path: str, ui_path: Path) -> BlpTemplate:
     """Extract template metadata, objects, signals, and actions from .ui XML."""
     root = ET.fromstring(ui_path.read_text(encoding="utf-8"))
@@ -42,6 +59,7 @@ def _parse_ui_xml(blp_path: str, ui_path: Path) -> BlpTemplate:
     object_ids: dict[str, int] = {}
     signal_handlers: list[str] = []
     action_names: list[str] = []
+    bound_properties: list[tuple[str, str]] = []
     uses_translation = False
 
     for elem in root.iter():
@@ -51,9 +69,8 @@ def _parse_ui_xml(blp_path: str, ui_path: Path) -> BlpTemplate:
             object_ids[obj_id] = 1
         elif elem.tag == "signal" and (handler := elem.attrib.get("handler")):
             signal_handlers.append(handler)
-        elif elem.tag == "property" and elem.attrib.get("name") == "action-name":
-            if elem.text and elem.text.strip():
-                action_names.append(elem.text.strip())
+        elif elem.tag == "property":
+            _collect_property_meta(elem, template_class, action_names, bound_properties)
 
     return BlpTemplate(
         blp_path=blp_path,
@@ -65,6 +82,7 @@ def _parse_ui_xml(blp_path: str, ui_path: Path) -> BlpTemplate:
         object_ids=object_ids,
         signal_handlers=signal_handlers,
         action_names=action_names,
+        bound_properties=bound_properties,
     )
 
 

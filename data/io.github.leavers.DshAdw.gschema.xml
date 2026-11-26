@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.leavers.DshAdw" path="/io/github/leavers/DshAdw/">
+    <key name="default-mode" type="s">
+      <default>'none'</default>
+      <choices>
+        <choice value="none"/>
+        <choice value="manual"/>
+        <choice value="user-dsh"/>
+        <choice value="builtin-dsh"/>
+      </choices>
+      <summary>Connection opened at startup</summary>
+      <description>
+        Which connection dsh-adw opens when it starts. "none" always shows the
+        initialization page, "manual" uses manual-url, "user-dsh" attaches to
+        the dsh web instance of the user's data directory, and "builtin-dsh"
+        runs the runtime that dsh-adw installed itself.
+      </description>
+    </key>
+    <key name="manual-url" type="s">
+      <default>''</default>
+      <summary>URL of the manual connection</summary>
+      <description>
+        Base URL of a remote dsh web instance, stored without the launch token
+        so the connection relies on the session cookie that dsh-adw keeps.
+      </description>
+    </key>
+  </schema>
+</schemalist>

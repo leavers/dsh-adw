@@ -8,32 +8,43 @@ This directory contains the Zig sources, the Blueprint templates, and the minima
 
 ```text
 src/
+├── connect/
+│   ├── builtin_dsh.zig    # private Node.js + dsh runtime, installer, server
+│   ├── cookie.zig         # mints a dsh-auth cookie from the shared secret
+│   ├── coordinator.zig    # resolves the three connection modes into a link
+│   ├── job.zig            # runs a connection attempt off the main loop
+│   ├── probe.zig          # classifies a URL as dsh web, plain web, or offline
+│   ├── settings.zig       # GSettings-backed default-mode and manual-url
+│   ├── url.zig            # http(s) URL validation and its unit test
+│   └── user_dsh.zig       # finds, starts, and stops the user's dsh web
 ├── host/
 │   ├── template.zig       # extern struct + GtkWidget template plumbing
+│   ├── soup.zig           # libsoup 3 ABI used by the probe and the installer
 │   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig
 ├── ui/
 │   ├── chrome.blp         # overlay chrome, header revealer, popover, motion controller
+│   ├── init-page.blp      # connection page: URL entry, two local modes, default switch
 │   ├── style.css          # theme swatch styles
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
-│   └── window.blp         # application window embedding chrome and web view
+│   └── window.blp         # AdwViewStack: spinner page and web view page
 ├── AGENTS.md              # this file
 ├── actions.zig            # small helper for registering GSimpleActions
 ├── application.zig        # Adw.Application, resources, command line, accels
 ├── chrome.zig             # overlay chrome, header auto-hide, popover visibility
 ├── i18n.zig               # gettext catalog binding and translation helper
+├── init_page.zig          # connection page; page.show-error action, linked signal
 ├── main.zig               # process entry point
-├── names.zig              # app id, resource paths, gettext domain, default URL
+├── names.zig              # app id, resource paths, gettext domain
 ├── theme_selector.zig     # theme popover content; activates app.color-scheme
-├── url.zig                # http(s) URL validation and its unit test
 ├── web_view.zig           # WebKitGTK wrapper, view.* actions, title-changed signal
-└── window.zig             # window state, win.* actions, title wiring
+└── window.zig             # window state, win.* actions, connection flow
 ```
 
 ## GTK/GObject Coding Standards
 
 ### GObject Class Layout and Private State
 
-Every custom widget or GObject subclass must be an `extern struct` whose first field is `parent_instance: Parent` (never append instance fields directly to the `extern struct`). Declare `Parent`, `Self`, `getGObjectType`, `Class`, `state`, `widget`, and `dispose`. Reuse `instanceInit`, `state`, and `widget` via `template.Methods(Self)`, place instance fields in the private `State` struct, and match `State` field names to template `id`s.
+Every custom widget or GObject subclass must be an `extern struct` whose first field is `parent_instance: Parent` (never append instance fields directly to the `extern struct`). Declare `Parent`, `Self`, a non-`pub` `Private` struct (with `pub var offset: c_int = 0;`), `const C = template.Common(Self, Private);`, a non-`pub` `const private = C.private;`, `getGObjectType`, `Class`, `widget`, and `dispose`. Match `Private` field names to template `id`s, and expose state to Blueprint bindings via `pub const properties` instead of caching redundant widget handles.
 
 **Bad**
 
@@ -52,15 +63,18 @@ pub const Window = extern struct {
     pub const Parent = adw.ApplicationWindow;
     const Self = @This();
 
-    pub const getGObjectType = template.defineClass(Self, "DshAdwWindow", &init);
-    pub const Class = template.Class(Self, classInit);
-    pub const State = struct {
+    const Private = struct {
         web_view: ?*WebView = null,
         disposed: bool = false,
+        pub var offset: c_int = 0;
     };
 
-    pub const state = template.Methods(Self).state;
-    pub const widget = template.Methods(Self).widget;
+    const C = template.Common(Self, Private);
+    const private = C.private;
+
+    pub const getGObjectType = C.defineClass("DshAdwWindow", &init, &.{});
+    pub const Class = C.Class(classInit);
+    pub const widget = C.widget;
 };
 ```
 
@@ -118,7 +132,7 @@ pub const Chrome = extern struct {
         const self: *Self = @ptrCast(@alignCast(buildable));
         if (child_type == null) {
             if (gobject.ext.cast(gtk.Widget, child)) |w| {
-                if (self.state().overlay) |overlay| return gtk.Overlay.setChild(overlay, w);
+                if (private(self).overlay) |overlay| return gtk.Overlay.setChild(overlay, w);
             }
         }
         parent_buildable.f_add_child.?(buildable, builder, child, child_type);
@@ -134,7 +148,7 @@ Pass construct-time and GObject properties (such as `.application`, `.@"applicat
 
 ```zig
 pub fn create(app: *adw.Application) *Self {
-    const self = template.newInstance(Self);
+    const self = C.newInstance();
     gtk.Window.setApplication(self.native(), gobject.ext.as(gtk.Application, app));
     self.registerActions(); // skipped when instantiated from .blp
     return self;
@@ -149,14 +163,14 @@ pub fn new(app: *adw.Application) *Self {
 }
 
 fn init(self: *Self, _: *Class) callconv(.c) void {
-    template.initInstance(Self, self);
+    C.initInstance(self);
     self.registerActions();
 }
 ```
 
 ### Component Boundaries via Actions and Signals
 
-Actions are the public command interface of a component, and signals are its state-change notifications. Do not expose public methods for cross-component calls, and do not store a window pointer in any non-`Application` component's `State`. Hold child pointers only to wire children, connect signals, or activate their actions.
+Actions are the public command interface of a component, and signals are its state-change notifications. Do not expose public methods for cross-component calls, and do not store a window pointer in any non-`Application` component's `Private`. Hold child pointers only to wire children, connect signals, or activate their actions.
 
 **Bad**
 
@@ -221,7 +235,7 @@ _ = gtk.Widget.activateActionVariant(self.widget(), "view.load-uri", glib.Varian
 
 ### Lifecycle, Startup Order, and Dispose Cleanup
 
-In `Application.startup`, register `gio.Resource` before chaining up to the parent `startup` so GTK loads icons and `style.css` automatically (remote instances skip `startup` and must not own an unregistered resource). Perform all cleanup in `dispose` (via `template.beginDispose` / `template.dispose`), connect to singletons with `gobject.signalConnectObject`, and query `gtk.Application.getActiveWindow` instead of caching a window pointer in `Application.State`.
+In `Application.startup`, register `gio.Resource` before chaining up to the parent `startup` so GTK loads icons and `style.css` automatically (remote instances skip `startup` and must not own an unregistered resource). Perform all cleanup in `dispose` (via `C.beginDispose` / `C.dispose`), connect to singletons with `gobject.signalConnectObject`, and query `gtk.Application.getActiveWindow` instead of caching a window pointer in `Application.Private`.
 
 **Bad**
 

@@ -18,11 +18,19 @@ from code_health.checks.gtk_components.types import (
     ZigCall,
     ZigClass,
     ZigFileInfo,
+    ZigProperty,
 )
 
 _WINDOW_TYPE_RE = re.compile(r"\b(?:gtk\.|adw\.)?(?:Application)?Window\b")
 _FIELD_NAME_RE = re.compile(r"\.name\s*=\s*\"([^\"]+)\"")
 _IMPORT_RE = re.compile(r'@import\("([^"]+)"\)')
+_PROP_REF_RE = re.compile(r'\bproperties\.(@"[^"]+"|[A-Za-z_][A-Za-z0-9_]*\b)')
+_LEGACY_CLASS_CALLEES = frozenset(
+    {
+        "gtk.ext.impl_helpers.bindTemplateChildPrivate",
+        "gtk.Widget.Class.bindTemplateCallbackFull",
+    }
+)
 
 
 @dataclass(slots=True)
@@ -30,6 +38,7 @@ class _ClassScan:
     """Accumulator for calls inside one GObject class body."""
 
     cls: ZigClass
+    info: ZigFileInfo
     group_prefixes: dict[str, str] = field(default_factory=dict)
     pending_actions: list[tuple[str, str, int]] = field(default_factory=list)
 
@@ -45,6 +54,14 @@ def _unquote(raw: str) -> str | None:
     if len(stripped) >= 2 and stripped.startswith('"') and stripped.endswith('"'):
         return stripped[1:-1]
     return None
+
+
+def _ident_name(raw: str) -> str:
+    """Strip Zig `@"..."` identifier quoting when present."""
+    stripped = raw.strip()
+    if len(stripped) >= 3 and stripped.startswith('@"') and stripped.endswith('"'):
+        return stripped[2:-1]
+    return stripped
 
 
 def _child_by_type(node: Any, node_type: str) -> Any | None:
@@ -173,7 +190,7 @@ def _record_action_use(call: ZigCall, info: ZigFileInfo) -> None:
 
 
 def _gtype_from_call(call_node: Any, source: bytes) -> str | None:
-    """Extract the GType string literal from template.defineClass / defineClass."""
+    """Extract the GType string literal from template/Common defineClass calls."""
     fn_node = call_node.child_by_field_name("function")
     if fn_node is None:
         return None
@@ -184,11 +201,13 @@ def _gtype_from_call(call_node: Any, source: bytes) -> str | None:
     if callee == "gobject.ext.defineClass" and len(args) >= 2:
         match = _FIELD_NAME_RE.search(args[1])
         return match.group(1) if match else None
+    if callee.endswith(".defineClass") and args:
+        return _unquote(args[0])
     return None
 
 
 def _parse_state_fields(struct_node: Any, source: bytes) -> list[tuple[str, str, int]]:
-    """Extract `(name, type_text, line)` pairs from a `State` struct."""
+    """Extract `(name, type_text, line)` pairs from a `Private` struct."""
     fields: list[tuple[str, str, int]] = []
     for field_node in _children_by_type(struct_node, "container_field"):
         raw = _text(field_node, source).strip()
@@ -225,11 +244,92 @@ def _default_action_prefix(parent_type: str | None) -> str:
     return ""
 
 
+def _class_helpers(struct_node: Any, source: bytes) -> dict[str, str]:
+    """Map direct helper function names inside a class struct to their source text."""
+    helpers: dict[str, str] = {}
+    for fn_node in _children_by_type(struct_node, "function_declaration"):
+        if (ident := _child_by_type(fn_node, "identifier")) is not None:
+            helpers[_text(ident, source)] = _text(fn_node, source)
+    return helpers
+
+
+def _is_property_writable(rhs: Any, source: bytes, helpers: dict[str, str]) -> bool:
+    """Determine whether a property definition has a setter or field accessor."""
+    rhs_text = _text(rhs, source)
+    helper_text = ""
+    if rhs.type == "call_expression":
+        if (fn_node := rhs.child_by_field_name("function")) is not None:
+            helper_text = helpers.get(_text(fn_node, source), "")
+    combined = f"{rhs_text}\n{helper_text}"
+    uses_accessor = "typedAccessor" in combined or "defineProperty" in combined
+    uses_field_helper = (
+        "privateFieldAccessor" in combined or "fieldAccessor" in combined
+    )
+    return not (uses_accessor and not uses_field_helper and ".setter" not in combined)
+
+
+def _prop_name_from_rhs(rhs: Any, source: bytes, fallback: str) -> str:
+    """Extract the GObject property name string from a property definition."""
+    if rhs.type == "call_expression":
+        for arg in _call_args(rhs, source):
+            if (value := _unquote(arg)) is not None:
+                return value
+    return fallback
+
+
+def _parse_properties(
+    struct_node: Any, source: bytes, helpers: dict[str, str]
+) -> list[ZigProperty]:
+    """Extract GObject property definitions from `pub const properties`."""
+    props: list[ZigProperty] = []
+    for var_node in _children_by_type(struct_node, "variable_declaration"):
+        if _child_by_type(var_node, "pub") is None:
+            continue
+        raw_name, rhs = _var_parts(var_node, source)
+        if raw_name is None or rhs is None:
+            continue
+        zig_name = _ident_name(raw_name)
+        props.append(
+            ZigProperty(
+                zig_name=zig_name,
+                prop_name=_prop_name_from_rhs(rhs, source, zig_name),
+                line=var_node.start_point[0] + 1,
+                writable=_is_property_writable(rhs, source, helpers),
+            )
+        )
+    return props
+
+
+def _register_properties_names(
+    args: list[str], fn_name: str, info: ZigFileInfo
+) -> list[str]:
+    """Extract registered property identifiers from `registerProperties` args."""
+    if len(args) < 2:
+        return []
+    target = args[1]
+    matches = [_ident_name(m) for m in _PROP_REF_RE.findall(target)]
+    if matches:
+        return matches
+    var_name = target.lstrip("&").strip()
+    if var_name.isidentifier():
+        for local_fn, local_name, rhs in info.local_vars:
+            if local_fn == fn_name and local_name == var_name:
+                matches.extend(_ident_name(m) for m in _PROP_REF_RE.findall(rhs))
+    return matches
+
+
+def _is_legacy_class_call(callee: str) -> bool:
+    """Return whether callee uses the retired template API."""
+    if callee in _LEGACY_CLASS_CALLEES:
+        return True
+    return callee.startswith("template.") and callee != "template.Common"
+
+
 def _class_body_calls(
     struct_node: Any, source: bytes, cls: ZigClass, info: ZigFileInfo
 ) -> None:
     """Inspect calls inside a GObject class for template/dispose/action wiring."""
-    scan = _ClassScan(cls=cls)
+    scan = _ClassScan(cls=cls, info=info)
     for node, fn_name in _walk_with_fn(struct_node, source, "<class>"):
         if node.type == "call_expression":
             _inspect_class_call(node, source, fn_name, scan)
@@ -243,6 +343,21 @@ def _class_body_calls(
             )
 
 
+def _method_or_legacy_arg(
+    callee: str,
+    args: list[str],
+    legacy: tuple[str, int],
+    suffix: str,
+) -> str | None:
+    """Extract a string literal from a legacy static call or a Common method call."""
+    legacy_name, legacy_idx = legacy
+    if callee == legacy_name and len(args) > legacy_idx:
+        return _unquote(args[legacy_idx])
+    if callee.endswith(suffix) and args:
+        return _unquote(args[0])
+    return None
+
+
 def _inspect_class_call(
     node: Any, source: bytes, fn_name: str, scan: _ClassScan
 ) -> None:
@@ -254,16 +369,31 @@ def _inspect_class_call(
     args = _call_args(node, source)
     line = node.start_point[0] + 1
     cls = scan.cls
-    if callee == "template.setTemplate" and len(args) >= 3:
-        cls.template_resource = _unquote(args[2])
-    elif callee == "gtk.ext.impl_helpers.bindTemplateChildPrivate" and len(args) >= 2:
-        if (child_name := _unquote(args[1])) is not None:
-            cls.template_children.append((child_name, line))
-    elif callee == "gtk.Widget.Class.bindTemplateCallbackFull" and len(args) >= 2:
-        if (cb_name := _unquote(args[1])) is not None:
-            cls.bound_callbacks.append((cb_name, line))
+    if _is_legacy_class_call(callee):
+        cls.legacy_api.append((callee, line))
+    if res := _method_or_legacy_arg(
+        callee, args, ("template.setTemplate", 2), ".setTemplate"
+    ):
+        cls.template_resource = res
+    elif child := _method_or_legacy_arg(
+        callee,
+        args,
+        ("gtk.ext.impl_helpers.bindTemplateChildPrivate", 1),
+        ".bindTemplateChildPrivate",
+    ):
+        cls.template_children.append((child, line))
+    elif cb := _method_or_legacy_arg(
+        callee,
+        args,
+        ("gtk.Widget.Class.bindTemplateCallbackFull", 1),
+        ".bindTemplateCallback",
+    ):
+        cls.bound_callbacks.append((cb, line))
     elif callee == "gobject.Object.virtual_methods.dispose.implement":
         cls.has_dispose = True
+    elif callee == "gobject.ext.registerProperties":
+        for prop_name in _register_properties_names(args, fn_name, scan.info):
+            cls.registered_properties.append((prop_name, line))
     elif callee == "gtk.Widget.insertActionGroup" and len(args) >= 2:
         if (prefix := _unquote(args[1])) is not None:
             scan.group_prefixes[fn_name] = prefix
@@ -275,55 +405,72 @@ def _inspect_class_call(
             scan.pending_actions.append((fn_name, action_name, line))
 
 
+def _record_class_struct_member(
+    member_name: str,
+    rhs: Any,
+    cls: ZigClass,
+    ctx: tuple[bytes, dict[str, str]],
+) -> None:
+    """Populate nested struct or array fields on ZigClass."""
+    source, helpers = ctx
+    if rhs.type == "struct_declaration":
+        if member_name in ("State", "Private"):
+            cls.state_fields = _parse_state_fields(rhs, source)
+        elif member_name == "properties":
+            cls.properties = _parse_properties(rhs, source, helpers)
+    elif member_name == "template_children":
+        cls.template_children.extend(_extract_string_literals(rhs, source))
+
+
+def _record_class_var(
+    var_node: Any, source: bytes, cls: ZigClass, helpers: dict[str, str]
+) -> None:
+    """Populate ZigClass metadata from one top-level class variable_declaration."""
+    member_name, rhs = _var_parts(var_node, source)
+    if member_name is None:
+        return
+    line = var_node.start_point[0] + 1
+    is_pub = _child_by_type(var_node, "pub") is not None
+    if member_name in ("Private", "private", "State", "state") and is_pub:
+        cls.public_private.append((member_name, line))
+    if member_name in ("State", "state"):
+        cls.legacy_api.append((f"{cls.name}.{member_name}", line))
+    if member_name == "widget" and is_pub:
+        cls.pub_fns.append((member_name, line))
+    if rhs is None:
+        return
+    if member_name == "getGObjectType" and rhs.type == "call_expression":
+        cls.gtype_name = _gtype_from_call(rhs, source) or ""
+    elif member_name == "Parent":
+        cls.parent_type = _text(rhs, source).strip()
+    else:
+        _record_class_struct_member(member_name, rhs, cls, (source, helpers))
+
+
 def _build_class(
     name: str, struct_node: Any, source: bytes, info: ZigFileInfo
 ) -> ZigClass | None:
     """Build ZigClass if struct_node declares a concrete GObject getGObjectType."""
-    gtype_name: str | None = None
-    parent_type: str | None = None
-    state_fields: list[tuple[str, str, int]] = []
-    template_children: list[tuple[str, int]] = []
-    pub_fns: list[tuple[str, int]] = []
-
-    for var_node in _children_by_type(struct_node, "variable_declaration"):
-        member_name, rhs = _var_parts(var_node, source)
-        if member_name == "getGObjectType" and rhs and rhs.type == "call_expression":
-            gtype_name = _gtype_from_call(rhs, source)
-        elif member_name == "Parent" and rhs is not None:
-            parent_type = _text(rhs, source).strip()
-        elif member_name == "State" and rhs and rhs.type == "struct_declaration":
-            state_fields = _parse_state_fields(rhs, source)
-        elif member_name == "template_children" and rhs is not None:
-            template_children.extend(_extract_string_literals(rhs, source))
-        elif (
-            member_name in ("state", "widget")
-            and _child_by_type(var_node, "pub") is not None
-        ):
-            pub_fns.append((member_name, var_node.start_point[0] + 1))
-
-    if gtype_name is None:
-        return None
-
-    for fn_node in _children_by_type(struct_node, "function_declaration"):
-        if _child_by_type(fn_node, "pub") is not None:
-            if (ident := _child_by_type(fn_node, "identifier")) is not None:
-                pub_fns.append((_text(ident, source), fn_node.start_point[0] + 1))
-
+    helpers = _class_helpers(struct_node, source)
     has_parent_instance = any(
         _text(field_node, source).strip().startswith("parent_instance")
         for field_node in _children_by_type(struct_node, "container_field")
     )
     cls = ZigClass(
         name=name,
-        gtype_name=gtype_name,
+        gtype_name="",
         line=struct_node.start_point[0] + 1,
         is_extern=_child_by_type(struct_node, "extern") is not None,
-        parent_type=parent_type,
         has_parent_instance=has_parent_instance,
-        template_children=template_children,
-        state_fields=state_fields,
-        pub_fns=pub_fns,
     )
+    for var_node in _children_by_type(struct_node, "variable_declaration"):
+        _record_class_var(var_node, source, cls, helpers)
+    if not cls.gtype_name:
+        return None
+    for fn_node in _children_by_type(struct_node, "function_declaration"):
+        if _child_by_type(fn_node, "pub") is not None:
+            if (ident := _child_by_type(fn_node, "identifier")) is not None:
+                cls.pub_fns.append((_text(ident, source), fn_node.start_point[0] + 1))
     _class_body_calls(struct_node, source, cls, info)
     return cls
 
@@ -371,6 +518,52 @@ def _check_one_class(cls: ZigClass, info: ZigFileInfo) -> None:
                 )
             )
     _check_window_pointers(cls, info)
+    _check_class_encapsulation_and_properties(cls, info)
+
+
+def _check_class_encapsulation_and_properties(cls: ZigClass, info: ZigFileInfo) -> None:
+    """Validate private state visibility, legacy template APIs, and properties."""
+    for member_name, line in cls.public_private:
+        info.findings.append(
+            Finding(
+                name=f"{cls.name}.{member_name}",
+                line=line,
+                rule_id="public-private-state",
+                unit=cls.name,
+                canonical=(
+                    f"Keep `{member_name}` non-pub on {cls.name}; "
+                    "expose state via properties, actions, or signals."
+                ),
+            )
+        )
+    for api_name, line in cls.legacy_api:
+        info.findings.append(
+            Finding(
+                name=api_name,
+                line=line,
+                rule_id="legacy-template-api",
+                unit=cls.name,
+                canonical=(
+                    f"Migrate `{api_name}` on {cls.name} to "
+                    "`template.Common(Self, Private)` and `const Private`."
+                ),
+            )
+        )
+    registered = {prop_name for prop_name, _ in cls.registered_properties}
+    for prop in cls.properties:
+        if prop.zig_name not in registered:
+            info.findings.append(
+                Finding(
+                    name=f"{cls.name}.properties.{prop.zig_name}",
+                    line=prop.line,
+                    rule_id="unregistered-property",
+                    unit=cls.name,
+                    canonical=(
+                        f"Register `properties.{prop.zig_name}.impl` via "
+                        f"`gobject.ext.registerProperties` in `{cls.name}.classInit`."
+                    ),
+                )
+            )
 
 
 def _check_class_shapes(info: ZigFileInfo) -> None:
@@ -387,7 +580,7 @@ def _check_window_pointers(cls: ZigClass, info: ZigFileInfo) -> None:
         if _WINDOW_TYPE_RE.search(field_type):
             info.findings.append(
                 Finding(
-                    name=f"{cls.name}.State.{field_name}",
+                    name=f"{cls.name}.Private.{field_name}",
                     line=line,
                     rule_id="non-protocol-window-ref",
                     unit=cls.name,

@@ -35,6 +35,16 @@ class ZigCall:
 
 
 @dataclass(slots=True)
+class ZigProperty:
+    """One GObject property declared in a class `properties` struct."""
+
+    zig_name: str
+    prop_name: str
+    line: int
+    writable: bool = True
+
+
+@dataclass(slots=True)
 class ZigClass:
     """One GObject subclass extracted from a Zig source file."""
 
@@ -50,6 +60,10 @@ class ZigClass:
     template_children: list[tuple[str, int]] = field(default_factory=list)
     bound_callbacks: list[tuple[str, int]] = field(default_factory=list)
     pub_fns: list[tuple[str, int]] = field(default_factory=list)
+    properties: list[ZigProperty] = field(default_factory=list)
+    registered_properties: list[tuple[str, int]] = field(default_factory=list)
+    public_private: list[tuple[str, int]] = field(default_factory=list)
+    legacy_api: list[tuple[str, int]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -98,3 +112,4 @@ class BlpTemplate:
     object_ids: dict[str, int] = field(default_factory=dict)
     signal_handlers: list[str] = field(default_factory=list)
     action_names: list[str] = field(default_factory=list)
+    bound_properties: list[tuple[str, str]] = field(default_factory=list)

@@ -1,0 +1,116 @@
+using Gtk 4.0;
+using Adw 1;
+translation-domain "dsh-adw";
+
+template $DshAdwInitPage: Adw.Bin {
+  hexpand: true;
+  vexpand: true;
+
+  child: Adw.ToastOverlay toast_overlay {
+    child: Adw.ToolbarView {
+      top-bar-style: flat;
+
+      [top]
+      Adw.HeaderBar {
+        title-widget: Adw.WindowTitle {
+          title: _("Connect to dsh");
+        };
+
+        [end]
+        MenuButton {
+          icon-name: "view-more-symbolic";
+          tooltip-text: _("View Menu");
+
+          popover: Popover {
+            child: Box {
+              orientation: vertical;
+              margin-top: 10;
+              margin-bottom: 10;
+              margin-start: 10;
+              margin-end: 10;
+
+              $DshAdwThemeSelector {}
+            };
+          };
+        }
+      }
+
+      content: Adw.PreferencesPage {
+        Adw.PreferencesGroup {
+          title: _("Address");
+          description: _("Paste the URL that dsh web printed, including the token.");
+
+          Adw.EntryRow url_row {
+            title: _("dsh web URL");
+            show-apply-button: true;
+            input-purpose: url;
+            apply => $on_url_applied();
+            entry-activated => $on_url_applied();
+
+            [suffix]
+            Adw.Spinner {
+              visible: bind template.url-busy;
+              valign: center;
+            }
+          }
+        }
+
+        Adw.PreferencesGroup {
+          title: _("This Computer");
+
+          Adw.ActionRow default_dsh_row {
+            title: _("Open the Default dsh web");
+            activatable: true;
+            activated => $on_default_activated();
+
+            [prefix]
+            Image {
+              icon-name: "utilities-terminal-symbolic";
+            }
+
+            [suffix]
+            Adw.Spinner {
+              visible: bind template.default-busy;
+              valign: center;
+            }
+          }
+
+          Adw.ActionRow {
+            title: _("Use the Built-in dsh web");
+            subtitle: _("Install a private copy of Node.js and dsh inside dsh-adw");
+            activatable: true;
+            activated => $on_builtin_activated();
+
+            [prefix]
+            Image {
+              icon-name: "system-software-install-symbolic";
+            }
+
+            [suffix]
+            Adw.Spinner {
+              visible: bind template.builtin-busy;
+              valign: center;
+            }
+          }
+
+          Gtk.ProgressBar builtin_progress {
+            visible: false;
+            valign: center;
+            margin-top: 6;
+            margin-bottom: 12;
+            margin-start: 12;
+            margin-end: 12;
+          }
+        }
+
+        Adw.PreferencesGroup {
+          Adw.SwitchRow {
+            title: _("Set as Default");
+            subtitle: _("Open this connection automatically next time");
+            active: bind template.remember bidirectional;
+          }
+        }
+      };
+    };
+  };
+}

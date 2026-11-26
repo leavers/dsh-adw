@@ -5,30 +5,49 @@ const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
 const actions = @import("actions.zig");
+const coordinator = @import("connect/coordinator.zig");
 const names = @import("names.zig");
 const template = @import("host/template.zig");
-const url = @import("url.zig");
+const url = @import("connect/url.zig");
 const Window = @import("window.zig").Window;
 const resources = @import("native_resources");
+
+const choose_option = "choose";
 
 const reload_accels = [_]?[*:0]const u8{ "F5", null };
 const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
 const close_accels = [_]?[*:0]const u8{ "<control>w", null };
 
+/// Top-level `Adw.Application` managing resources, actions, and the main window.
 pub const Application = extern struct {
+    /// Embedded parent instance required at offset 0 for GObject subclassing.
     parent_instance: Parent,
 
+    /// Base GObject class (`Adw.Application`).
     pub const Parent = adw.Application;
 
+    /// Alias for this subclass type.
     const Self = @This();
 
-    pub const getGObjectType = template.defineClass(Self, "DshAdwApplication", &init);
-
-    pub const Class = template.Class(Self, classInit);
-
-    pub const State = struct {
+    /// Per-instance private state registered with GType.
+    const Private = struct {
+        /// Registered `gio.Resource` bundle owning compiled UI and CSS assets.
         resource: ?*gio.Resource = null,
+
+        /// Byte offset populated by GObject for private instance data lookup.
+        pub var offset: c_int = 0;
     };
+
+    /// Shared GObject class and instance plumbing.
+    const C = template.Common(Self, Private);
+    /// Private state accessor for `Self` instances.
+    const private = C.private;
+
+    /// Registers and returns the `DshAdwApplication` GType.
+    pub const getGObjectType = C.defineClass("DshAdwApplication", &init, &.{});
+
+    /// GObject class struct generated for `Application`.
+    pub const Class = C.Class(classInit);
 
     /// Installs the application virtual methods and dispose hook.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
@@ -36,22 +55,18 @@ pub const Application = extern struct {
         gio.Application.virtual_methods.startup.implement(class, &startup);
         gio.Application.virtual_methods.activate.implement(class, &activate);
         gio.Application.virtual_methods.command_line.implement(class, &commandLine);
+        gio.Application.virtual_methods.shutdown.implement(class, &shutdown);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
-    }
-
-    /// Returns the private application state.
-    pub fn state(self: *Self) *State {
-        return template.stateOf(Self, self);
     }
 
     /// Returns the application as its Adw base type.
     pub fn native(self: *Self) *adw.Application {
-        return gobject.ext.as(adw.Application, self);
+        return C.as(self, adw.Application);
     }
 
     /// Initializes the private state for a new application instance.
     fn init(self: *Self, _: *Class) callconv(.c) void {
-        self.state().* = .{};
+        private(self).* = .{};
     }
 
     /// Creates the application with command-line handling enabled.
@@ -79,13 +94,22 @@ pub const Application = extern struct {
             return;
         }
         gtk.Window.setDefaultIconName(names.app_id);
+        gio.Application.addMainOption(
+            gobject.ext.as(gio.Application, self),
+            choose_option,
+            0,
+            .{},
+            .none,
+            "Show the connection page instead of the saved connection",
+            null,
+        );
         self.registerActions();
         self.registerAccels();
     }
 
     /// Presents the window for a plain activation.
     fn activate(self: *Self) callconv(.c) void {
-        self.showWindow(null);
+        self.showWindow(null, false);
     }
 
     /// Forwards an HTTP(S) URL from a command line to the window.
@@ -98,23 +122,26 @@ pub const Application = extern struct {
             argv[1]
         else
             null;
-        self.showWindow(target);
+        const options = gio.ApplicationCommandLine.getOptionsDict(cmdline);
+        defer glib.VariantDict.unref(options);
+        const choose = glib.VariantDict.lookupValue(options, choose_option, null) != null;
+        self.showWindow(target, choose);
         return 0;
     }
 
-    /// Creates or reuses the active window and loads the requested URL.
-    fn showWindow(self: *Self, target: ?[*:0]const u8) void {
+    /// Creates or reuses the active window and starts its connection flow.
+    fn showWindow(self: *Self, target: ?[*:0]const u8, choose: bool) void {
         const active = gtk.Application.getActiveWindow(gobject.ext.as(gtk.Application, self));
         const window = active orelse Window.new(self.native()).native();
 
         gtk.Window.present(window);
-        const uri: ?[*:0]const u8 = target orelse (if (active != null) null else names.default_url.ptr);
-        if (uri) |value| {
-            _ = gtk.Widget.activateActionVariant(
-                gobject.ext.as(gtk.Widget, window),
-                "win.load-uri",
-                glib.Variant.newString(value),
-            );
+        const widget = gobject.ext.as(gtk.Widget, window);
+        if (target) |value| {
+            _ = gtk.Widget.activateActionVariant(widget, "win.load-uri", glib.Variant.newString(value));
+        } else if (choose) {
+            _ = gtk.Widget.activateAction(widget, "win.choose-connection", null);
+        } else if (active == null) {
+            _ = gtk.Widget.activateAction(widget, "win.start-connection", null);
         }
     }
 
@@ -131,7 +158,7 @@ pub const Application = extern struct {
             return error.InvalidResources;
         };
         gio.resourcesRegister(resource);
-        self.state().resource = resource;
+        private(self).resource = resource;
         gio.Application.setResourceBasePath(gobject.ext.as(gio.Application, self), names.resource_base_path);
     }
 
@@ -168,14 +195,20 @@ pub const Application = extern struct {
         gio.SimpleAction.setState(action, glib.Variant.newString(state_name));
     }
 
+    /// Stops the servers this session started and frees their records.
+    fn shutdown(self: *Self) callconv(.c) void {
+        coordinator.release();
+        gio.Application.virtual_methods.shutdown.call(Class.parent, self.native());
+    }
+
     /// Unregisters resources and chains to the parent dispose.
     fn dispose(self: *Self) callconv(.c) void {
-        const data = self.state();
+        const data = private(self);
         if (data.resource) |resource| {
             gio.resourcesUnregister(resource);
             resource.unref();
             data.resource = null;
         }
-        gobject.Object.virtual_methods.dispose.call(Class.parent, gobject.ext.as(Parent, self));
+        C.chainDispose(self);
     }
 };

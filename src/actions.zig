@@ -6,9 +6,13 @@ const gobject = @import("gobject");
 pub fn Def(comptime T: type) type {
     _ = T;
     return struct {
+        /// GSimpleAction name registered on the action map.
         name: [:0]const u8,
+        /// Callback invoked when the action is activated.
         callback: *const fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void,
+        /// Optional GVariant parameter type string for the action.
         parameter_type: ?[:0]const u8 = null,
+        /// Optional initial state making the action stateful.
         state: ?*glib.Variant = null,
     };
 }

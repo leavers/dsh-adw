@@ -5,46 +5,59 @@ const gobject = @import("gobject");
 const gtk = @import("gtk");
 const template = @import("host/template.zig");
 
+/// Popover theme switcher bound to `Adw.StyleManager` color schemes.
 pub const ThemeSelector = extern struct {
+    /// Embedded parent instance required at offset 0 for GObject subclassing.
     parent_instance: Parent,
 
+    /// Base GObject class (`Gtk.Box`).
     pub const Parent = gtk.Box;
 
+    /// Alias for this subclass type.
     const Self = @This();
 
-    pub const getGObjectType = template.defineClass(Self, "DshAdwThemeSelector", &init);
-
-    pub const Class = template.Class(Self, classInit);
-
-    pub const State = struct {
+    /// Per-instance private state registered with GType.
+    const Private = struct {
+        /// Toggle group presenting system, light, and dark theme swatches.
         theme_group: ?*adw.ToggleGroup = null,
+        /// Guard preventing duplicate `disposeTemplate` cleanup.
         disposed: bool = false,
+
+        /// Byte offset populated by GObject for private instance data lookup.
+        pub var offset: c_int = 0;
     };
 
+    /// Shared GObject class and instance plumbing.
+    const C = template.Common(Self, Private);
+    /// Private state accessor for `Self` instances.
+    const private = C.private;
+
+    /// Registers and returns the `DshAdwThemeSelector` GType.
+    pub const getGObjectType = C.defineClass("DshAdwThemeSelector", &init, &.{});
+
+    /// GObject class struct generated for `ThemeSelector`.
+    pub const Class = C.Class(classInit);
+
+    /// Template child widget IDs bound to `Private` fields.
     const template_children = [_][:0]const u8{"theme_group"};
 
     /// Loads the template, binds the toggle group, and installs the callback.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
-        template.setTemplate(Self, class, "/ui/theme-selector.ui");
+        class.setTemplate("/ui/theme-selector.ui");
         inline for (template_children) |name| {
-            gtk.ext.impl_helpers.bindTemplateChildPrivate(class, name, State, Class.offset, .{});
+            class.bindTemplateChildPrivate(name, .{});
         }
-        gtk.Widget.Class.bindTemplateCallbackFull(
-            gobject.ext.as(gtk.Widget.Class, class),
-            "on_active_name",
-            @ptrCast(&onActiveName),
-        );
+        class.bindTemplateCallback("on_active_name", &onActiveName);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
-    pub const state = template.Methods(Self).state;
-
-    pub const widget = template.Methods(Self).widget;
+    /// Casts this instance to its `Gtk.Widget` base type.
+    pub const widget = C.widget;
 
     /// Initializes template children and synchronizes with AdwStyleManager.
     fn init(self: *Self, _: *Class) callconv(.c) void {
-        template.initInstance(Self, self);
+        C.initInstance(self);
         self.syncFromStyleManager();
         _ = gobject.signalConnectObject(
             @ptrCast(@alignCast(adw.StyleManager.getDefault())),
@@ -57,7 +70,7 @@ pub const ThemeSelector = extern struct {
 
     /// Synchronizes the active toggle with the default style manager.
     fn syncFromStyleManager(self: *Self) void {
-        const group = self.state().theme_group orelse return;
+        const group = private(self).theme_group orelse return;
         const target = schemeName(adw.StyleManager.getColorScheme(adw.StyleManager.getDefault()));
         if (adw.ToggleGroup.getActiveName(group)) |current| {
             if (std.mem.eql(u8, std.mem.span(current), target)) return;
@@ -92,6 +105,6 @@ pub const ThemeSelector = extern struct {
 
     /// Disposes template children and chains to the parent.
     fn dispose(self: *Self) callconv(.c) void {
-        template.dispose(Self, self);
+        C.dispose(self);
     }
 };

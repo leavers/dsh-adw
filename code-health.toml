@@ -22,7 +22,7 @@ scope = ["src/**/*.zig"]
 ui-scope = ["src/ui/*.blp"]
 forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
 severity = "blocker"
-canonical = "Create a GObject subclass with template.defineClass or gobject.ext.defineClass; put static layout in src/ui/*.blp."
+canonical = "Create a GObject subclass with template.Common or gobject.ext.defineClass; put static layout in src/ui/*.blp."
 refactor = "Move the widget tree into a component (Zig class + .blp) or communicate via actions/signals."
 
 [common]

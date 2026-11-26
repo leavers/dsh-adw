@@ -91,8 +91,7 @@ class GtkComponentsLimits:
     ignore_rules: list[str] = field(default_factory=list)
     severity: CheckSeverity = "blocker"
     canonical: str = (
-        "Create a GObject subclass with template.defineClass; "
-        "put static layout in ui/*.blp."
+        "Create a GObject subclass with template.Common; put static layout in ui/*.blp."
     )
     refactor: str | None = None
 
