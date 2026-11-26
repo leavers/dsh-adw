@@ -175,11 +175,11 @@ pub fn build(b: *std.Build) void {
         const tests = b.addTest(.{ .root_module = test_module });
         test_step.dependOn(&b.addRunArtifact(tests).step);
         if (std.mem.eql(u8, root, "src/connect/builtin_dsh.zig")) {
-            // Install tools inherit stdout, which is reserved by Zig's test protocol.
+            // The installer writes outside Zig's cache, to the requested XDG_DATA_HOME.
             const install = std.Build.Step.Run.create(b, "install the built-in dsh runtime");
             install.addArtifactArg(tests);
             install.setEnvironmentVariable("DSH_TEST_INSTALL", "1");
-            install.expectExitCode(0);
+            install.stdio = .inherit;
             b.step("e2e-runtime", "Prepare the built-in runtime in XDG_DATA_HOME").dependOn(&install.step);
         }
     }

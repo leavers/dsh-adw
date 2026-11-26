@@ -18,11 +18,11 @@ build:
 run: build
     zig-out/bin/dsh-adw
 
-# Prepare the local GNOME E2E image and offline dependencies.
-e2e-prepare:
-    uv run --locked pytest --e2e-prepare
+# Prepare offline GNOME E2E dependencies; pass --host for the local toolchain.
+e2e-prepare *args:
+    uv run --locked pytest --e2e-prepare {{ forward }}
 
-# Run GNOME E2E tests; pass --show to watch or a case path to select one.
+# Run GNOME E2E tests; pass --host to run locally or --show to watch.
 e2e *args:
     uv run --locked pytest {{ forward }}
 
@@ -61,10 +61,10 @@ worktree-remove *args:
 code-health *args:
     uv run --project scripts/code-health --frozen code-health {{ forward }}
 
-# Format Zig, Blueprint, Python, TOML, and shell sources.
+# Format Zig, Blueprint, Python, TOML, shell, and Dockerfile sources.
 [linux]
 [parallel]
-format: format-zig format-blp format-py format-toml format-sh
+format: format-zig format-blp format-py format-toml format-sh format-dockerfile
 
 # Format all Zig sources.
 format-zig:
@@ -88,7 +88,11 @@ format-toml:
 format-sh:
     shfmt -w -i 2 -ci scripts/i18n.sh .githooks/pre-commit .githooks/pre-push
 
-# Check Zig, Blueprint, Python, TOML, and shell formatting.
+# Format the E2E Dockerfile.
+format-dockerfile:
+    dockerfmt --write tests/e2e/Dockerfile
+
+# Check Zig, Blueprint, Python, TOML, shell, and Dockerfile formatting.
 [linux]
 format-check:
     #!/bin/sh
@@ -101,6 +105,7 @@ format-check:
     uv run --project scripts/code-health --frozen ruff format --check scripts/code-health/src scripts/code-health/tests || failed=1
     tombi format --check --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
     shfmt -d -i 2 -ci scripts/i18n.sh .githooks/pre-commit .githooks/pre-push || failed=1
+    dockerfmt --diff tests/e2e/Dockerfile || failed=1
     if [ "$failed" -ne 0 ]; then
         echo "Formatting check failed. Run 'just format' to format the files." >&2
         exit 1

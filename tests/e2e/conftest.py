@@ -11,10 +11,12 @@ from tempfile import TemporaryFile
 
 import pytest
 from desktop import Desktop, wait_for
-from launcher import CONTAINER, launch
+from runtimes.base import SESSION, BaseRuntime
+from runtimes.host import HostRuntime
+from runtimes.podman import PodmanRuntime
 
-LOGS = Path("/logs")
-DISPLAY = "e2e-wayland"
+# libwayland uses this socket when WAYLAND_DISPLAY is unset.
+DISPLAY = "wayland-0"
 
 
 def pytest_addoption(parser):
@@ -24,24 +26,28 @@ def pytest_addoption(parser):
         "--e2e-prepare", action="store_true", help="prepare E2E caches online"
     )
     group.addoption("--show", action="store_true", help="show the nested GNOME desktop")
+    group.addoption("--host", action="store_true", help="use the host GNOME toolchain")
 
 
 def terminate(signum, _frame):
-    """Unwind the Podman launcher even if the host run is terminated."""
+    """Unwind the runtime so it can clean up on SIGTERM."""
     raise SystemExit(128 + signum)
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_cmdline_main(config):
-    """Run E2E in the container and return the inner pytest exit status."""
-    if os.environ.get(CONTAINER) == "1" or any(
+    """Start the selected private session and return its pytest exit status."""
+    if os.environ.get(SESSION) == "1" or any(
         config.getoption(option) for option in ("help", "version", "collectonly")
     ):
         return None
 
     previous = signal.signal(signal.SIGTERM, terminate)
     try:
-        return launch(
+        runtime: BaseRuntime = (
+            HostRuntime() if config.getoption("--host") else PodmanRuntime()
+        )
+        return runtime.run(
             config.getoption("--e2e-prepare"),
             config.getoption("--show"),
             config.invocation_params.args,
@@ -53,6 +59,13 @@ def pytest_cmdline_main(config):
         return pytest.ExitCode.TESTS_FAILED
     finally:
         signal.signal(signal.SIGTERM, previous)
+
+
+def log_tail(log):
+    """Read recent output without moving the running child's write offset."""
+    fd = log.fileno()
+    offset = max(0, os.fstat(fd).st_size - 32_768)
+    return redact(os.pread(fd, 32_768, offset).decode(errors="replace"))
 
 
 def start(stack, name, args, env):
@@ -69,12 +82,10 @@ def start(stack, name, args, env):
             except TimeoutExpired:
                 process.kill()
                 process.wait()
-        log.seek(max(0, log.seek(0, os.SEEK_END) - 32_768))
-        text = log.read().decode(errors="replace")
-        (LOGS / f"{name}.log").write_text(redact(text))
+        (Path(os.environ["E2E_LOGS"]) / f"{name}.log").write_text(log_tail(log))
 
     stack.callback(stop)
-    return process
+    return process, log
 
 
 def redact(text):
@@ -85,15 +96,12 @@ def redact(text):
 @pytest.fixture(scope="session")
 def desktop():
     """Run Shell and sound services on private sockets, with Xwayland disabled."""
-    if not (LOGS.is_dir() and Path("/fixture/runtime/.complete").is_file()):
-        pytest.fail("The E2E container is missing its runtime or logs.", pytrace=False)
     env = os.environ.copy()
     runtime = Path(env["XDG_RUNTIME_DIR"])
-    system_bus = f"unix:path={runtime}/system-bus"
-    env["DBUS_SYSTEM_BUS_ADDRESS"] = system_bus
+    system_bus = env["DBUS_SYSTEM_BUS_ADDRESS"]
     args = ["gnome-shell", "--wayland", "--no-x11", "--wayland-display", DISPLAY]
-    if env.get("E2E_SHOW"):
-        env["WAYLAND_DISPLAY"] = "/run/e2e-parent-wayland"
+    if viewer := env.get("E2E_PARENT_WAYLAND"):
+        env["WAYLAND_DISPLAY"] = viewer
         args += ["--devkit"]
     else:
         args += ["--headless", "--virtual-monitor", "1280x800"]
@@ -109,8 +117,8 @@ def desktop():
         start(stack, "pipewire", ["pipewire"], env)
         wait_for((runtime / "pipewire-0").is_socket, "PipeWire")
         start(stack, "wireplumber", ["wireplumber"], env)
-        shell = start(stack, "gnome-shell", args, env)
-        yield Desktop(stack, shell)
+        shell, log = start(stack, "gnome-shell", args, env)
+        yield Desktop(stack, shell, lambda: log_tail(log))
 
 
 @pytest.fixture
@@ -119,18 +127,20 @@ def app(desktop, tmp_path, request):
     data = tmp_path / "data" / "dsh-adw"
     data.mkdir(parents=True)
     (tmp_path / "workspace").mkdir()
-    (data / "runtime").symlink_to("/fixture/runtime", target_is_directory=True)
+    (data / "runtime").symlink_to(os.environ["E2E_RUNTIME"], target_is_directory=True)
+    prefix = Path(os.environ["E2E_PREFIX"])
+    # Let GTK find the default socket without making dsh choose a native picker.
     env = os.environ | {
         "HOME": str(tmp_path),
         "XDG_DATA_HOME": str(data.parent),
         "XDG_CONFIG_HOME": str(tmp_path / "config"),
         "XDG_CACHE_HOME": str(tmp_path / "cache"),
-        "WAYLAND_DISPLAY": DISPLAY,
-        "GSETTINGS_SCHEMA_DIR": "/tmp/e2e-app/share/glib-2.0/schemas",
+        "GSETTINGS_SCHEMA_DIR": str(prefix / "share/glib-2.0/schemas"),
     }
     with ExitStack() as stack:
-        process = start(stack, request.node.name, ["/tmp/e2e-app/bin/dsh-adw"], env)
+        process, _ = start(stack, request.node.name, [prefix / "bin/dsh-adw"], env)
         try:
+            wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
             yield process
         finally:
             root = desktop.application()
@@ -138,4 +148,5 @@ def app(desktop, tmp_path, request):
                 f"{'  ' * level}{role}: {name}"
                 for level, _, role, name in (desktop.tree(root) if root else ())
             )
-            (LOGS / f"{request.node.name}.tree").write_text(redact(tree[:32_768]))
+            logs = Path(os.environ["E2E_LOGS"])
+            (logs / f"{request.node.name}.tree").write_text(redact(tree[:32_768]))

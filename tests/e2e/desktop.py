@@ -9,6 +9,8 @@ from jeepney.wrappers import DBusErrorResponse, unwrap_msg
 ACCESS = "org.a11y.atspi"
 ACCESSIBLE = f"{ACCESS}.Accessible"
 ROOT = (f"{ACCESS}.Registry", "/org/a11y/atspi/accessible/root")
+SHELL = "org.gnome.Shell"
+SHELL_PROPERTIES = (SHELL, "/org/gnome/Shell", "org.freedesktop.DBus.Properties")
 DISPLAY = "org.gnome.Mutter.DisplayConfig"
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
 
@@ -39,10 +41,17 @@ def wait_for(check, description, timeout=25):
 class Desktop:
     """Drive the private GNOME shell and inspect its AT-SPI tree."""
 
-    def __init__(self, stack, shell):
+    def __init__(self, stack, shell, shell_log):
         self.session = stack.enter_context(open_dbus_connection())
 
         def monitor():
+            for line in shell_log().splitlines():
+                _, found, detail = line.partition("Failed to launch devkit:")
+                if found:
+                    raise RuntimeError(
+                        f"Mutter Devkit failed to start:{detail}\n"
+                        "Install the Devkit package matching Mutter, or omit --show."
+                    )
             if shell.poll() is not None:
                 raise RuntimeError(f"GNOME Shell exited with status {shell.returncode}")
             return call(
@@ -69,6 +78,24 @@ class Desktop:
             "the accessibility bus",
         )
         self.access = stack.enter_context(open_dbus_connection(address))
+
+    def app_active(self):
+        """Leave the overview and wait for the app to receive keyboard input."""
+        call(
+            self.session,
+            SHELL_PROPERTIES,
+            "Set",
+            "ssv",
+            SHELL,
+            "OverviewActive",
+            ("b", False),
+        )
+        root = self.application()
+        return root and any(
+            self.get(node, "Accessible.GetState")[0] & (1 << 1)
+            for _, node, role, _ in self.tree(root)
+            if role == "window"
+        )
 
     def notify(self, method, signature=None, *args):
         """Send input to this Remote Desktop session only."""

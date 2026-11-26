@@ -76,8 +76,8 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 just build # compile and install into zig-out/
 just run # build, then run the installed binary
 just clean # remove .zig-cache, zig-out, and zig-pkg
-just format # format Zig, Blueprint, Python, TOML, and shell files
-just format-check # verify formatting without modifying files
+just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt
+just format-check # verify the same files without modifying them
 just code-health check # run the repository structure checker
 just check-py # lint and type-check the helper packages
 just static-check # run Python and Zig static checks

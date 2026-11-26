@@ -7,6 +7,8 @@
 
 ## 2. GNOME E2E
 
+- Keep host and Podman launch code in `e2e/runtimes/`. The pytest hook selects a `BaseRuntime`; both backends use `e2e/session.py` and the same scenarios.
 - Run `uv run --locked pytest --e2e-prepare` online to prepare the local Fedora 44 image and runtime caches. Then run `uv run --locked pytest` to test offline with rootless Podman. The `just e2e-prepare` and `just e2e` recipes run the same commands.
-- Pass `--show` from a Wayland session to watch the same test run. The Mutter Devkit viewer closes when the run ends. Pass a file under `tests/e2e/cases/` to select one scenario.
+- For host testing, install the native build dependencies, GNOME Shell with headless Wayland support, Bubblewrap, D-Bus, PipeWire, WirePlumber, and AT-SPI. Run `just e2e-prepare --host` online, then `just e2e --host` offline. A private Wayland session and a loopback-only network are required; there is no fallback to the user's session or network.
+- Pass `--show` in either mode from a Wayland session to watch the independent desktop in Mutter Devkit. Host mode needs the Devkit package matching the installed Mutter. Do not interact with the viewer during a run; it can forward input. The viewer closes when the run ends. Pass a file under `tests/e2e/cases/` to select one scenario.
 - Keep one scenario per `test_<behavior>.py` file. Use only test-local data, loopback connections and credentials-free flows. The runner keeps Podman's default restrictions; WebKitGTK may fall back to running without its inner sandbox in this container.

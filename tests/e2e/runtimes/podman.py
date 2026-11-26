@@ -1,49 +1,29 @@
 """Prepare the test image and launch pytest in rootless Podman."""
 
 import os
-import re
 import shutil
 import subprocess
-import sys
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
+from typing import override
 
-ROOT = Path(__file__).resolve().parents[2]
+from . import base
+from .base import BaseRuntime
+
 DOCKERFILE = Path("tests/e2e/Dockerfile")
 IMAGE_INPUTS = (DOCKERFILE, Path("pyproject.toml"), Path("uv.lock"))
 PODMAN = ("podman", "--remote=false")
-CONTAINER = "DSH_ADW_E2E_CONTAINER"
 PYTHON = "/opt/e2e-venv/bin/python"
 
 
 def fingerprint(*paths):
     """Keep the existing image tags and cache keys across the launcher change."""
     checksums = "".join(
-        f"{sha256((ROOT / path).read_bytes()).hexdigest()}  {path}\n" for path in paths
+        f"{sha256((base.ROOT / path).read_bytes()).hexdigest()}  {path}\n"
+        for path in paths
     )
     return sha256(checksums.encode()).hexdigest()[:16]
-
-
-def runtime_versions():
-    """Read the built-in installer pins, which also name the runtime cache."""
-    source = (ROOT / "src/connect/builtin_dsh.zig").read_text()
-    node = re.search(r'^const node_version = "(v[0-9.]+)";', source, re.MULTILINE)
-    dsh = re.search(r'^const dsh_version = "([0-9a-zA-Z.-]+)";', source, re.MULTILINE)
-    if not node or not dsh:
-        raise ValueError("Could not read the built-in runtime versions.")
-    return node[1], dsh[1]
-
-
-def runtime_ready(runtime, node):
-    """Check the completion marker and the files the app will launch."""
-    marker = runtime / ".complete"
-    return (
-        marker.is_file()
-        and marker.read_text() == node
-        and os.access(runtime / "node/bin/node", os.X_OK)
-        and (runtime / "dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").is_file()
-    )
 
 
 def podman(*args, **options):
@@ -66,32 +46,21 @@ def rootless():
         raise ValueError("Run E2E tests with rootless Podman, not sudo.")
 
 
-def visible_options():
-    """Mount only the parent Wayland socket, for the Devkit viewer."""
-    display = os.environ.get("WAYLAND_DISPLAY")
-    runtime = os.environ.get("XDG_RUNTIME_DIR")
-    socket = Path(display) if display else None
-    if socket and not socket.is_absolute():
-        socket = Path(runtime) / socket if runtime else None
-    if not socket or not socket.is_socket():
-        raise ValueError("--show requires an active host Wayland display.")
-    return ["-v", f"{socket}:/run/e2e-parent-wayland:ro", "-e", "E2E_SHOW=1"]
-
-
-class Launcher:
+class PodmanRuntime(BaseRuntime):
     """Share the Fedora caches and mount only the required repository inputs."""
 
     def __init__(self):
+        rootless()
         self.image = f"localhost/dsh-adw-e2e:{fingerprint(*IMAGE_INPUTS)}"
-        base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+        cache_home = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
         self.cache = (
-            Path(base)
+            Path(cache_home)
             / "dsh-adw/e2e"
             / f"{os.uname().machine}-{fingerprint(DOCKERFILE)}"
         )
-        self.node, self.dsh = runtime_versions()
+        self.node, self.dsh = base.runtime_versions()
         self.runtime = self.cache / "runtime" / f"{self.node}-{self.dsh}"
-        worktree = sha256(os.fsencode(ROOT)).hexdigest()[:16]
+        worktree = sha256(os.fsencode(base.ROOT)).hexdigest()[:16]
         self.mounts = []
         for name, target in (
             (f"zig/{worktree}", "/work"),
@@ -110,7 +79,7 @@ class Launcher:
             "tests",
             "pyproject.toml",
         ):
-            self.mounts += ["-v", f"{ROOT / path}:/repo/{path}:ro"]
+            self.mounts += ["-v", f"{base.ROOT / path}:/repo/{path}:ro"]
 
     def image_exists(self):
         """Check the local image without pulling anything."""
@@ -140,7 +109,7 @@ class Launcher:
                 *options,
                 self.image,
                 PYTHON,
-                "tests/e2e/container_entry.py",
+                "tests/e2e/session.py",
                 *command,
             ).returncode
         finally:
@@ -160,7 +129,7 @@ class Launcher:
             context = state / "context"
             context.mkdir()
             for path in IMAGE_INPUTS:
-                shutil.copyfile(ROOT / path, context / path.name)
+                shutil.copyfile(base.ROOT / path, context / path.name)
             podman(
                 "build",
                 "--layers",
@@ -172,17 +141,17 @@ class Launcher:
             )
         seed = state / "seed"
         seed.mkdir()
-        cached = runtime_ready(self.runtime, self.node)
+        cached = base.runtime_ready(self.runtime, self.node)
         status = self.container(
             state,
             ["-v", f"{seed}:/seed:rw"],
-            "prepare",
+            "prepare-container",
             *(() if cached else (self.node, self.dsh)),
         )
         if status or cached:
             return status
         staged = seed / "dsh-adw/runtime"
-        if not runtime_ready(staged, self.node):
+        if not base.runtime_ready(staged, self.node):
             raise ValueError("Runtime preparation did not finish.")
         self.runtime.parent.mkdir(exist_ok=True)
         staged.rename(self.runtime)
@@ -190,9 +159,16 @@ class Launcher:
 
     def test(self, state, show, args):
         """Run pytest offline and leave logs only on failure."""
-        if not self.image_exists() or not runtime_ready(self.runtime, self.node):
+        if not self.image_exists() or not base.runtime_ready(self.runtime, self.node):
             raise ValueError("E2E image or runtime missing; run just e2e-prepare.")
-        visible = visible_options() if show else []
+        visible = []
+        if show:
+            visible = [
+                "-v",
+                f"{base.parent_socket()}:/run/e2e-parent-wayland:ro",
+                "-e",
+                "E2E_PARENT_WAYLAND=/run/e2e-parent-wayland",
+            ]
         logs = Path(mkdtemp(prefix="logs.", dir=self.cache))
         status = 1
         try:
@@ -208,24 +184,21 @@ class Launcher:
                     "-e",
                     "LANG=en_US.UTF-8",
                     "-e",
-                    f"{CONTAINER}=1",
+                    "E2E_RUNTIME=/fixture/runtime",
+                    "-e",
+                    "E2E_LOGS=/logs",
                 ],
                 "test",
                 *args,
             )
             return status
         finally:
-            if status:
-                print(f"E2E diagnostics: {logs}", file=sys.stderr)
-            else:
-                shutil.rmtree(logs)
+            base.finish_logs(logs, status)
 
-
-def launch(prepare, show, args):
-    """Run one preparation or test request with private temporary state."""
-    rootless()
-    launcher = Launcher()
-    with TemporaryDirectory(prefix="run.", dir=launcher.cache) as state:
-        if prepare:
-            return launcher.prepare(Path(state))
-        return launcher.test(Path(state), show, args)
+    @override
+    def run(self, prepare: bool, show: bool, args: tuple[str, ...]) -> int:
+        """Run one preparation or test request with private temporary state."""
+        with TemporaryDirectory(prefix="run.", dir=self.cache) as state:
+            if prepare:
+                return self.prepare(Path(state))
+            return self.test(Path(state), show, args)
