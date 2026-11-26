@@ -24,7 +24,7 @@ _ORDER = (
     "directory-structure",
     "document-quality",
     "dependency-direction",
-    "gtk-components",
+    "gtk-rules",
 )
 
 DIMENSION_DESCRIPTIONS = {
@@ -37,7 +37,7 @@ DIMENSION_DESCRIPTIONS = {
     "directory-structure": "code-file counts and lone-file directories",
     "document-quality": "README size and growth, Markdown link integrity",
     "dependency-direction": "import direction and cross-dependency cycles",
-    "gtk-components": (
+    "gtk-rules": (
         "GTK/GObject components, Blueprint templates, boundaries, and lifetimes"
     ),
 }

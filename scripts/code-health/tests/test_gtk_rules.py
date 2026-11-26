@@ -1,4 +1,4 @@
-"""GTK/GObject component architecture, Blueprint, and lifecycle findings."""
+"""GTK/GObject rules, Blueprint, and lifecycle findings."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from code_health.checks.gtk_components import invoke
+from code_health.checks.gtk_rules import invoke
 from code_health.core.config import Config, parse_config
 from code_health.core.context import load_scan_context
 
@@ -15,12 +15,12 @@ from .support import gtk
 
 
 def _config(**overrides: object) -> Config:
-    """Build a config for the GTK components check."""
-    return parse_config({"gtk-components": gtk(**overrides)})
+    """Build a config for the GTK rules check."""
+    return parse_config({"gtk-rules": gtk(**overrides)})
 
 
 def _scan(repo: Path, config: Config):
-    """Scan a temporary repo with the GTK components check."""
+    """Scan a temporary repo with the GTK rules check."""
     return invoke(load_scan_context(repo, config))
 
 
@@ -34,9 +34,9 @@ def test_blocker_is_mapped_to_the_smallest_unit(tmp_path: Path) -> None:
     result = _scan(tmp_path, _config())
 
     assert len(result.blockers) == 1
-    assert result.blockers[0].kind == "gtk-components"
+    assert result.blockers[0].kind == "gtk-rules"
     assert "build" in result.blockers[0].detail
-    assert result.blockers[0].id.startswith("gtk-components|")
+    assert result.blockers[0].id.startswith("gtk-rules|")
 
 
 def test_forbid_still_runs_inside_component_classes(tmp_path: Path) -> None:
@@ -362,6 +362,10 @@ def test_common_private_template_sync(tmp_path: Path) -> None:
         '        c.bindTemplateCallback("on_activate", &onAct);\n'
         "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
         "    }\n"
+        "    fn onAct(_: *adw.EntryRow, data: ?*anyopaque) callconv(.c) void {\n"
+        "        const self: *Self = @ptrCast(@alignCast(data.?));\n"
+        "        _ = C.private(self).body;\n"
+        "    }\n"
         "};\n",
         encoding="utf-8",
     )
@@ -519,3 +523,169 @@ def test_property_binding_sync_errors(tmp_path: Path) -> None:
     assert "unregistered-property (Good.properties.unreg)" in details
     assert "readonly-property-bidirectional-bind (url-busy)" in details
     assert "missing-template-property (missing)" in details
+
+
+def test_unused_template_child_is_flagged(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "dead.zig").write_text(
+        "pub const Dead = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    const Private = struct {\n"
+        "        live_box: ?*gtk.Box = null,\n"
+        "        dead_label: ?*gtk.Label = null,\n"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshDead", &init, &.{});\n'
+        '    const template_children = [_][:0]const u8{ "live_box", "dead_label" };\n'
+        "    fn classInit(c: *Class) void {\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "    fn useLive(self: *Self) void {\n"
+        "        if (C.private(self).live_box) |box| _ = box;\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    result = _scan(tmp_path, _config())
+    details = "\n".join(item.detail for item in result.blockers)
+
+    assert "unused-template-child (Dead.Private.dead_label)" in details
+    assert "live_box" not in details
+
+
+def _write_component(
+    tmp_path: Path, filename: str, class_name: str, extra: str = ""
+) -> None:
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "src" / filename).write_text(
+        f"pub const {class_name} = extern struct {{\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    const Private = struct { pub var offset: c_int = 0; };\n"
+        "    const C = template.Common(Self, Private);\n"
+        f'    pub const getGObjectType = C.defineClass("Dsh{class_name}", '
+        "&init, &.{});\n"
+        "    fn classInit(c: *Class) void {\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        f"{extra}"
+        "};\n",
+        encoding="utf-8",
+    )
+
+
+def test_handle_escape_and_tree_crawl_rules(tmp_path: Path) -> None:
+    _write_component(
+        tmp_path,
+        "child.zig",
+        "Child",
+        "    pub fn new() *Self { return C.newInstance(); }\n"
+        "    pub fn widget(self: *Self) *gtk.Widget { return C.widget(self); }\n",
+    )
+    (tmp_path / "src" / "host.zig").write_text(
+        'const Child = @import("child.zig").Child;\n'
+        "pub const Host = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    const Private = struct { pub var offset: c_int = 0; };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshHost", &init, &.{});\n'
+        "    pub const signals = struct {\n"
+        "        const bad = gobject.ext.defineSignal(\n"
+        '            "bad", Self, &.{*gtk.Widget}, void\n'
+        "        );\n"
+        "    };\n"
+        "    pub const properties = struct {\n"
+        "        pub const leaked = gobject.ext.defineProperty(\n"
+        '            "leaked", Self, ?*adw.EntryRow, .{}\n'
+        "        );\n"
+        "    };\n"
+        "    pub fn new(app: *adw.Application, bad: *Child) *Self {\n"
+        "        _ = app;\n"
+        "        _ = bad;\n"
+        "        return C.newInstance();\n"
+        "    }\n"
+        "    pub fn getHeader(self: *Self) *adw.HeaderBar {\n"
+        "        _ = self;\n"
+        "        return undefined;\n"
+        "    }\n"
+        "    fn crawl(self: *Self, file: *gio.File) void {\n"
+        "        _ = gtk.Widget.getFirstChild(C.widget(self));\n"
+        "        _ = gtk.Widget.getParent(C.widget(self));\n"
+        "        _ = file.getParent();\n"
+        "    }\n"
+        "    fn classInit(c: *Class) void {\n"
+        "        gobject.ext.registerProperties(c, &.{properties.leaked.impl});\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "};\n"
+        "pub fn topEscape(box: *gtk.Box) void { _ = box; }\n",
+        encoding="utf-8",
+    )
+
+    result = _scan(tmp_path, _config())
+    details = "\n".join(item.detail for item in result.blockers)
+
+    assert "widget-handle-escape (Host.new)" in details
+    assert "widget-handle-escape (Host.getHeader)" in details
+    assert "widget-handle-escape (topEscape)" in details
+    assert "widget-handle-escape (gobject.ext.defineSignal)" in details
+    assert "widget-handle-escape (gobject.ext.defineProperty)" in details
+    assert "widget-tree-crawl (gtk.Widget.getFirstChild)" in details
+    assert "widget-tree-crawl (gtk.Widget.getParent)" in details
+    assert "file.getParent" not in details
+    assert "Child.widget" not in details
+
+
+def test_action_only_component_field_rule(tmp_path: Path) -> None:
+    _write_component(
+        tmp_path,
+        "child.zig",
+        "Child",
+        "    pub fn widget(self: *Self) *gtk.Widget { return C.widget(self); }\n",
+    )
+    (tmp_path / "src" / "win.zig").write_text(
+        'const Child = @import("child.zig").Child;\n'
+        "pub const Win = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.ApplicationWindow;\n"
+        "    const Private = struct {\n"
+        "        action_child: ?*Child = null,\n"
+        "        signal_child: ?*Child = null,\n"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshWin", &init, &.{});\n'
+        "    fn classInit(c: *Class) void {\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "    fn trigger(self: *Self) void {\n"
+        "        const view = C.private(self).action_child orelse return;\n"
+        '        _ = gtk.Widget.activateAction(view.widget(), "view.reload", null);\n'
+        "        if (C.private(self).signal_child) |sig| {\n"
+        "            _ = Child.signals.changed.connect(\n"
+        "                sig, *Self, &onChanged, self, .{}\n"
+        "            );\n"
+        "        }\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    result = _scan(tmp_path, _config())
+    details = "\n".join(item.detail for item in result.blockers)
+
+    assert "action-only-component-field (Win.Private.action_child)" in details
+    assert "signal_child" not in details
+    assert any("scripts/code-health/docs/gtk-rules.md" in note for note in result.notes)
+
+
+def test_clean_scan_does_not_emit_remediation_note(tmp_path: Path) -> None:
+    _write_component(tmp_path, "clean.zig", "Clean")
+
+    result = _scan(tmp_path, _config())
+    assert result.blockers == []
+    assert result.notes == []

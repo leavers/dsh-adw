@@ -32,7 +32,7 @@ pub const Window = extern struct {
         /// View stack switching between the setup page and the WebView page.
         stack: ?*adw.ViewStack = null,
         /// Embedded WebView widget serving the connected `dsh web` session.
-        web_view: ?*WebView = null,
+        web_view: ?*gtk.Widget = null,
         /// Set once the user confirms closing the window with the dialog.
         close_confirmed: bool = false,
         /// Guard preventing duplicate cleanup during GObject disposal.
@@ -179,7 +179,7 @@ pub const Window = extern struct {
         // g_variant_new_tuple takes ownership of the children.
         const children = [_]*glib.Variant{ glib.Variant.newString(pair orelse ""), glib.Variant.newString(uri) };
         _ = gtk.Widget.activateActionVariant(
-            view.widget(),
+            view,
             "view.load",
             glib.Variant.newTuple(@ptrCast(&children), children.len),
         );
@@ -196,7 +196,7 @@ pub const Window = extern struct {
     fn onReload(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const view = private(self).web_view orelse return;
-        _ = gtk.Widget.activateAction(view.widget(), "view.reload", null);
+        _ = gtk.Widget.activateAction(view, "view.reload", null);
     }
 
     /// Loads a URI that came from the command line.

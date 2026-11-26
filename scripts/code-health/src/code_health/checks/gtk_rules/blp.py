@@ -9,7 +9,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from code_health.checks.gtk_components.types import BlpTemplate, Finding, Severity
+from code_health.checks.gtk_rules.types import BlpTemplate, Finding, Severity
 
 _ANSI_RE = re.compile(r"\x1b(?:\][^\x1b\x07]*(?:\x07|\x1b\\)|\[[0-9;]*[mK])")
 _LINT_LOC_RE = re.compile(r"^at\s+(.+?)\s+line\s+(\d+)\s+column\s+\d+:")

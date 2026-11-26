@@ -31,19 +31,19 @@ def test_parse_directory_positional() -> None:
 
 
 def test_parse_check_and_path() -> None:
-    options = parse_args(["gtk-components", "../repo"])
-    assert options.command == "gtk-components"
+    options = parse_args(["gtk-rules", "../repo"])
+    assert options.command == "gtk-rules"
     assert options.path == Path("../repo")
 
 
 def test_check_rejects_a_third_positional() -> None:
-    assert main(["gtk-components", ".", "extra"]) == 2
+    assert main(["gtk-rules", ".", "extra"]) == 2
 
 
 def test_help_prints_dimensions(capsys) -> None:
     assert main(["--help"]) == 0
     output = capsys.readouterr().out
-    assert "gtk-components" in output
+    assert "gtk-rules" in output
     assert "readability" in output
 
 
@@ -85,9 +85,9 @@ def test_parallel_matches_serial_and_preserves_order(
 
 def test_metrics_limits_dimensions(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.chdir(tmp_path)
-    assert main(["--metrics", "gtk-components", "--format", "json"]) == 0
+    assert main(["--metrics", "gtk-rules", "--format", "json"]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert list(report["dimensions"]) == ["gtk-components"]
+    assert list(report["dimensions"]) == ["gtk-rules"]
 
 
 def test_metrics_deduplicates_and_rejects_unknown(capsys) -> None:
@@ -101,7 +101,7 @@ def test_dimensions_are_discovered_in_order() -> None:
     from code_health.dimensions import DIMENSION_DESCRIPTIONS, DIMENSIONS
 
     assert DIMENSIONS[:3] == ("readability", "code-growth", "comment-coverage")
-    assert "gtk-components" in DIMENSIONS
+    assert "gtk-rules" in DIMENSIONS
     assert set(DIMENSIONS) <= set(DIMENSION_DESCRIPTIONS)
 
 
@@ -150,7 +150,7 @@ def _report(result: CheckResult) -> Report:
         base=None,
         head=None,
         status="complete",
-        dimensions={"gtk-components": result},
+        dimensions={"gtk-rules": result},
     )
 
 
@@ -158,7 +158,7 @@ def _candidate(state: State, severity: Literal["warning"] | None = None) -> Cand
     """Build one candidate with the fields the report tests need."""
     return Candidate(
         id="c",
-        category="gtk-components",
+        category="gtk-rules",
         path="a.zig",
         value=1,
         limit=0,
@@ -179,7 +179,7 @@ def test_introduced_candidate_fails() -> None:
 
 
 def test_blocker_fails() -> None:
-    blocker = Blocker(id="b", kind="gtk-components", detail="detail")
+    blocker = Blocker(id="b", kind="gtk-rules", detail="detail")
     assert exit_code(_report(CheckResult(blockers=[blocker]))) == 1
 
 
@@ -210,7 +210,7 @@ def test_incomplete_coverage_is_still_rendered() -> None:
         coverage=Coverage(missing=["a.zig"]),
     )
     text = render_human(_report(result))
-    assert "gtk-components" in text
+    assert "gtk-rules" in text
     assert "incomplete parse coverage: a.zig" in text
     assert "no findings" not in text
 

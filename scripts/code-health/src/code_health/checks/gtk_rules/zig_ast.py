@@ -11,7 +11,7 @@ from tree_sitter_language_pack import (  # pyright: ignore[reportMissingImports]
     get_parser,
 )
 
-from code_health.checks.gtk_components.types import (
+from code_health.checks.gtk_rules.types import (
     Finding,
     ZigActionReg,
     ZigActionUse,
@@ -19,6 +19,7 @@ from code_health.checks.gtk_components.types import (
     ZigClass,
     ZigFileInfo,
     ZigProperty,
+    ZigPubFn,
 )
 
 _WINDOW_TYPE_RE = re.compile(r"\b(?:gtk\.|adw\.)?(?:Application)?Window\b")
@@ -447,6 +448,223 @@ def _record_class_var(
         _record_class_struct_member(member_name, rhs, cls, (source, helpers))
 
 
+_ACTION_ACTIVATE_CALLEES = frozenset(
+    {
+        "gtk.Widget.activateAction",
+        "gtk.Widget.activateActionVariant",
+    }
+)
+
+
+def _walk_nodes(root: Any) -> Iterator[Any]:
+    """Yield every AST node in pre-order traversal."""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(reversed(node.children))
+
+
+def _pub_fn_signature(fn_node: Any, source: bytes, owner: str) -> ZigPubFn | None:
+    """Extract ZigPubFn metadata when fn_node is marked `pub`."""
+    if _child_by_type(fn_node, "pub") is None:
+        return None
+    ident = _child_by_type(fn_node, "identifier")
+    params = _child_by_type(fn_node, "parameters")
+    if ident is None or params is None:
+        return None
+    return_type = ""
+    seen_params = False
+    for child in fn_node.children:
+        if child is params:
+            seen_params = True
+        elif seen_params and child.type == "block":
+            break
+        elif seen_params and child.is_named:
+            return_type = _text(child, source).strip()
+            break
+    return ZigPubFn(
+        name=_text(ident, source),
+        params_text=_text(params, source),
+        return_type=return_type,
+        line=fn_node.start_point[0] + 1,
+        owner=owner,
+    )
+
+
+def _field_member_name(node: Any, source: bytes) -> str | None:
+    """Return the member name accessed by a `field_expression`, if any."""
+    if node.type != "field_expression":
+        return None
+    named = [child for child in node.children if child.is_named]
+    if len(named) >= 2 and named[-1].type == "identifier":
+        return _text(named[-1], source)
+    return None
+
+
+def _rhs_field_expression(rhs: Any) -> Any | None:
+    """Unwrap `expr.field` or `expr.field orelse ...` on a variable RHS."""
+    if rhs.type == "field_expression":
+        return rhs
+    if rhs.type == "binary_expression":
+        if any(child.type == "orelse" for child in rhs.children):
+            named = [child for child in rhs.children if child.is_named]
+            if named and named[0].type == "field_expression":
+                return named[0]
+    return None
+
+
+def _if_payload_binding(if_node: Any, source: bytes) -> tuple[Any, str] | None:
+    """Extract `(condition_field_expr, payload_var)` from `if (x.f) |v|`."""
+    cond = next(
+        (c for c in if_node.children if c.type == "field_expression"),
+        None,
+    )
+    payload = _child_by_type(if_node, "payload")
+    if cond is None or payload is None:
+        return None
+    ident = _child_by_type(payload, "identifier")
+    if ident is None:
+        return None
+    return cond, _text(ident, source)
+
+
+@dataclass(slots=True)
+class _FieldUseCounts:
+    """Accumulator classifying Private field references in one class."""
+
+    action_counts: dict[str, int] = field(default_factory=dict)
+    other_uses: set[str] = field(default_factory=set)
+
+    def record(self, field_name: str, is_action_widget: bool) -> None:
+        """Record one field reference as an action-widget use or general use."""
+        if is_action_widget:
+            self.action_counts[field_name] = self.action_counts.get(field_name, 0) + 1
+        else:
+            self.other_uses.add(field_name)
+
+
+def _node_field_binding(
+    node: Any, source: bytes, state_names: set[str]
+) -> tuple[str, str, int, int] | None:
+    """Extract `(var_name, field_name, ident_byte, field_byte)` from one AST node."""
+    if node.type == "variable_declaration":
+        ident = _child_by_type(node, "identifier")
+        _, rhs = _var_parts(node, source)
+        field_node = _rhs_field_expression(rhs) if rhs is not None else None
+        if ident is None or field_node is None:
+            return None
+        var_name = _text(ident, source)
+        field_name = _field_member_name(field_node, source)
+        if var_name == "_" or field_name not in state_names:
+            return None
+        return var_name, field_name, ident.start_byte, field_node.start_byte
+
+    if node.type == "if_statement":
+        parsed = _if_payload_binding(node, source)
+        if parsed is None:
+            return None
+        cond_node, var_name = parsed
+        field_name = _field_member_name(cond_node, source)
+        if field_name not in state_names:
+            return None
+        payload = _child_by_type(node, "payload")
+        ident = _child_by_type(payload, "identifier")
+        ident_byte = ident.start_byte if ident is not None else -1
+        return var_name, field_name, ident_byte, cond_node.start_byte
+
+    return None
+
+
+def _collect_fn_bindings(
+    block: Any,
+    source: bytes,
+    state_names: set[str],
+) -> tuple[dict[str, str], set[int], set[int]]:
+    """Collect `(var -> field)` bindings and declaration/RHS spans in a block."""
+    var_to_field: dict[str, str] = {}
+    decl_ident_bytes: set[int] = set()
+    rhs_field_bytes: set[int] = set()
+    for node in _walk_nodes(block):
+        if binding := _node_field_binding(node, source, state_names):
+            var_name, field_name, ident_byte, field_byte = binding
+            var_to_field[var_name] = field_name
+            if ident_byte >= 0:
+                decl_ident_bytes.add(ident_byte)
+            rhs_field_bytes.add(field_byte)
+    return var_to_field, decl_ident_bytes, rhs_field_bytes
+
+
+def _action_widget_call_spans(block: Any, source: bytes) -> set[tuple[int, int]]:
+    """Return byte spans of `x.widget()` calls passed to `activateAction*`."""
+    spans: set[tuple[int, int]] = set()
+    for node in _walk_nodes(block):
+        if node.type != "call_expression":
+            continue
+        fn_node = node.child_by_field_name("function")
+        if fn_node is None or _text(fn_node, source) not in _ACTION_ACTIVATE_CALLEES:
+            continue
+        args_node = node.child_by_field_name("arguments")
+        if args_node is None:
+            continue
+        first_arg = next((c for c in args_node.children if c.is_named), None)
+        if first_arg is None or first_arg.type != "call_expression":
+            continue
+        arg_fn = first_arg.child_by_field_name("function")
+        if arg_fn is not None and _field_member_name(arg_fn, source) == "widget":
+            spans.add((first_arg.start_byte, first_arg.end_byte))
+    return spans
+
+
+def _is_direct_widget_action(node: Any, spans: set[tuple[int, int]]) -> bool:
+    """Return whether node is the receiver of `<node>.?.widget()` in activateAction*."""
+    cur = node.parent
+    if cur is not None and cur.type == "null_coercion_expression":
+        cur = cur.parent
+    if cur is None or cur.type != "field_expression":
+        return False
+    call = cur.parent
+    if call is None or call.type != "call_expression":
+        return False
+    return (call.start_byte, call.end_byte) in spans
+
+
+def _scan_fn_field_uses(
+    block: Any,
+    source: bytes,
+    state_names: set[str],
+    counts: _FieldUseCounts,
+) -> None:
+    """Classify every Private field reference in one function block."""
+    bindings, decl_bytes, rhs_bytes = _collect_fn_bindings(block, source, state_names)
+    spans = _action_widget_call_spans(block, source)
+    for node in _walk_nodes(block):
+        if node.type == "field_expression" and node.start_byte not in rhs_bytes:
+            field_name = _field_member_name(node, source)
+            if field_name is not None and field_name in state_names:
+                counts.record(field_name, _is_direct_widget_action(node, spans))
+        elif node.type == "identifier" and node.start_byte not in decl_bytes:
+            if field_name := bindings.get(_text(node, source)):
+                counts.record(field_name, _is_direct_widget_action(node, spans))
+
+
+def _analyze_class_field_uses(struct_node: Any, source: bytes, cls: ZigClass) -> None:
+    """Populate `used_fields` and `action_only_fields` for Private fields."""
+    state_names = {name for name, _, _ in cls.state_fields}
+    if not state_names:
+        return
+    counts = _FieldUseCounts()
+    for fn_node in _children_by_type(struct_node, "function_declaration"):
+        if block := _child_by_type(fn_node, "block"):
+            _scan_fn_field_uses(block, source, state_names, counts)
+    cls.used_fields = set(counts.action_counts) | counts.other_uses
+    cls.action_only_fields = {
+        name
+        for name, count in counts.action_counts.items()
+        if count > 0 and name not in counts.other_uses
+    }
+
+
 def _build_class(
     name: str, struct_node: Any, source: bytes, info: ZigFileInfo
 ) -> ZigClass | None:
@@ -471,12 +689,18 @@ def _build_class(
         if _child_by_type(fn_node, "pub") is not None:
             if (ident := _child_by_type(fn_node, "identifier")) is not None:
                 cls.pub_fns.append((_text(ident, source), fn_node.start_point[0] + 1))
+        if (sig := _pub_fn_signature(fn_node, source, cls.name)) is not None:
+            cls.pub_fn_sigs.append(sig)
+    _analyze_class_field_uses(struct_node, source, cls)
     _class_body_calls(struct_node, source, cls, info)
     return cls
 
 
 def _collect_classes(root: Any, source: bytes, info: ZigFileInfo) -> None:
-    """Collect every GObject subclass defined in the file."""
+    """Collect every GObject subclass and top-level public fn defined in the file."""
+    for fn_node in _children_by_type(root, "function_declaration"):
+        if (sig := _pub_fn_signature(fn_node, source, "<top-level>")) is not None:
+            info.pub_fn_sigs.append(sig)
     for var_node in _children_by_type(root, "variable_declaration"):
         name, rhs = _var_parts(var_node, source)
         if name is None or rhs is None or rhs.type != "struct_declaration":
@@ -561,6 +785,21 @@ def _check_class_encapsulation_and_properties(cls: ZigClass, info: ZigFileInfo) 
                     canonical=(
                         f"Register `properties.{prop.zig_name}.impl` via "
                         f"`gobject.ext.registerProperties` in `{cls.name}.classInit`."
+                    ),
+                )
+            )
+    state_names = {name for name, _, _ in cls.state_fields}
+    for child_id, line in cls.template_children:
+        if child_id in state_names and child_id not in cls.used_fields:
+            info.findings.append(
+                Finding(
+                    name=f"{cls.name}.Private.{child_id}",
+                    line=line,
+                    rule_id="unused-template-child",
+                    unit=cls.name,
+                    canonical=(
+                        f"Use `private(self).{child_id}` in {cls.name} or remove "
+                        f"`{child_id}` from `template_children` and `Private`."
                     ),
                 )
             )

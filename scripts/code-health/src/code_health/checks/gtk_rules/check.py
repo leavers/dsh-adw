@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-from code_health.checks.gtk_components.report import (
+from code_health.checks.gtk_rules.report import (
     build_coverage,
     create_state,
 )
-from code_health.checks.gtk_components.scan import scan
+from code_health.checks.gtk_rules.scan import scan
 from code_health.core.context import ScanContext
 from code_health.core.models import CheckResult
 
 
 def invoke(context: ScanContext) -> CheckResult:
-    """Inspect GTK/GObject components and Blueprint templates."""
+    """Inspect GTK/GObject rules and Blueprint templates."""
     state = create_state()
-    scan(context, context.config.gtk_components, state)
+    scan(context, context.config.gtk_rules, state)
     return CheckResult(
         candidates=state.candidates,
         blockers=state.blockers,

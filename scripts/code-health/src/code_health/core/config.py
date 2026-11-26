@@ -80,8 +80,8 @@ class DependencyDirectionLimits:
 
 
 @dataclass(slots=True)
-class GtkComponentsLimits:
-    """Parameters for the GTK/GObject component architecture check."""
+class GtkRulesLimits:
+    """Parameters for the GTK/GObject rules check."""
 
     scope: list[str] = field(default_factory=list)
     ui_scope: list[str] = field(default_factory=list)
@@ -151,7 +151,7 @@ class Config:
     dependency_direction: DependencyDirectionLimits = field(
         default_factory=DependencyDirectionLimits
     )
-    gtk_components: GtkComponentsLimits = field(default_factory=GtkComponentsLimits)
+    gtk_rules: GtkRulesLimits = field(default_factory=GtkRulesLimits)
     common: CommonOptions = field(default_factory=CommonOptions)
 
 
@@ -221,18 +221,18 @@ def _validate_config(config: Config) -> None:
         "document-quality.max_readme_units",
     )
 
-    gtk = config.gtk_components
+    gtk = config.gtk_rules
     if not gtk.canonical.strip():
-        raise ConfigError("gtk-components.canonical must be a non-empty string")
+        raise ConfigError("gtk-rules.canonical must be a non-empty string")
     if gtk.refactor is not None and not gtk.refactor.strip():
-        raise ConfigError("gtk-components.refactor must be a non-empty string")
+        raise ConfigError("gtk-rules.refactor must be a non-empty string")
     for field_name, items in (
         ("lint_rules", gtk.lint_rules),
         ("ignore_rules", gtk.ignore_rules),
     ):
         if any(not item.strip() for item in items):
             raise ConfigError(
-                f"gtk-components.{field_name} entries must be non-empty strings"
+                f"gtk-rules.{field_name} entries must be non-empty strings"
             )
 
 

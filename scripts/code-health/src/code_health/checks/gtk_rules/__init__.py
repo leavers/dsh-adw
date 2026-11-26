@@ -1,4 +1,4 @@
-"""gtk_components check."""
+"""gtk_rules check."""
 
 from . import check
 
