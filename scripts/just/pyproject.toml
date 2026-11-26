@@ -5,11 +5,6 @@ description = "Helper commands behind the root justfile."
 requires-python = ">=3.15"
 dependencies = []
 
-[project.scripts]
-worktree-add = "just.worktree.add:main"
-worktree-drain = "just.worktree.drain:main"
-worktree-remove = "just.worktree.remove:main"
-
 [dependency-groups]
 dev = ["ruff", "ty"]
 

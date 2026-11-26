@@ -3,7 +3,7 @@ zig-out/
 zig-pkg/
 *.o
 .agents/local/
-scripts/just/.venv/
+.venv/
 scripts/just/.ruff_cache/
 __pycache__/
 .pytest_cache/

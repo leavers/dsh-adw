@@ -18,6 +18,14 @@ build:
 run: build
     zig-out/bin/dsh-adw
 
+# Prepare the local GNOME E2E image and offline dependencies.
+e2e-prepare:
+    uv run --locked pytest --e2e-prepare
+
+# Run GNOME E2E tests; pass --show to watch or a case path to select one.
+e2e *args:
+    uv run --locked pytest {{ forward }}
+
 # Remove build intermediates, the installed artifact, and the fetched dependency copy.
 clean:
     rm -rf .zig-cache zig-out zig-pkg
@@ -27,7 +35,7 @@ clean:
 # Create a worktree from the current local branch without fetching, then start the agent in it.
 [unix]
 worktree-add *args:
-    uv run --locked --project scripts/just worktree-add {{ forward }}
+    uv run --locked --project scripts/just -m just worktree-add {{ forward }}
 
 # Pick a worktree with fzf and enter it.
 [unix]
@@ -47,7 +55,7 @@ worktree-switch:
 # Remove a worktree and its local branch after one y/N confirmation.
 [unix]
 worktree-remove *args:
-    uv run --locked --project scripts/just worktree-remove {{ forward }}
+    uv run --locked --project scripts/just -m just worktree-remove {{ forward }}
 
 # Run the repository structure checker with forwarded arguments.
 code-health *args:
@@ -66,16 +74,17 @@ format-zig:
 format-blp:
     git ls-files -z --cached --others --exclude-standard '*.blp' | xargs -0 -r blueprint-compiler format --fix
 
-# Format the helper packages' Python sources.
+# Format Python sources in the helper packages and E2E tests.
 format-py:
+    uv run --locked ruff format tests
     uv run --locked --directory scripts/just ruff format
     uv run --project scripts/code-health --frozen ruff format scripts/code-health/src scripts/code-health/tests
 
 # Format Python project files and the code-health config.
 format-toml:
-    tombi format --offline scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml
+    tombi format --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml
 
-# Format the i18n extraction script and Git hooks.
+# Format shell scripts and Git hooks.
 format-sh:
     shfmt -w -i 2 -ci scripts/i18n.sh .githooks/pre-commit .githooks/pre-push
 
@@ -87,17 +96,19 @@ format-check:
     failed=0
     zig fmt --check --exclude .zig-cache --exclude zig-out --exclude zig-pkg --exclude scripts/just/.venv . || failed=1
     git ls-files -z --cached --others --exclude-standard '*.blp' | xargs -0 -r blueprint-compiler format || failed=1
+    uv run --locked ruff format --check tests || failed=1
     uv run --locked --directory scripts/just ruff format --check || failed=1
     uv run --project scripts/code-health --frozen ruff format --check scripts/code-health/src scripts/code-health/tests || failed=1
-    tombi format --check --offline scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
+    tombi format --check --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
     shfmt -d -i 2 -ci scripts/i18n.sh .githooks/pre-commit .githooks/pre-push || failed=1
     if [ "$failed" -ne 0 ]; then
         echo "Formatting check failed. Run 'just format' to format the files." >&2
         exit 1
     fi
 
-# Check Python sources and types in both helper packages.
+# Lint Python sources and type-check the helper packages.
 check-py:
+    uv run --locked ruff check tests
     uv run --locked --directory scripts/just ruff check
     uv run --locked --directory scripts/just ty check
     uv run --project scripts/code-health --frozen ruff check scripts/code-health/src scripts/code-health/tests

@@ -42,6 +42,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   ├── just/             # Python worktree helper used by the justfile
 │   └── i18n.sh           # extract and check native catalogs
 ├── src/                  # Zig sources and Blueprint templates
+├── tests/                # Python end-to-end tests
 ├── .gitignore
 ├── .githooks/            # pre-commit and pre-push Git hooks
 ├── .worktreeinclude      # local files copied into a new worktree
@@ -50,10 +51,10 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── build.zig
 ├── build.zig.zon
 ├── code-health.toml      # repository-specific code-health thresholds
-└── justfile
+├── justfile
+├── pyproject.toml        # Python test tooling and dependencies
+└── uv.lock
 ```
-
-The local git config key `gtr.worktrees.dir` points `git gtr` at `../.worktrees/dsh-adw`; set it once per clone with `git config --local gtr.worktrees.dir ../.worktrees/dsh-adw`. `.worktreeinclude` lists the local files copied into a new worktree. [src/AGENTS.md](src/AGENTS.md) lists the source files and the coding rules for them.
 
 ## Constraints
 

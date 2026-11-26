@@ -17,6 +17,7 @@ import os
 import shutil
 import subprocess
 import sys
+from argparse import Namespace
 from pathlib import Path
 from typing import NoReturn
 
@@ -24,21 +25,13 @@ from . import gitutil as git
 from .drain import drain, marker_path
 from .gitutil import GitError, Worktree
 
-# Usage block printed for malformed or terminal-less invocations.
-USAGE = (
-    "usage: worktree-remove [<branch|path>] [--no-confirm]\n"
-    "  inside the worktree: queue it for the next worktree-add or worktree-remove\n"
-    "  --no-confirm: remove branch and directory now, keeping no prompt, and end\n"
-    "                the session that runs inside it"
-)
-
 
 class Failure(Exception):
     """A refusal that exits with status 1."""
 
 
 class UsageError(Exception):
-    """A malformed invocation that exits with status 2."""
+    """A missing argument or confirmation in a noninteractive session."""
 
 
 def warn(message: str) -> None:
@@ -215,22 +208,6 @@ def still_present(path: Path, branch: str) -> bool:
     return False
 
 
-def parse_arguments(arguments: list[str]) -> tuple[str, bool]:
-    """Returns the target and whether confirmation is skipped."""
-    target = ""
-    no_confirm = False
-    for argument in arguments:
-        if argument == "--no-confirm":
-            no_confirm = True
-        elif argument.startswith("-"):
-            raise UsageError
-        elif target:
-            raise UsageError
-        else:
-            target = argument
-    return target, no_confirm
-
-
 def choose_target(target: str, main: Path) -> tuple[Path, str] | None:
     """Resolves one target, drains queued worktrees, and returns the survivor."""
     # Keep the argument as typed: a directory can carry the name of another
@@ -299,9 +276,8 @@ def remove_target(path: Path, branch: str, no_confirm: bool, main: Path) -> int:
     return 0
 
 
-def run(arguments: list[str]) -> int:
+def run(target: str, no_confirm: bool) -> int:
     """Removes, queues or picks one worktree following the documented order."""
-    target, no_confirm = parse_arguments(arguments)
     main = git.main_worktree()
     self_path = git.toplevel()
 
@@ -319,17 +295,12 @@ def run(arguments: list[str]) -> int:
     return remove_target(path, branch, no_confirm, main)
 
 
-def main() -> int:
+def cli(arguments: Namespace) -> int:
     """Runs the command and turns refusals into exit statuses."""
     try:
-        return run(sys.argv[1:])
+        return run(arguments.target, arguments.no_confirm)
     except UsageError:
-        print(USAGE, file=sys.stderr)
         return 2
     except (Failure, GitError) as error:
         print(f"worktree-remove: {error}", file=sys.stderr)
         return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

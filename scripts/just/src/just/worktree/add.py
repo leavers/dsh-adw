@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from argparse import Namespace
 from pathlib import Path
 from typing import NoReturn
 
@@ -15,7 +16,6 @@ from .drain import drain
 
 # Agent CLIs that can name a branch and then run as the session process.
 HARNESSES = ("claude", "codex", "pi")
-VALUE_OPTIONS = ("--harness", "--model", "--effort")
 # Branch prefixes accepted by the repository's branch naming rule.
 CATEGORIES = ("feat", "fix", "perf", "chore", "docs", "refactor", "test")
 # Shape of a branch name returned by a harness.
@@ -28,11 +28,6 @@ UNSAFE = re.compile(r"[^A-Za-z0-9_./:=+-]")
 NON_PRINTABLE = re.compile(r"[^\x20-\x7e]")
 # Whitespace also marks a leading-dash argument as a task description.
 WHITESPACE = re.compile(r"\s")
-# Usage block printed for malformed invocations.
-USAGE = (
-    "usage: worktree-add <branch|prompt> [--harness claude|codex|pi] "
-    "[--model MODEL] [--effort LEVEL] [--go]"
-)
 # Instruction sent to the harness when the task must name the branch.
 NAME_PROMPT = (
     "Create a git branch name for this task. Rules: reply with only the name, "
@@ -44,15 +39,6 @@ NAME_PROMPT = (
 
 class Failure(Exception):
     """A failure that exits with status 1."""
-
-
-class UsageError(Exception):
-    """A malformed invocation; an empty message prints the usage block."""
-
-    def __init__(self, message: str = "") -> None:
-        """Keeps an optional detail next to the usage block."""
-        super().__init__(message)
-        self.message = message
 
 
 def die(message: str) -> NoReturn:
@@ -178,90 +164,6 @@ def unique_branch(branch: str) -> str:
     return candidate
 
 
-class Arguments:
-    """Collects the parsed subject and the agent overrides."""
-
-    def __init__(self) -> None:
-        """Starts from the environment overrides."""
-        self.harness = os.environ.get("AGENT_HARNESS", "")
-        self.model = os.environ.get("AGENT_MODEL", "")
-        self.effort = os.environ.get("AGENT_EFFORT", "")
-        self.go = False
-        self.subject = ""
-
-    def set_subject(self, value: str) -> None:
-        """Records the single positional argument."""
-        if self.subject:
-            raise UsageError(f"unexpected argument {value}")
-        self.subject = value
-
-
-def parse_arguments(argv: list[str]) -> tuple[str, str, str, str, bool]:
-    """Returns subject, harness, model, effort and go flag."""
-    arguments = Arguments()
-    index = 0
-    while index < len(argv):
-        index = read_argument(argv, index, arguments)
-    if not arguments.subject:
-        raise UsageError
-    return (
-        arguments.subject,
-        arguments.harness,
-        arguments.model,
-        arguments.effort,
-        arguments.go,
-    )
-
-
-def read_argument(argv: list[str], index: int, arguments: Arguments) -> int:
-    """Consumes one argument and returns the index to read next."""
-    argument = argv[index]
-    if argument in VALUE_OPTIONS:
-        return read_option(argv, index, arguments)
-    if argument == "--go":
-        arguments.go = True
-    elif argument == "--":
-        read_prompt(argv[index + 1 :], arguments)
-        return len(argv)
-    elif argument.startswith("--"):
-        raise UsageError(f"unknown option {argument}")
-    elif argument.startswith("-"):
-        check_dashed(argument)
-        arguments.set_subject(argument)
-    else:
-        arguments.set_subject(argument)
-    return index + 1
-
-
-def read_option(argv: list[str], index: int, arguments: Arguments) -> int:
-    """Reads the value of a harness, model or effort option."""
-    if index + 1 >= len(argv):
-        raise UsageError
-    value = argv[index + 1]
-    if argv[index] == "--harness":
-        arguments.harness = value
-    elif argv[index] == "--model":
-        arguments.model = value
-    else:
-        arguments.effort = value
-    return index + 2
-
-
-def read_prompt(rest: list[str], arguments: Arguments) -> None:
-    """Reads the prompt that follows `--` and refuses any extra value."""
-    if len(rest) > 1:
-        raise UsageError(f"unexpected argument {rest[1]}")
-    if not rest:
-        raise UsageError
-    arguments.set_subject(rest[0])
-
-
-def check_dashed(argument: str) -> None:
-    """Accepts a dashed prompt but refuses an unknown short option."""
-    if not (WHITESPACE.search(argument) or NON_PRINTABLE.search(argument)):
-        raise UsageError(f"unknown option {argument}")
-
-
 def add_arguments(harness: str, model: str, effort: str) -> list[str]:
     """Builds the CLI flags that follow the harness command."""
     extra: list[str] = []
@@ -279,17 +181,9 @@ def add_arguments(harness: str, model: str, effort: str) -> list[str]:
     return extra
 
 
-def run(argv: list[str]) -> int:
+def run(arguments: Namespace) -> int:
     """Creates the worktree and hands the terminal to the agent CLI."""
-    subject, harness, model, effort, go = parse_arguments(argv)
-
-    # A queued worktree is about to disappear; do not start new work from one.
-    current = git.run_git("rev-parse", "--abbrev-ref", "HEAD")
-    name = current.stdout.strip() if current.returncode == 0 else ""
-    if name.startswith("dropped/"):
-        die("this worktree is queued for removal; run worktree-add from another one")
-    drain()
-
+    subject, go = arguments.subject, arguments.go
     prompt_mode = bool(WHITESPACE.search(subject) or NON_PRINTABLE.search(subject))
     if not prompt_mode and go:
         print(
@@ -298,7 +192,14 @@ def run(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 2
-    harness = choose_harness(harness)
+    # A queued worktree is about to disappear; do not start new work from one.
+    current = git.run_git("rev-parse", "--abbrev-ref", "HEAD")
+    name = current.stdout.strip() if current.returncode == 0 else ""
+    if name.startswith("dropped/"):
+        die("this worktree is queued for removal; run worktree-add from another one")
+    drain()
+
+    harness = choose_harness(arguments.harness)
     branch = generated_branch(harness, subject) if prompt_mode else subject
 
     created = subprocess.run(
@@ -320,7 +221,7 @@ def run(argv: list[str]) -> int:
         die(f"git gtr new {branch} failed")
     directory = Path(git.check_git("gtr", "go", branch).strip())
 
-    extra = add_arguments(harness, model, effort)
+    extra = add_arguments(harness, arguments.model, arguments.effort)
     if sys.stdin.isatty():
         os.chdir(directory)
         command = [harness, *extra]
@@ -338,20 +239,10 @@ def run(argv: list[str]) -> int:
     return 0
 
 
-def main() -> int:
+def cli(arguments: Namespace) -> int:
     """Runs the command and turns refusals into exit statuses."""
     try:
-        return run(sys.argv[1:])
-    except UsageError as error:
-        if error.message:
-            print(f"worktree-add: {error.message}", file=sys.stderr)
-        else:
-            print(USAGE, file=sys.stderr)
-        return 2
+        return run(arguments)
     except (Failure, git.GitError) as error:
         print(f"worktree-add: {error}", file=sys.stderr)
         return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())
