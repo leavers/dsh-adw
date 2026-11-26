@@ -1,103 +1,168 @@
-//! GObject plumbing for template subclasses: class registration, private
-//! state, template initialization and the dispose protocol.
+//! GObject plumbing for widget and application subclasses: class registration,
+//! private state, Blueprint template wiring, and the dispose protocol.
 const gtk = @import("gtk");
 const gobject = @import("gobject");
 const names = @import("../names.zig");
 
-/// Shared method implementations for template subclasses.
-pub fn Methods(comptime Self: type) type {
-    return struct {
-        /// Initializes the instance state and template children.
-        pub fn instanceInit(self: *Self, _: *Self.Class) callconv(.c) void {
-            initInstance(Self, self);
-        }
-
-        /// Returns the private state block for an instance.
-        pub fn state(self: *Self) *Self.State {
-            return stateOf(Self, self);
-        }
-
-        /// Casts the instance to its GtkWidget base type.
-        pub fn widget(self: *Self) *gtk.Widget {
-            return gobject.ext.as(gtk.Widget, self);
-        }
-    };
-}
-
-/// Generates the class struct for a template subclass.
-pub fn Class(comptime Self: type, comptime class_init: *const fn (*anyopaque) callconv(.c) void) type {
+/// Generates a GObject class struct with template and callback helpers.
+fn ClassStruct(
+    comptime Self: type,
+    comptime Private: ?type,
+    comptime class_init: *const fn (*anyopaque) callconv(.c) void,
+) type {
     return extern struct {
+        /// Base GObject class struct embedded at offset 0 for C ABI inheritance.
         parent_class: Self.Parent.Class,
+        /// Instance struct type paired with this class.
         pub const Instance = Self;
+        /// Resolved parent class pointer populated during GType registration.
         pub var parent: *Self.Parent.Class = undefined;
-        pub var offset: c_int = 0;
 
         /// Calls the user-provided class initializer.
         pub fn init(class: *@This()) callconv(.c) void {
             class_init(class);
         }
+
+        /// Upcasts this class struct to a parent class or interface type.
+        pub fn as(class: *@This(), comptime T: type) *T {
+            return gobject.ext.as(T, class);
+        }
+
+        /// Loads a Blueprint template from the application resource bundle.
+        pub fn setTemplate(class: *@This(), comptime template_file: [:0]const u8) void {
+            gtk.Widget.Class.setTemplateFromResource(
+                class.as(gtk.Widget.Class),
+                names.resource_base_path ++ template_file,
+            );
+        }
+
+        /// Binds a template child widget to the matching field in Private.
+        pub fn bindTemplateChildPrivate(
+            class: *@This(),
+            comptime name: [:0]const u8,
+            comptime options: gtk.ext.BindTemplateChildOptions,
+        ) void {
+            const P = Private orelse @compileError("bindTemplateChildPrivate requires a Private struct");
+            gtk.ext.impl_helpers.bindTemplateChildPrivate(class, name, P, P.offset, options);
+        }
+
+        /// Binds a template callback symbol after verifying its C ABI signature.
+        pub fn bindTemplateCallback(
+            class: *@This(),
+            comptime name: [:0]const u8,
+            comptime func: anytype,
+        ) void {
+            comptime {
+                const ptr_ti = @typeInfo(@TypeOf(func));
+                if (ptr_ti != .pointer or ptr_ti.pointer.size != .one) {
+                    @compileError("bound callback must be a single-item function pointer");
+                }
+                const fn_ti = @typeInfo(ptr_ti.pointer.child);
+                if (fn_ti != .@"fn") {
+                    @compileError("bound callback must point to a function");
+                }
+                if (fn_ti.@"fn".return_type == bool) {
+                    @compileError("bound callback must return c_int instead of bool");
+                }
+            }
+            gtk.Widget.Class.bindTemplateCallbackFull(class.as(gtk.Widget.Class), name, @ptrCast(func));
+        }
     };
 }
 
-/// Loads a Blueprint template from the application resource bundle.
-pub fn setTemplate(comptime Self: type, class: *Self.Class, comptime template_file: [:0]const u8) void {
-    gtk.Widget.Class.setTemplateFromResource(
-        gobject.ext.as(gtk.Widget.Class, class),
-        names.resource_base_path ++ template_file,
-    );
-}
+/// Shared GObject and template plumbing for a subclass with optional Private state.
+pub fn Common(comptime Self: type, comptime Private: ?type) type {
+    return struct {
+        /// Upcasts an instance to a parent class or implemented interface.
+        pub fn as(self: *Self, comptime T: type) *T {
+            return gobject.ext.as(T, self);
+        }
 
-/// Registers a template subclass and its private state block.
-pub fn defineClass(
-    comptime Self: type,
-    comptime name: [:0]const u8,
-    instance_init: *const fn (*Self, *Self.Class) callconv(.c) void,
-) fn () callconv(.c) gobject.Type {
-    return gobject.ext.defineClass(Self, .{
-        .name = name,
-        .instanceInit = instance_init,
-        .classInit = &Self.Class.init,
-        .parent_class = &Self.Class.parent,
-        .private = .{ .Type = Self.State, .offset = &Self.Class.offset },
-    });
-}
+        /// Casts the instance to its GtkWidget base type.
+        pub fn widget(self: *Self) *gtk.Widget {
+            return as(self, gtk.Widget);
+        }
 
-/// Returns the private state block for an instance.
-pub fn stateOf(comptime Self: type, self: *Self) *Self.State {
-    return gobject.ext.impl_helpers.getPrivate(self, Self.State, Self.Class.offset);
-}
+        /// Returns the private state block for an instance. Keep non-pub on Self.
+        pub const private = if (Private) |P| (struct {
+            /// Looks up the instance's Private struct by GType offset.
+            fn private(self: *Self) *P {
+                return gobject.ext.impl_helpers.getPrivate(self, P, P.offset);
+            }
+        }).private else {};
 
-/// Creates an instance of a template subclass.
-pub fn newInstance(comptime Self: type) *Self {
-    return gobject.ext.newInstance(Self, .{});
-}
+        /// Generates the class struct for the subclass.
+        pub fn Class(comptime class_init: *const fn (*anyopaque) callconv(.c) void) type {
+            return ClassStruct(Self, Private, class_init);
+        }
 
-/// Initializes an instance's state and template children.
-pub fn initInstance(comptime Self: type, self: *Self) void {
-    stateOf(Self, self).* = .{};
-    gtk.Widget.initTemplate(gobject.ext.as(gtk.Widget, self));
-}
+        /// Registers the GObject subclass and its Private state block.
+        pub fn defineClass(
+            comptime name: [:0]const u8,
+            instance_init: *const fn (*Self, *Self.Class) callconv(.c) void,
+            comptime implements: []const gobject.ext.InterfaceImplementation,
+        ) fn () callconv(.c) gobject.Type {
+            return gobject.ext.defineClass(Self, .{
+                .name = name,
+                .instanceInit = instance_init,
+                .classInit = &Self.Class.init,
+                .parent_class = &Self.Class.parent,
+                .implements = implements,
+                .private = if (Private) |P| .{ .Type = P, .offset = &P.offset } else null,
+            });
+        }
 
-/// Marks an instance disposed and reports whether cleanup should run.
-pub fn beginDispose(comptime Self: type, self: *Self) bool {
-    const data = stateOf(Self, self);
-    if (data.disposed) return false;
-    data.disposed = true;
-    return true;
-}
+        /// Creates an instance of the subclass with default properties.
+        pub fn newInstance() *Self {
+            return gobject.ext.newInstance(Self, .{});
+        }
 
-/// Disposes the template children of an instance.
-pub fn disposeTemplate(comptime Self: type, self: *Self) void {
-    gtk.Widget.disposeTemplate(gobject.ext.as(gtk.Widget, self), Self.getGObjectType());
-}
+        /// Defines a boolean GObject property backed by a Private field.
+        pub fn boolProperty(comptime prop_name: [:0]const u8, comptime field_name: []const u8) type {
+            return struct {
+                /// GObject property name registered on the class.
+                pub const name = prop_name;
+                /// Property definition and accessor descriptor for gobject-ext.
+                pub const impl = gobject.ext.defineProperty(name, Self, bool, .{
+                    .default = false,
+                    .accessor = gobject.ext.privateFieldAccessor(Self, Private.?, &Private.?.offset, field_name),
+                });
+            };
+        }
 
-/// Chains dispose to the parent GObject class.
-pub fn chainDispose(comptime Self: type, self: *Self) void {
-    gobject.Object.virtual_methods.dispose.call(Self.Class.parent, gobject.ext.as(Self.Parent, self));
-}
+        /// Initializes Private state and template children for an instance.
+        pub fn initInstance(self: *Self) void {
+            if (Private != null) private(self).* = .{};
+            gtk.Widget.initTemplate(widget(self));
+        }
 
-/// Runs the template dispose protocol and chains to the parent.
-pub fn dispose(comptime Self: type, self: *Self) void {
-    if (beginDispose(Self, self)) disposeTemplate(Self, self);
-    chainDispose(Self, self);
+        /// Default instance_init callback for template subclasses needing no extra setup.
+        pub fn instanceInit(self: *Self, _: *Self.Class) callconv(.c) void {
+            initInstance(self);
+        }
+
+        /// Marks an instance disposed and reports whether cleanup should run.
+        pub fn beginDispose(self: *Self) bool {
+            const data = private(self);
+            if (data.disposed) return false;
+            data.disposed = true;
+            return true;
+        }
+
+        /// Disposes the template children of an instance.
+        pub fn disposeTemplate(self: *Self) void {
+            gtk.Widget.disposeTemplate(widget(self), Self.getGObjectType());
+        }
+
+        /// Chains dispose to the parent GObject class.
+        pub fn chainDispose(self: *Self) void {
+            gobject.Object.virtual_methods.dispose.call(Self.Class.parent, as(self, Self.Parent));
+        }
+
+        /// Runs the template dispose protocol and chains to the parent.
+        pub fn dispose(self: *Self) callconv(.c) void {
+            if (beginDispose(self)) disposeTemplate(self);
+            chainDispose(self);
+        }
+    };
 }

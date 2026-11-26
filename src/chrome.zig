@@ -7,62 +7,82 @@ const template = @import("host/template.zig");
 const hot_zone: f64 = 8;
 const leave_margin: f64 = 12;
 
+/// Overlay chrome container hosting the auto-hiding header bar and theme popover.
 pub const Chrome = extern struct {
+    /// Embedded parent instance required at offset 0 for GObject subclassing.
     parent_instance: Parent,
 
+    /// Base GObject class (`Adw.Bin`).
     pub const Parent = adw.Bin;
+    /// Interfaces implemented by `Chrome` (`Gtk.Buildable`).
     pub const Implements = [_]type{gtk.Buildable};
 
+    /// Alias for this subclass type.
     const Self = @This();
 
+    /// Parent `GtkBuildableIface` vtable saved during interface initialization.
     var parent_buildable: *gtk.BuildableIface = undefined;
 
-    pub const getGObjectType = gobject.ext.defineClass(Self, .{
-        .name = "DshAdwChrome",
-        .instanceInit = template.Methods(Self).instanceInit,
-        .classInit = &Self.Class.init,
-        .parent_class = &Self.Class.parent,
-        .private = .{ .Type = Self.State, .offset = &Self.Class.offset },
-        .implements = &.{
-            gobject.ext.implement(gtk.Buildable, .{ .init = &buildableInit }),
-        },
-    });
-
-    pub const Class = template.Class(Self, classInit);
-
-    pub const State = struct {
+    /// Per-instance private state registered with GType.
+    const Private = struct {
+        /// Overlay hosting the main content and floating header revealer.
         overlay: ?*gtk.Overlay = null,
+        /// Header bar revealed when the pointer nears the top edge.
         header: ?*adw.HeaderBar = null,
-        header_revealer: ?*gtk.Revealer = null,
+        /// Whether the theme popover is currently open, pinning the header open.
         popover_open: bool = false,
+        /// Whether the header bar revealer is currently shown.
+        header_revealed: bool = false,
+        /// Guard preventing duplicate `disposeTemplate` cleanup.
         disposed: bool = false,
+
+        /// Byte offset populated by GObject for private instance data lookup.
+        pub var offset: c_int = 0;
     };
 
+    /// Shared GObject class and instance plumbing.
+    const C = template.Common(Self, Private);
+    /// Private state accessor for `Self` instances.
+    const private = C.private;
+
+    /// Registers and returns the `DshAdwChrome` GType.
+    pub const getGObjectType = C.defineClass("DshAdwChrome", C.instanceInit, &.{
+        gobject.ext.implement(gtk.Buildable, .{ .init = &buildableInit }),
+    });
+
+    /// GObject class struct generated for `Chrome`.
+    pub const Class = C.Class(classInit);
+
+    /// Template child widget IDs bound to `Private` fields.
     const template_children = [_][:0]const u8{
         "overlay",
         "header",
-        "header_revealer",
     };
 
-    /// Loads the template, binds children, and installs chrome callbacks.
+    /// GObject properties exposed by `Chrome` for Blueprint bindings.
+    pub const properties = struct {
+        /// Whether the overlay header bar is currently revealed.
+        pub const @"header-revealed" = C.boolProperty("header-revealed", "header_revealed");
+    };
+
+    /// Loads the template, binds children, registers properties, and installs callbacks.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         _ = ThemeSelector.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
-        template.setTemplate(Self, class, "/ui/chrome.ui");
+        class.setTemplate("/ui/chrome.ui");
         inline for (template_children) |name| {
-            gtk.ext.impl_helpers.bindTemplateChildPrivate(class, name, State, Class.offset, .{});
+            class.bindTemplateChildPrivate(name, .{});
         }
-        const widget_class = gobject.ext.as(gtk.Widget.Class, class);
-        gtk.Widget.Class.bindTemplateCallbackFull(widget_class, "on_motion", @ptrCast(&onMotion));
-        gtk.Widget.Class.bindTemplateCallbackFull(widget_class, "on_enter", @ptrCast(&onEnter));
-        gtk.Widget.Class.bindTemplateCallbackFull(widget_class, "on_leave", @ptrCast(&onLeave));
-        gtk.Widget.Class.bindTemplateCallbackFull(widget_class, "on_popover_visible", @ptrCast(&onPopoverVisible));
+        class.bindTemplateCallback("on_motion", &onMotion);
+        class.bindTemplateCallback("on_enter", &onEnter);
+        class.bindTemplateCallback("on_leave", &onLeave);
+        class.bindTemplateCallback("on_popover_visible", &onPopoverVisible);
+        gobject.ext.registerProperties(class, &.{properties.@"header-revealed".impl});
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
-    pub const state = template.Methods(Self).state;
-
-    pub const widget = template.Methods(Self).widget;
+    /// Casts this instance to its `Gtk.Widget` base type.
+    pub const widget = C.widget;
 
     /// Overrides GtkBuildable.add_child so template children populate the inner overlay.
     fn buildableInit(iface: *gtk.BuildableIface) callconv(.c) void {
@@ -80,7 +100,7 @@ pub const Chrome = extern struct {
         const self: *Self = @ptrCast(@alignCast(buildable));
         if (child_type == null) {
             if (gobject.ext.cast(gtk.Widget, child)) |child_widget| {
-                if (self.state().overlay) |overlay| {
+                if (private(self).overlay) |overlay| {
                     gtk.Overlay.setChild(overlay, child_widget);
                     return;
                 }
@@ -115,25 +135,33 @@ pub const Chrome = extern struct {
     fn onPopoverVisible(popover: *gtk.Popover, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const open = gtk.Widget.getVisible(gobject.ext.as(gtk.Widget, popover)) != 0;
-        self.state().popover_open = open;
+        private(self).popover_open = open;
         self.setHeaderRevealed(open);
     }
 
     /// Reveals or conceals the header unless the popover keeps it open.
     fn setHeaderRevealed(self: *Self, reveal: bool) void {
-        const data = self.state();
-        const revealer = data.header_revealer orelse return;
-        gtk.Revealer.setRevealChild(revealer, @intFromBool(reveal or data.popover_open));
+        const data = private(self);
+        const next = reveal or data.popover_open;
+        if (data.header_revealed == next) return;
+        data.header_revealed = next;
+        C.as(self, gobject.Object).notifyByPspec(properties.@"header-revealed".impl.param_spec);
     }
 
     /// Returns the header height in pixels.
     fn headerBottom(self: *Self) f64 {
-        const header = self.state().header orelse return 0;
+        const header = private(self).header orelse return 0;
         return @floatFromInt(gtk.Widget.getHeight(gobject.ext.as(gtk.Widget, header)));
     }
 
     /// Disposes template children and chains to the parent.
     fn dispose(self: *Self) callconv(.c) void {
-        template.dispose(Self, self);
+        if (C.beginDispose(self)) {
+            // AdwBin keeps a raw pointer to its child; clear it before the
+            // template tears the child down so dispose cannot unparent twice.
+            adw.Bin.setChild(C.as(self, adw.Bin), null);
+            C.disposeTemplate(self);
+        }
+        C.chainDispose(self);
     }
 };

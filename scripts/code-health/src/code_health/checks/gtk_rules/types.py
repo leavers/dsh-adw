@@ -1,4 +1,4 @@
-"""Types shared by the GTK components check."""
+"""Types shared by the GTK rules check."""
 
 from __future__ import annotations
 
@@ -35,6 +35,27 @@ class ZigCall:
 
 
 @dataclass(slots=True)
+class ZigProperty:
+    """One GObject property declared in a class `properties` struct."""
+
+    zig_name: str
+    prop_name: str
+    line: int
+    writable: bool = True
+
+
+@dataclass(slots=True)
+class ZigPubFn:
+    """One public function signature extracted from a Zig source file."""
+
+    name: str
+    params_text: str
+    return_type: str
+    line: int
+    owner: str = "<top-level>"
+
+
+@dataclass(slots=True)
 class ZigClass:
     """One GObject subclass extracted from a Zig source file."""
 
@@ -48,8 +69,15 @@ class ZigClass:
     template_resource: str | None = None
     state_fields: list[tuple[str, str, int]] = field(default_factory=list)
     template_children: list[tuple[str, int]] = field(default_factory=list)
+    used_fields: set[str] = field(default_factory=set)
+    action_only_fields: set[str] = field(default_factory=set)
     bound_callbacks: list[tuple[str, int]] = field(default_factory=list)
     pub_fns: list[tuple[str, int]] = field(default_factory=list)
+    pub_fn_sigs: list[ZigPubFn] = field(default_factory=list)
+    properties: list[ZigProperty] = field(default_factory=list)
+    registered_properties: list[tuple[str, int]] = field(default_factory=list)
+    public_private: list[tuple[str, int]] = field(default_factory=list)
+    legacy_api: list[tuple[str, int]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -82,6 +110,7 @@ class ZigFileInfo:
     actions_used: list[ZigActionUse] = field(default_factory=list)
     imports: dict[str, str] = field(default_factory=dict)
     local_vars: list[tuple[str, str, str]] = field(default_factory=list)
+    pub_fn_sigs: list[ZigPubFn] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
 
 
@@ -98,3 +127,4 @@ class BlpTemplate:
     object_ids: dict[str, int] = field(default_factory=dict)
     signal_handlers: list[str] = field(default_factory=list)
     action_names: list[str] = field(default_factory=list)
+    bound_properties: list[tuple[str, str]] = field(default_factory=list)

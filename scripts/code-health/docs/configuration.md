@@ -55,7 +55,7 @@ excludes = []
 ignore-cycles = []
 excludes = []
 
-[gtk-components]
+[gtk-rules]
 scope = ["src/platform/linux/**/*.zig"]
 ui-scope = ["src/ui/*.blp"]
 forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
@@ -73,4 +73,4 @@ excludes = [".git/", "node_modules/"]
 
 `[common].excludes`, `[directory-structure].ignored-files`, and each dimension's `excludes` use the same gitignore syntax: a pattern without a slash matches a file name at any depth; a pattern with a slash matches a path relative to the check root (the root is `PATH` for a full scan); a leading `/` anchors at that root; `*`, `**`, `?`, character classes, and `!` negation are supported. A directory match also excludes everything below it; for example, `*.pdf` skips every PDF. `.git`, `node_modules`, `.venv`, and `.cache/code-health` are always skipped. During a full scan, directories matched by `[common].excludes` are skipped by default; if the list contains a `!` negation, filtering becomes item-by-item so those files can be re-included. A dimension's own `excludes` does not participate in that step.
 
-The field semantics of `[gtk-components]` are described in the [gtk-components section of the code-health README](../README.md#gtk-components).
+The field semantics of `[gtk-rules]` are described in the [gtk-rules section of the code-health README](../README.md#gtk-rules) and in [docs/gtk-rules.md](gtk-rules.md).

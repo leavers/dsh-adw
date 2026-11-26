@@ -1,15 +1,15 @@
-"""Finding collection and coverage for GTK component architecture checks."""
+"""Finding collection and coverage for GTK rule checks."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
 from code_health.analysis.metrics import Unit
-from code_health.checks.gtk_components.types import Finding
-from code_health.core.config import GtkComponentsLimits
+from code_health.checks.gtk_rules.types import Finding
+from code_health.core.config import GtkRulesLimits
 from code_health.core.models import Blocker, Candidate, Coverage
 
-CATEGORY = "gtk-components"
+CATEGORY = "gtk-rules"
 
 
 @dataclass(slots=True)
@@ -56,7 +56,7 @@ def containing_unit(units: list[Unit], line: int) -> Unit | None:
     return min(matches, key=lambda unit: unit.end_line - unit.start_line, default=None)
 
 
-def _is_ignored(config: GtkComponentsLimits, path: str, rule_id: str) -> bool:
+def _is_ignored(config: GtkRulesLimits, path: str, rule_id: str) -> bool:
     """Return whether ignore_rules suppresses this rule globally or for path."""
     if not config.ignore_rules:
         return False
@@ -65,7 +65,7 @@ def _is_ignored(config: GtkComponentsLimits, path: str, rule_id: str) -> bool:
 
 
 def finding_detail(
-    config: GtkComponentsLimits,
+    config: GtkRulesLimits,
     path: str,
     finding: Finding,
     unit: str,
@@ -88,7 +88,7 @@ def finding_detail(
 
 def record_finding(
     state: ScanState,
-    config: GtkComponentsLimits,
+    config: GtkRulesLimits,
     occurrence: Occurrence,
 ) -> None:
     """Record a forbidden-call or component-rule finding when active."""

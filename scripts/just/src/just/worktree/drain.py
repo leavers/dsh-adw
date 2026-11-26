@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from argparse import Namespace
 from pathlib import Path
 
 from . import gitutil as git
@@ -126,11 +127,7 @@ def drain() -> None:
         warn("could not prune stale worktree registrations")
 
 
-def main() -> int:
+def cli(_arguments: Namespace) -> int:
     """Runs the drain as a command."""
     drain()
     return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

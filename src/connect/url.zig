@@ -1,0 +1,147 @@
+const std = @import("std");
+
+/// Components of a `dsh web` URL that the connection flow needs.
+pub const Parsed = struct {
+    /// The URL as typed, with surrounding whitespace removed.
+    full: [:0]u8,
+    /// The URL without the launch token, safe to persist in settings.
+    clean: [:0]u8,
+    /// Host and port formatted as the audience that `dsh web` binds cookies to.
+    authority: [:0]u8,
+    /// Bare host name, which is what a cookie is scoped to.
+    host: [:0]u8,
+    /// Whether the URL uses TLS.
+    secure: bool,
+    /// Whether the URL carries a `token` query parameter.
+    has_token: bool,
+};
+
+/// Frees every allocation of a parsed URL.
+pub fn deinit(allocator: std.mem.Allocator, parsed: Parsed) void {
+    allocator.free(parsed.full);
+    allocator.free(parsed.clean);
+    allocator.free(parsed.authority);
+    allocator.free(parsed.host);
+}
+
+/// Returns whether a string is an absolute HTTP or HTTPS URL.
+pub fn isHttp(value: []const u8) bool {
+    return startsWithScheme(value, "http://") or startsWithScheme(value, "https://");
+}
+
+/// Returns whether a string starts with a scheme, ignoring letter case.
+fn startsWithScheme(value: []const u8, scheme: []const u8) bool {
+    if (value.len < scheme.len) return false;
+    return std.ascii.eqlIgnoreCase(value[0..scheme.len], scheme);
+}
+
+/// Returns whether a query string carries a `token` parameter.
+fn hasToken(query: []const u8) bool {
+    var parameters = std.mem.splitScalar(u8, query, '&');
+    while (parameters.next()) |parameter| {
+        if (std.mem.startsWith(u8, parameter, "token=")) return true;
+    }
+    return false;
+}
+
+/// Returns the port that the scheme omits from an authority.
+fn defaultPort(secure: bool) u16 {
+    return if (secure) 443 else 80;
+}
+
+/// Formats `host[:port]`, dropping the port that the scheme implies.
+fn formatHostPort(allocator: std.mem.Allocator, uri: std.Uri, secure: bool) ![:0]u8 {
+    const host = uri.host.?.percent_encoded;
+    const port = uri.port orelse return std.fmt.allocPrintSentinel(allocator, "{s}", .{host}, 0);
+    if (port == defaultPort(secure)) return std.fmt.allocPrintSentinel(allocator, "{s}", .{host}, 0);
+    return std.fmt.allocPrintSentinel(allocator, "{s}:{d}", .{ host, port }, 0);
+}
+
+/// Formats the bare host name of a URI.
+fn formatHost(allocator: std.mem.Allocator, uri: std.Uri) ![:0]u8 {
+    return std.fmt.allocPrintSentinel(allocator, "{s}", .{uri.host.?.percent_encoded}, 0);
+}
+
+/// Formats the audience that `dsh web` binds a session cookie to.
+fn formatAuthority(allocator: std.mem.Allocator, uri: std.Uri, secure: bool) ![:0]u8 {
+    const host_port = try formatHostPort(allocator, uri, secure);
+    defer allocator.free(host_port);
+    if (!secure) return std.fmt.allocPrintSentinel(allocator, "{s}", .{host_port}, 0);
+    return std.fmt.allocPrintSentinel(allocator, "https://{s}", .{host_port}, 0);
+}
+
+/// Formats the URL without its query string.
+fn formatClean(allocator: std.mem.Allocator, uri: std.Uri, secure: bool) ![:0]u8 {
+    const host_port = try formatHostPort(allocator, uri, secure);
+    defer allocator.free(host_port);
+    const scheme = if (secure) "https" else "http";
+    const path: []const u8 = if (uri.path.isEmpty()) "/" else uri.path.percent_encoded;
+    return std.fmt.allocPrintSentinel(allocator, "{s}://{s}{s}", .{ scheme, host_port, path }, 0);
+}
+
+/// Parses a `dsh web` URL into the components the connection flow uses.
+pub fn parse(allocator: std.mem.Allocator, raw: []const u8) !Parsed {
+    const text = std.mem.trim(u8, raw, " \t\r\n");
+    const uri = std.Uri.parse(text) catch return error.InvalidUrl;
+    const secure = std.ascii.eqlIgnoreCase(uri.scheme, "https");
+    if (!secure and !std.ascii.eqlIgnoreCase(uri.scheme, "http")) return error.InvalidUrl;
+    if (uri.host == null or uri.host.?.isEmpty()) return error.InvalidUrl;
+
+    const token = if (uri.query) |query| hasToken(query.percent_encoded) else false;
+    const full = try std.fmt.allocPrintSentinel(allocator, "{s}", .{text}, 0);
+    errdefer allocator.free(full);
+    const clean = try formatClean(allocator, uri, secure);
+    errdefer allocator.free(clean);
+    return .{
+        .full = full,
+        .clean = clean,
+        .authority = try formatAuthority(allocator, uri, secure),
+        .host = try formatHost(allocator, uri),
+        .secure = secure,
+        .has_token = token,
+    };
+}
+
+test "isHttp accepts only http and https" {
+    try std.testing.expect(isHttp("http://127.0.0.1:3080/"));
+    try std.testing.expect(isHttp("HTTPS://example.com"));
+    try std.testing.expect(!isHttp("ftp://example.com"));
+    try std.testing.expect(!isHttp("example.com"));
+}
+
+test "parse strips the launch token and port defaults" {
+    const parsed = try parse(std.testing.allocator, " http://127.0.0.1:3080/?token=abc\n");
+    defer deinit(std.testing.allocator, parsed);
+
+    try std.testing.expectEqualStrings("http://127.0.0.1:3080/", parsed.clean);
+    try std.testing.expectEqualStrings("127.0.0.1:3080", parsed.authority);
+    try std.testing.expectEqualStrings("127.0.0.1", parsed.host);
+    try std.testing.expectEqualStrings("http://127.0.0.1:3080/?token=abc", parsed.full);
+    try std.testing.expect(parsed.has_token);
+    try std.testing.expect(!parsed.secure);
+}
+
+test "parse keeps paths and TLS origins" {
+    const parsed = try parse(std.testing.allocator, "https://dsh.example.com/harness/?token=abc&next=%2F");
+    defer deinit(std.testing.allocator, parsed);
+
+    try std.testing.expectEqualStrings("https://dsh.example.com/harness/", parsed.clean);
+    try std.testing.expectEqualStrings("https://dsh.example.com", parsed.authority);
+    try std.testing.expect(parsed.secure);
+}
+
+test "parse rejects other schemes and missing hosts" {
+    try std.testing.expectError(error.InvalidUrl, parse(std.testing.allocator, "file:///etc/passwd"));
+    try std.testing.expectError(error.InvalidUrl, parse(std.testing.allocator, "http:///path"));
+    try std.testing.expectError(error.InvalidUrl, parse(std.testing.allocator, "not a url"));
+}
+
+test "parse omits default ports from the authority" {
+    const plain = try parse(std.testing.allocator, "http://localhost:80/");
+    defer deinit(std.testing.allocator, plain);
+    try std.testing.expectEqualStrings("localhost", plain.authority);
+
+    const secure = try parse(std.testing.allocator, "https://localhost:443/");
+    defer deinit(std.testing.allocator, secure);
+    try std.testing.expectEqualStrings("https://localhost", secure.authority);
+}

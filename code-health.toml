@@ -11,18 +11,19 @@ excludes = [
 [directory-structure]
 # The flat src tree holds the application classes and their template helpers.
 max-code-files = 10
-# This package root holds only __init__.py; the command groups are the real directories.
-excludes = ["scripts/just/src/just"]
+excludes = [
+  "tests/e2e/cases",  # Keep scenarios separate from the runner even with one case.
+]
 
 [dependency-direction]
 ignore-cycles = []
 
-[gtk-components]
+[gtk-rules]
 scope = ["src/**/*.zig"]
 ui-scope = ["src/ui/*.blp"]
 forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
 severity = "blocker"
-canonical = "Create a GObject subclass with template.defineClass or gobject.ext.defineClass; put static layout in src/ui/*.blp."
+canonical = "Create a GObject subclass with template.Common or gobject.ext.defineClass; put static layout in src/ui/*.blp."
 refactor = "Move the widget tree into a component (Zig class + .blp) or communicate via actions/signals."
 
 [common]

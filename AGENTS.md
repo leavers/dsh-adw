@@ -42,6 +42,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   ├── just/             # Python worktree helper used by the justfile
 │   └── i18n.sh           # extract and check native catalogs
 ├── src/                  # Zig sources and Blueprint templates
+├── tests/                # Python end-to-end tests
 ├── .gitignore
 ├── .githooks/            # pre-commit and pre-push Git hooks
 ├── .worktreeinclude      # local files copied into a new worktree
@@ -50,10 +51,10 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── build.zig
 ├── build.zig.zon
 ├── code-health.toml      # repository-specific code-health thresholds
-└── justfile
+├── justfile
+├── pyproject.toml        # Python test tooling and dependencies
+└── uv.lock
 ```
-
-The local git config key `gtr.worktrees.dir` points `git gtr` at `../.worktrees/dsh-adw`; set it once per clone with `git config --local gtr.worktrees.dir ../.worktrees/dsh-adw`. `.worktreeinclude` lists the local files copied into a new worktree. [src/AGENTS.md](src/AGENTS.md) lists the source files and the coding rules for them.
 
 ## Constraints
 
@@ -75,8 +76,8 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 just build # compile and install into zig-out/
 just run # build, then run the installed binary
 just clean # remove .zig-cache, zig-out, and zig-pkg
-just format # format Zig, Blueprint, Python, TOML, and shell files
-just format-check # verify formatting without modifying files
+just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt
+just format-check # verify the same files without modifying them
 just code-health check # run the repository structure checker
 just check-py # lint and type-check the helper packages
 just static-check # run Python and Zig static checks

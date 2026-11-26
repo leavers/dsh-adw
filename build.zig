@@ -5,6 +5,7 @@ const blueprint_names = [_][]const u8{
     "window",
     "chrome",
     "theme-selector",
+    "init-page",
 };
 
 /// Adds the GObject binding modules used by the application.
@@ -66,6 +67,27 @@ fn addNativeResources(b: *std.Build) std.Build.LazyPath {
     return embedded.add("root.zig", "pub const data = @embedFile(\"dsh-adw.gresource\");");
 }
 
+/// Compiles the GSettings schema into the install prefix so `zig-out` runs
+/// resolve it without a system-wide install.
+fn addSchema(b: *std.Build) void {
+    const files = b.addWriteFiles();
+    const source = files.addCopyFile(b.path(b.fmt("data/{s}.gschema.xml", .{names.app_id})), b.fmt("{s}.gschema.xml", .{names.app_id}));
+    const directory = source.dirname();
+    const compile = b.addSystemCommand(&.{ "glib-compile-schemas", "--strict", "--targetdir" });
+    const compiled = compile.addOutputDirectoryArg("schemas");
+    compile.addDirectoryArg(directory);
+    b.getInstallStep().dependOn(&b.addInstallDirectory(.{
+        .source_dir = compiled,
+        .install_dir = .{ .custom = "share/glib-2.0/schemas" },
+        .install_subdir = "",
+    }).step);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(
+        source,
+        .{ .custom = "share/glib-2.0/schemas" },
+        b.fmt("{s}.gschema.xml", .{names.app_id}),
+    ).step);
+}
+
 /// Installs the native catalogs. Both are explicit: LANGUAGE=en:zh_CN otherwise
 /// skips English and falls through to Chinese in gettext.
 fn addTranslations(b: *std.Build) void {
@@ -98,6 +120,12 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    const soup = b.createModule(.{
+        .root_source_file = b.path("src/host/soup.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    soup.linkSystemLibrary("libsoup-3.0", .{});
 
     const module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -106,8 +134,10 @@ pub fn build(b: *std.Build) void {
     });
     addGObjectImports(module, gobject);
     module.addImport("webkit_abi", webkit);
+    module.addImport("soup_abi", soup);
     module.addAnonymousImport("native_resources", .{ .root_source_file = addNativeResources(b) });
     module.linkSystemLibrary("webkitgtk-6.0", .{});
+    module.linkSystemLibrary("libsoup-3.0", .{});
 
     const exe = b.addExecutable(.{
         .name = "dsh-adw",
@@ -126,19 +156,31 @@ pub fn build(b: *std.Build) void {
         b.path(b.fmt("data/{s}.desktop", .{names.app_id})),
         b.fmt("share/applications/{s}.desktop", .{names.app_id}),
     ).step);
+    addSchema(b);
     addTranslations(b);
 
     const run = b.addRunFile(.{ .relative = .{ .base = .install_bin, .sub_path = "dsh-adw" } });
     run.step.dependOn(b.getInstallStep());
     b.step("run", "Run dsh-adw").dependOn(&run.step);
 
-    const tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/url.zig"),
+    const test_step = b.step("test", "Run unit tests");
+    for ([_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig" }) |root| {
+        const test_module = b.createModule(.{
+            .root_source_file = b.path(root),
             .target = target,
             .optimize = optimize,
-        }),
-    });
-    const run_tests = b.addRunArtifact(tests);
-    b.step("test", "Run unit tests").dependOn(&run_tests.step);
+        });
+        addGObjectImports(test_module, gobject);
+        test_module.addImport("soup_abi", soup);
+        const tests = b.addTest(.{ .root_module = test_module });
+        test_step.dependOn(&b.addRunArtifact(tests).step);
+        if (std.mem.eql(u8, root, "src/connect/builtin_dsh.zig")) {
+            // The installer writes outside Zig's cache, to the requested XDG_DATA_HOME.
+            const install = std.Build.Step.Run.create(b, "install the built-in dsh runtime");
+            install.addArtifactArg(tests);
+            install.setEnvironmentVariable("DSH_TEST_INSTALL", "1");
+            install.stdio = .inherit;
+            b.step("e2e-runtime", "Prepare the built-in runtime in XDG_DATA_HOME").dependOn(&install.step);
+        }
+    }
 }

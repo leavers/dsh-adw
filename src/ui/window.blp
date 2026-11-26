@@ -8,9 +8,33 @@ template $DshAdwWindow: Adw.ApplicationWindow {
   default-height: 800;
   icon-name: "io.github.leavers.DshAdw";
 
-  content: $DshAdwChrome {
-    $DshAdwWebView web_view {
-      title-changed => $on_title();
+  content: Adw.ViewStack stack {
+    Adw.ViewStackPage {
+      name: "loading";
+
+      child: Adw.ToolbarView {
+        top-bar-style: flat;
+
+        [top]
+        Adw.HeaderBar {}
+
+        content: Adw.Spinner {
+          width-request: 48;
+          height-request: 48;
+          halign: center;
+          valign: center;
+        };
+      };
+    }
+
+    Adw.ViewStackPage {
+      name: "webview";
+
+      child: $DshAdwChrome {
+        $DshAdwWebView web_view {
+          title-changed => $on_title();
+        }
+      };
     }
   };
 }

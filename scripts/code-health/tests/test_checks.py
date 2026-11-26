@@ -42,6 +42,71 @@ def test_comment_coverage_requires_python_docstring(tmp_path: Path) -> None:
     assert [c.path for c in candidates] == ["src/a.py"]
 
 
+def test_comment_coverage_checks_zig_containers_and_members(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "good.zig").write_text(
+        'const std = @import("std");\n'
+        "/// Opaque handle.\n"
+        "pub const Handle = opaque {};\n"
+        "/// Padding-only C struct.\n"
+        "pub const Raw = extern struct { _: u8 = 0 };\n"
+        "/// Window widget.\n"
+        "pub const Window = struct {\n"
+        "    /// Private state.\n"
+        "    const Private = struct {\n"
+        "        /// Child stack.\n"
+        "        stack: ?*u8 = null,\n"
+        "        /// Type offset.\n"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    /// Mode enum.\n"
+        "    const Mode = enum {\n"
+        "        /// Idle state.\n"
+        "        idle,\n"
+        "    };\n"
+        "    /// Parent type.\n"
+        "    pub const Parent = u8;\n"
+        "    /// Initializes state.\n"
+        "    fn init() void {}\n"
+        "};\n"
+        'test "local helper" {\n'
+        "    // Test-local helper uses plain comment.\n"
+        "    const Local = struct {\n"
+        "        /// Local field.\n"
+        "        value: u8,\n"
+        "    };\n"
+        "    _ = Local{ .value = 1 };\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "bad.zig").write_text(
+        "pub const First = struct {\n"
+        "    const Private = struct {\n"
+        "        value: u8,\n"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "};\n"
+        "pub const Second = union(enum) {\n"
+        "    value: u8,\n"
+        "    const Kind = enum { a };\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    candidates = comment_coverage(_context(tmp_path)).candidates
+
+    assert [(c.unit, c.detail) for c in candidates] == [
+        ("First", "struct has no `///`"),
+        ("First.Private", "struct has no `///`"),
+        ("First.Private.value", "field has no `///`"),
+        ("First.Private.offset", "member has no `///`"),
+        ("Second", "union has no `///`"),
+        ("Second.value", "field has no `///`"),
+        ("Second.Kind", "enum has no `///`"),
+        ("Second.Kind.a", "field has no `///`"),
+    ]
+
+
 def test_duplication_finds_cross_file_blocks(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     block = "\n".join(f"value_{index} = compute({index})" for index in range(6))

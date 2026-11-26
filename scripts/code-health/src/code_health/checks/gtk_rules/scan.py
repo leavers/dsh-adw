@@ -3,26 +3,30 @@
 from __future__ import annotations
 
 import posixpath
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from code_health.analysis.metrics import Unit, language_of, measure_file
-from code_health.checks.gtk_components.blp import analyze_blueprints
-from code_health.checks.gtk_components.report import (
+from code_health.checks.gtk_rules.blp import analyze_blueprints
+from code_health.checks.gtk_rules.report import (
     Occurrence,
     ScanState,
     mark_covered,
     mark_missing,
     record_finding,
 )
-from code_health.checks.gtk_components.types import (
+from code_health.checks.gtk_rules.types import (
     BlpTemplate,
     Finding,
+    ZigCall,
     ZigClass,
     ZigFileInfo,
+    ZigProperty,
+    ZigPubFn,
 )
-from code_health.checks.gtk_components.zig_ast import analyze_zig
-from code_health.core.config import GtkComponentsLimits
+from code_health.checks.gtk_rules.zig_ast import analyze_zig
+from code_health.core.config import GtkRulesLimits
 from code_health.core.context import ScanContext
 from code_health.paths.git import read_files_at
 from code_health.paths.ignore import ignored_by_patterns
@@ -35,10 +39,28 @@ _PROTOCOL_MEMBERS = frozenset(
         "create",
         "widget",
         "native",
-        "state",
         "run",
         "signals",
     }
+)
+
+
+_WIDGET_HANDLE_RE = re.compile(
+    r"\*\s*(?:gtk|adw|webkit)\.(?!Application\b)[A-Z][A-Za-z0-9_]*"
+)
+_TREE_CRAWL_METHODS = frozenset(
+    {
+        "getFirstChild",
+        "getLastChild",
+        "getNextSibling",
+        "getPrevSibling",
+        "getAncestor",
+        "observeChildren",
+    }
+)
+_REMEDIATION_NOTE = (
+    "See scripts/code-health/docs/gtk-rules.md for GTK rule details "
+    "and refactoring examples."
 )
 
 
@@ -47,7 +69,7 @@ class _Runner:
     """Shared scan state passed across check phases."""
 
     context: ScanContext
-    config: GtkComponentsLimits
+    config: GtkRulesLimits
     state: ScanState
     units_by_path: dict[str, list[Unit]] = field(default_factory=dict)
 
@@ -58,7 +80,7 @@ class _Runner:
             record_finding(self.state, self.config, Occurrence(path, finding, units))
 
 
-def scoped_paths(context: ScanContext, config: GtkComponentsLimits) -> list[str]:
+def scoped_paths(context: ScanContext, config: GtkRulesLimits) -> list[str]:
     """Return Zig files selected by the configured exclusions and scope."""
     return [
         path
@@ -69,7 +91,7 @@ def scoped_paths(context: ScanContext, config: GtkComponentsLimits) -> list[str]
     ]
 
 
-def ui_paths(context: ScanContext, config: GtkComponentsLimits) -> list[str]:
+def ui_paths(context: ScanContext, config: GtkRulesLimits) -> list[str]:
     """Return Blueprint files selected by ui_scope and exclusions."""
     if not config.ui_scope:
         return []
@@ -138,7 +160,7 @@ def _component_aliases(
 
 
 def _state_component_fields(info: ZigFileInfo, aliases: set[str]) -> dict[str, str]:
-    """Map State field names whose type references an imported component alias."""
+    """Map Private field names whose type references an imported component alias."""
     return {
         field_name: alias
         for cls in info.classes
@@ -210,6 +232,28 @@ def _cross_widget_findings(info: ZigFileInfo, aliases: set[str]) -> list[Finding
     return findings
 
 
+def _check_non_protocol_pub_fns(runner: _Runner, infos: list[ZigFileInfo]) -> None:
+    """Forbid non-protocol public methods on GObject component classes."""
+    for info in infos:
+        findings = [
+            Finding(
+                name=f"{cls.name}.{fn_name}",
+                line=line,
+                rule_id="non-protocol-pub-fn",
+                unit=cls.name,
+                canonical=(
+                    f"Keep `{fn_name}` non-pub on {cls.name}; expose commands "
+                    "via actions (`win.*`, `app.*`, `view.*`, `page.*`)."
+                ),
+            )
+            for cls in info.classes
+            for fn_name, line in cls.pub_fns
+            if fn_name not in _PROTOCOL_MEMBERS
+        ]
+        if findings:
+            runner.record(info.path, findings)
+
+
 def _check_cross_widget_calls(runner: _Runner, infos: list[ZigFileInfo]) -> None:
     """Flag direct method calls across custom component boundaries."""
     classes_by_path = {info.path: info.classes for info in infos if info.classes}
@@ -217,6 +261,188 @@ def _check_cross_widget_calls(runner: _Runner, infos: list[ZigFileInfo]) -> None
         aliases = _component_aliases(info, classes_by_path)
         if aliases:
             runner.record(info.path, _cross_widget_findings(info, aliases))
+
+
+def _contains_widget_handle(type_text: str, component_names: set[str]) -> bool:
+    """Return whether a Zig type expression names a widget or component handle."""
+    if _WIDGET_HANDLE_RE.search(type_text):
+        return True
+    return any(
+        re.search(rf"\*\s*{re.escape(name)}\b", type_text) for name in component_names
+    )
+
+
+def _strip_self_param(params_text: str) -> str:
+    """Drop a leading `self: *Self` or `_: *Self` parameter from a signature."""
+    inner = params_text.strip()
+    if inner.startswith("(") and inner.endswith(")"):
+        inner = inner[1:-1]
+    parts = [part.strip() for part in inner.split(",") if part.strip()]
+    if parts and re.search(r":\s*\*\s*Self\b", parts[0]):
+        parts = parts[1:]
+    return ", ".join(parts)
+
+
+def _pub_fn_handle_finding(sig: ZigPubFn, component_names: set[str]) -> Finding | None:
+    """Check one public function signature for widget/component handle escape."""
+    if sig.name in ("widget", "native"):
+        return None
+    params = _strip_self_param(sig.params_text)
+    if sig.name in ("new", "create"):
+        leaked = _contains_widget_handle(params, component_names)
+    else:
+        leaked = _contains_widget_handle(params, component_names) or (
+            _contains_widget_handle(sig.return_type, component_names)
+        )
+    if not leaked:
+        return None
+    label = f"{sig.owner}.{sig.name}" if sig.owner != "<top-level>" else sig.name
+    return Finding(
+        name=label,
+        line=sig.line,
+        rule_id="widget-handle-escape",
+        unit=sig.owner,
+        canonical=(
+            f"Do not pass or return widget/component handles via `{label}`; "
+            "communicate via actions, signals, or properties."
+        ),
+    )
+
+
+def _handle_escape_finding(name: str, line: int, unit: str, canonical: str) -> Finding:
+    """Construct one `widget-handle-escape` finding."""
+    return Finding(
+        name=name,
+        line=line,
+        rule_id="widget-handle-escape",
+        unit=unit,
+        canonical=canonical,
+    )
+
+
+def _call_handle_finding(call: ZigCall, names_with_self: set[str]) -> Finding | None:
+    """Check one defineSignal or defineProperty call for handle types."""
+    if call.callee == "gobject.ext.defineSignal" and len(call.args) >= 4:
+        leaked = _contains_widget_handle(
+            call.args[2], names_with_self
+        ) or _contains_widget_handle(call.args[3], names_with_self)
+        if leaked:
+            return _handle_escape_finding(
+                call.callee,
+                call.line,
+                call.fn_name,
+                "Do not pass widget/component pointers in `defineSignal`; "
+                "emit primitive, string, or state values instead.",
+            )
+    elif call.callee == "gobject.ext.defineProperty" and len(call.args) >= 3:
+        if _contains_widget_handle(call.args[2], names_with_self):
+            return _handle_escape_finding(
+                call.callee,
+                call.line,
+                call.fn_name,
+                "Do not expose widget/component pointers via "
+                "`defineProperty`; bind child properties in `.blp`.",
+            )
+    return None
+
+
+def _file_handle_findings(
+    info: ZigFileInfo, classes_by_path: dict[str, list[ZigClass]]
+) -> list[Finding]:
+    """Collect all handle-escape findings inside one component Zig file."""
+    component_names = _component_aliases(info, classes_by_path) | {
+        cls.name for cls in info.classes
+    }
+    names_with_self = component_names | {"Self"}
+    sigs = [sig for cls in info.classes for sig in cls.pub_fn_sigs] + info.pub_fn_sigs
+    findings = [
+        finding
+        for sig in sigs
+        if (finding := _pub_fn_handle_finding(sig, component_names)) is not None
+    ]
+    findings.extend(
+        finding
+        for call in info.calls
+        if (finding := _call_handle_finding(call, names_with_self)) is not None
+    )
+    return findings
+
+
+def _check_handle_escapes(runner: _Runner, infos: list[ZigFileInfo]) -> None:
+    """Forbid widget/component pointers in public signatures, signals, properties."""
+    classes_by_path = {info.path: info.classes for info in infos if info.classes}
+    for info in infos:
+        if not info.classes:
+            continue
+        if findings := _file_handle_findings(info, classes_by_path):
+            runner.record(info.path, findings)
+
+
+def _is_tree_crawl_callee(callee: str) -> bool:
+    """Return whether callee invokes a GTK widget-tree traversal API."""
+    method = callee.rsplit(".", 1)[-1]
+    if method in _TREE_CRAWL_METHODS:
+        return True
+    return method == "getParent" and callee.startswith(("gtk.", "adw."))
+
+
+def _check_tree_crawls(runner: _Runner, infos: list[ZigFileInfo]) -> None:
+    """Forbid traversing widget hierarchies to grab child or ancestor handles."""
+    for info in infos:
+        findings = [
+            Finding(
+                name=call.callee,
+                line=call.line,
+                rule_id="widget-tree-crawl",
+                unit=call.fn_name,
+                canonical=(
+                    f"Avoid `{call.callee}`; declare the needed child in `.blp` "
+                    "or communicate via actions and signals."
+                ),
+            )
+            for call in info.calls
+            if _is_tree_crawl_callee(call.callee)
+        ]
+        if findings:
+            runner.record(info.path, findings)
+
+
+def _class_action_only_findings(cls: ZigClass, aliases: set[str]) -> list[Finding]:
+    """Collect Rule C findings for one GObject class."""
+    return [
+        Finding(
+            name=f"{cls.name}.Private.{field_name}",
+            line=line,
+            rule_id="action-only-component-field",
+            unit=cls.name,
+            canonical=(
+                f"Change `{cls.name}.Private.{field_name}` from "
+                f"`{field_type}` to `?*gtk.Widget` since it is only "
+                "used with `.widget()` in `activateAction*`."
+            ),
+        )
+        for field_name, field_type, line in cls.state_fields
+        if field_name in cls.action_only_fields
+        and any(alias in field_type for alias in aliases)
+    ]
+
+
+def _check_action_only_component_fields(
+    runner: _Runner, infos: list[ZigFileInfo]
+) -> None:
+    """Require component-typed Private fields used only for actions to be Widget."""
+    classes_by_path = {info.path: info.classes for info in infos if info.classes}
+    for info in infos:
+        aliases = _component_aliases(info, classes_by_path)
+        if not aliases:
+            continue
+        findings = [
+            finding
+            for cls in info.classes
+            for finding in _class_action_only_findings(cls, aliases)
+        ]
+        if findings:
+            runner.record(info.path, findings)
 
 
 def _normalize_zig_parent(parent_type: str | None) -> str | None:
@@ -338,7 +564,7 @@ def _sync_header_and_children(cls: ZigClass, tpl: BlpTemplate) -> list[Finding]:
                     line=line,
                     rule_id="unbound-template-child",
                     unit=cls.name,
-                    canonical=f"Add `{child_id}` field to `{cls.name}.State`.",
+                    canonical=f"Add `{child_id}` field to `{cls.name}.Private`.",
                 )
             )
     return findings
@@ -363,7 +589,7 @@ def _sync_callbacks(
                 unit=cls.name,
                 canonical=(
                     f"Bind `{cb_name}` in `{tpl.blp_path}` or remove "
-                    "`bindTemplateCallbackFull`."
+                    "`bindTemplateCallback`."
                 ),
             )
             for cb_name, line in cls.bound_callbacks
@@ -380,13 +606,74 @@ def _sync_callbacks(
                 unit=tpl.blp_path,
                 canonical=(
                     f"Bind signal handler `{handler}` in `{zig_path}` with "
-                    "`bindTemplateCallbackFull`."
+                    "`class.bindTemplateCallback`."
                 ),
             )
             for handler in tpl.signal_handlers
             if handler not in zig_callbacks
         ],
     )
+
+
+def _check_bound_property(
+    binding: tuple[str, str],
+    props: tuple[dict[str, ZigProperty], set[str]],
+    paths: tuple[str, str],
+    cls_name: str,
+) -> Finding | None:
+    """Validate one Blueprint template property binding against Zig properties."""
+    prop_name, flags = binding
+    by_name, registered = props
+    zig_path, blp_path = paths
+    prop = by_name.get(prop_name)
+    if prop is None or prop.zig_name not in registered:
+        return Finding(
+            name=prop_name,
+            line=1,
+            rule_id="missing-template-property",
+            unit=blp_path,
+            canonical=(
+                f"Declare `{prop_name}` in `{cls_name}.properties` and "
+                f"register it in `{zig_path}`."
+            ),
+        )
+    if "bidirectional" in flags.split("|") and not prop.writable:
+        return Finding(
+            name=prop_name,
+            line=1,
+            rule_id="readonly-property-bidirectional-bind",
+            unit=blp_path,
+            canonical=(
+                f"Add a setter to `{cls_name}.properties.{prop.zig_name}` "
+                "or drop `bidirectional` in Blueprint."
+            ),
+        )
+    return None
+
+
+def _sync_properties(
+    runner: _Runner,
+    zig_path: str,
+    cls: ZigClass,
+    tpl: BlpTemplate,
+) -> None:
+    """Verify Blueprint `bind template.<prop>` targets exist and support bidi."""
+    props = (
+        {prop.prop_name: prop for prop in cls.properties},
+        {prop_name for prop_name, _ in cls.registered_properties},
+    )
+    blp_findings = [
+        finding
+        for prop_name, flags in tpl.bound_properties
+        if (
+            finding := _check_bound_property(
+                (prop_name, flags), props, (zig_path, tpl.blp_path), cls.name
+            )
+        )
+        is not None
+    ]
+    if blp_findings:
+        runner.record(tpl.blp_path, blp_findings)
 
 
 def _sync_zig_classes(
@@ -419,6 +706,7 @@ def _sync_zig_classes(
                 continue
             runner.record(info.path, _sync_header_and_children(cls, tpl))
             _sync_callbacks(runner, info.path, cls, tpl)
+            _sync_properties(runner, info.path, cls, tpl)
 
 
 def _check_blueprints(runner: _Runner, infos: list[ZigFileInfo]) -> list[BlpTemplate]:
@@ -516,12 +804,18 @@ def _check_actions(
 
 def scan(
     context: ScanContext,
-    config: GtkComponentsLimits,
+    config: GtkRulesLimits,
     state: ScanState,
 ) -> None:
-    """Inspect Zig files and Blueprint templates for GTK component rules."""
+    """Inspect Zig files and Blueprint templates for GTK coding rules."""
     runner = _Runner(context=context, config=config, state=state)
     infos = _scan_zig_files(runner)
+    _check_non_protocol_pub_fns(runner, infos)
     _check_cross_widget_calls(runner, infos)
+    _check_handle_escapes(runner, infos)
+    _check_tree_crawls(runner, infos)
+    _check_action_only_component_fields(runner, infos)
     templates = _check_blueprints(runner, infos)
     _check_actions(runner, infos, templates)
+    if state.blockers or state.candidates:
+        state.notes.append(_REMEDIATION_NOTE)

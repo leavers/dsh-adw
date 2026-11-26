@@ -5,58 +5,84 @@ const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
 const actions = @import("actions.zig");
+const coordinator = @import("connect/coordinator.zig");
+const job = @import("connect/job.zig");
+const settings = @import("connect/settings.zig");
+const i18n = @import("i18n.zig");
+const InitPage = @import("init_page.zig").InitPage;
 const Chrome = @import("chrome.zig").Chrome;
 const WebView = @import("web_view.zig").WebView;
 const template = @import("host/template.zig");
 
+const allocator = std.heap.page_allocator;
+
+/// Main application window hosting the connection init page and WebView stack.
 pub const Window = extern struct {
+    /// Embedded parent instance required at offset 0 for GObject subclassing.
     parent_instance: Parent,
 
+    /// Base GObject class (`Adw.ApplicationWindow`).
     pub const Parent = adw.ApplicationWindow;
 
+    /// Alias for this subclass type.
     const Self = @This();
 
-    pub const getGObjectType = template.defineClass(Self, "DshAdwWindow", &init);
-
-    pub const Class = template.Class(Self, classInit);
-
-    pub const State = struct {
-        web_view: ?*WebView = null,
+    /// Per-instance private state registered with GType.
+    const Private = struct {
+        /// View stack switching between the setup page and the WebView page.
+        stack: ?*adw.ViewStack = null,
+        /// Embedded WebView widget serving the connected `dsh web` session.
+        web_view: ?*gtk.Widget = null,
+        /// Set once the user confirms closing the window with the dialog.
+        close_confirmed: bool = false,
+        /// Guard preventing duplicate cleanup during GObject disposal.
         disposed: bool = false,
+
+        /// Byte offset populated by GObject for private instance data lookup.
+        pub var offset: c_int = 0;
     };
 
-    const template_children = [_][:0]const u8{"web_view"};
+    /// Shared GObject class and instance plumbing.
+    const C = template.Common(Self, Private);
+    /// Private state accessor for `Self` instances.
+    const private = C.private;
+
+    /// Registers and returns the `DshAdwWindow` GType.
+    pub const getGObjectType = C.defineClass("DshAdwWindow", &init, &.{});
+
+    /// GObject class struct generated for `Window`.
+    pub const Class = C.Class(classInit);
+
+    /// Template child widget IDs bound to `Private` fields.
+    const template_children = [_][:0]const u8{ "stack", "web_view" };
 
     /// Loads the template, binds children, and installs template callbacks.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         _ = Chrome.getGObjectType();
         _ = WebView.getGObjectType();
+        _ = InitPage.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
-        template.setTemplate(Self, class, "/ui/window.ui");
+        class.setTemplate("/ui/window.ui");
         inline for (template_children) |name| {
-            gtk.ext.impl_helpers.bindTemplateChildPrivate(class, name, State, Class.offset, .{});
+            class.bindTemplateChildPrivate(name, .{});
         }
-        gtk.Widget.Class.bindTemplateCallbackFull(
-            gobject.ext.as(gtk.Widget.Class, class),
-            "on_title",
-            @ptrCast(&onTitle),
-        );
+        class.bindTemplateCallback("on_title", &onTitle);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
-    pub const state = template.Methods(Self).state;
-
     /// Returns the window as its GtkWindow base type.
     pub fn native(self: *Self) *gtk.Window {
-        return gobject.ext.as(gtk.Window, self);
+        return C.as(self, gtk.Window);
     }
 
-    pub const widget = template.Methods(Self).widget;
+    /// Casts this instance to its `Gtk.Widget` base type.
+    pub const widget = C.widget;
 
-    /// Initializes the template and registers window-scoped actions.
+    /// Initializes the template, registers actions, and watches for close.
     fn init(self: *Self, _: *Class) callconv(.c) void {
-        template.initInstance(Self, self);
+        C.initInstance(self);
         self.registerActions();
+        _ = gtk.Window.signals.close_request.connect(self.native(), *Self, &onCloseRequest, self, .{});
     }
 
     /// Creates a window bound to the given application.
@@ -73,29 +99,156 @@ pub const Window = extern struct {
             .callback = &onLoadUri,
             .parameter_type = "s",
         });
+        actions.add(Self, self, map, .{
+            .name = "choose-connection",
+            .callback = &onChooseConnection,
+        });
+        actions.add(Self, self, map, .{ .name = "start-connection", .callback = &onStart });
         const fullscreen = gio.PropertyAction.new("fullscreen", @ptrCast(@alignCast(self)), "fullscreened");
         map.addAction(gobject.ext.as(gio.Action, fullscreen));
         fullscreen.unref();
         actions.add(Self, self, map, .{ .name = "close", .callback = &onClose });
     }
 
+    /// Opens the saved connection, or the connection page when there is none.
+    fn onStart(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        self.startConnection();
+    }
+
+    /// Resolves the stored mode into a link before showing any page.
+    fn startConnection(self: *Self) void {
+        var store = settings.Store.open() catch return self.showInitPage();
+        defer store.deinit();
+        const request: job.Request = switch (store.readMode()) {
+            .none => return self.showInitPage(),
+            .manual => .{ .manual = store.readManualUrl() },
+            .user_dsh => .user,
+            .builtin_dsh => .builtin,
+        };
+        job.start(self.widget(), self, request, &onStartupOutcome, null);
+    }
+
+    /// Shows the connection page, creating it on first use.
+    fn showInitPage(self: *Self) void {
+        const stack = private(self).stack orelse return;
+        if (adw.ViewStack.getChildByName(stack, "init") == null) {
+            const created = InitPage.new();
+            _ = InitPage.signals.linked.connect(created, *Self, &onLinked, self, .{});
+            _ = adw.ViewStack.addNamed(stack, created.widget(), "init");
+        }
+        adw.ViewStack.setVisibleChildName(stack, "init");
+    }
+
+    /// Hands the connection page back to the window when it opens a link.
+    fn onLinked(page: *InitPage, pair: [*:0]const u8, uri: [*:0]const u8, data: *Self) callconv(.c) void {
+        _ = page;
+        data.enterWebView(std.mem.span(pair), std.mem.span(uri));
+    }
+
+    /// Reports a failed startup connection on the connection page.
+    fn onStartupOutcome(data: ?*anyopaque, outcome: *const job.Outcome) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        switch (outcome.*) {
+            .link => |link| {
+                defer link.deinit();
+                const pair = link.cookiePair();
+                defer if (pair) |value| allocator.free(value);
+                self.enterWebView(pair, link.uri);
+            },
+            .failed => |failure| {
+                self.showInitPage();
+                if (private(self).stack) |stack| {
+                    if (adw.ViewStack.getChildByName(stack, "init")) |page| {
+                        _ = gtk.Widget.activateActionVariant(
+                            page,
+                            "page.show-error",
+                            glib.Variant.newString(coordinator.failureText(failure)),
+                        );
+                    }
+                }
+            },
+        }
+    }
+
+    /// Loads the URI with an optional cookie and drops the connection page.
+    fn enterWebView(self: *Self, pair: ?[:0]const u8, uri: [:0]const u8) void {
+        const data = private(self);
+        const stack = data.stack orelse return;
+        const view = data.web_view orelse return;
+        // g_variant_new_tuple takes ownership of the children.
+        const children = [_]*glib.Variant{ glib.Variant.newString(pair orelse ""), glib.Variant.newString(uri) };
+        _ = gtk.Widget.activateActionVariant(
+            view,
+            "view.load",
+            glib.Variant.newTuple(@ptrCast(&children), children.len),
+        );
+        // Remove the page before switching: the stack keeps a raw pointer to
+        // the outgoing page of a running transition, so removing it afterwards
+        // leaves that pointer dangling.
+        if (adw.ViewStack.getChildByName(stack, "init")) |page| {
+            adw.ViewStack.remove(stack, page);
+        }
+        adw.ViewStack.setVisibleChildName(stack, "webview");
+    }
+
     /// Reloads the web view through its action.
     fn onReload(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const view = self.state().web_view orelse return;
-        _ = gtk.Widget.activateAction(view.widget(), "view.reload", null);
+        const view = private(self).web_view orelse return;
+        _ = gtk.Widget.activateAction(view, "view.reload", null);
     }
 
-    /// Forwards a URI to the web view's load action.
+    /// Loads a URI that came from the command line.
     fn onLoadUri(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const view = self.state().web_view orelse return;
-        _ = gtk.Widget.activateActionVariant(view.widget(), "view.load-uri", parameter);
+        const value = parameter orelse return;
+        self.enterWebView(null, std.mem.span(glib.Variant.getString(value, null)));
+    }
+
+    /// Replaces the current page with the connection page.
+    fn onChooseConnection(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        self.showInitPage();
     }
 
     /// Closes the window.
     fn onClose(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
+        gtk.Window.close(self.native());
+    }
+
+    /// Asks whether to stop the dsh web this session started before closing.
+    fn onCloseRequest(window: *gtk.Window, data: *Self) callconv(.c) c_int {
+        if (private(data).close_confirmed) return 0;
+        if (coordinator.daemonPid() == null) {
+            coordinator.release();
+            return 0;
+        }
+        const dialog = adw.AlertDialog.new(
+            i18n._("Stop the dsh web you started?"),
+            i18n._("This session started a dsh web server. Closing it also stops the server."),
+        );
+        defer dialog.unref();
+        adw.AlertDialog.addResponse(dialog, "keep", i18n._("_Keep Running"));
+        adw.AlertDialog.addResponse(dialog, "stop", i18n._("_Stop Server"));
+        adw.AlertDialog.setResponseAppearance(dialog, "stop", .destructive);
+        adw.AlertDialog.setDefaultResponse(dialog, "stop");
+        adw.AlertDialog.setCloseResponse(dialog, "keep");
+        adw.AlertDialog.choose(dialog, gobject.ext.as(gtk.Widget, window), null, &onCloseResponse, data);
+        return 1;
+    }
+
+    /// Stops the daemon when requested, then closes the window.
+    fn onCloseResponse(dialog: ?*gobject.Object, result: *gio.AsyncResult, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const response = std.mem.span(adw.AlertDialog.chooseFinish(
+            gobject.ext.cast(adw.AlertDialog, dialog.?) orelse return,
+            result,
+        ));
+        if (std.mem.eql(u8, response, "stop")) coordinator.stopDaemon();
+        coordinator.release();
+        private(self).close_confirmed = true;
         gtk.Window.close(self.native());
     }
 
@@ -107,6 +260,6 @@ pub const Window = extern struct {
 
     /// Disposes template children and chains to the parent.
     fn dispose(self: *Self) callconv(.c) void {
-        template.dispose(Self, self);
+        C.dispose(self);
     }
 };

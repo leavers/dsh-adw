@@ -16,12 +16,133 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: src/connect/coordinator.zig:185
+msgid ""
+"This dsh web needs a token. Copy the URL with ?token= and paste it here."
+msgstr ""
+
+#: src/connect/coordinator.zig:186
+msgid "That address is not a dsh web server."
+msgstr ""
+
+#: src/connect/coordinator.zig:187
+msgid "That address could not be reached."
+msgstr ""
+
+#: src/connect/coordinator.zig:188
+msgid "The dsh command is not installed."
+msgstr ""
+
+#: src/connect/coordinator.zig:189 src/init_page.zig:243
+msgid "There is no ~/.dsh directory yet."
+msgstr ""
+
+#: src/connect/coordinator.zig:190
+msgid "The built-in runtime does not support this processor."
+msgstr ""
+
+#: src/connect/coordinator.zig:191
+msgid "There is no free port between 13080 and 13179."
+msgstr ""
+
+#: src/connect/coordinator.zig:192
+msgid "The dsh web server did not start."
+msgstr ""
+
+#: src/connect/coordinator.zig:193
+msgid "The built-in runtime could not be installed."
+msgstr ""
+
+#: src/connect/coordinator.zig:194
+msgid "The credentials in ~/.dsh could not be read."
+msgstr ""
+
+#: src/connect/coordinator.zig:195
+msgid "Not enough memory."
+msgstr ""
+
+#: src/init_page.zig:242
+msgid "Install dsh to use this option."
+msgstr ""
+
+#: src/init_page.zig:252
+msgid "Attach to the dsh web that uses ~/.dsh"
+msgstr ""
+
+#: src/init_page.zig:366
+msgid "Locating the Node.js release…"
+msgstr ""
+
+#: src/init_page.zig:367
+msgid "Downloading Node.js…"
+msgstr ""
+
+#: src/init_page.zig:368
+msgid "Unpacking Node.js…"
+msgstr ""
+
+#: src/init_page.zig:369
+msgid "Installing dsh…"
+msgstr ""
+
+#: src/init_page.zig:370
+msgid "Finishing the installation…"
+msgstr ""
+
+#: src/init_page.zig:380
+msgid "Preparing the built-in dsh web…"
+msgstr ""
+
 #: src/ui/chrome.blp:33
 msgid "Reload (F5)"
 msgstr ""
 
-#: src/ui/chrome.blp:40
+#: src/ui/chrome.blp:40 src/ui/init-page.blp:22
 msgid "View Menu"
+msgstr ""
+
+#: src/ui/chrome.blp:60
+msgid "Switch Connection…"
+msgstr ""
+
+#: src/ui/init-page.blp:16
+msgid "Connect to dsh"
+msgstr ""
+
+#: src/ui/init-page.blp:40
+msgid "Address"
+msgstr ""
+
+#: src/ui/init-page.blp:41
+msgid "Paste the URL that dsh web printed, including the token."
+msgstr ""
+
+#: src/ui/init-page.blp:44
+msgid "dsh web URL"
+msgstr ""
+
+#: src/ui/init-page.blp:59
+msgid "This Computer"
+msgstr ""
+
+#: src/ui/init-page.blp:62
+msgid "Open the Default dsh web"
+msgstr ""
+
+#: src/ui/init-page.blp:79
+msgid "Use the Built-in dsh web"
+msgstr ""
+
+#: src/ui/init-page.blp:80
+msgid "Install a private copy of Node.js and dsh inside dsh-adw"
+msgstr ""
+
+#: src/ui/init-page.blp:108
+msgid "Set as Default"
+msgstr ""
+
+#: src/ui/init-page.blp:109
+msgid "Open this connection automatically next time"
 msgstr ""
 
 #: src/ui/theme-selector.blp:24
@@ -34,4 +155,21 @@ msgstr ""
 
 #: src/ui/theme-selector.blp:54
 msgid "Dark"
+msgstr ""
+
+#: src/window.zig:229
+msgid "Stop the dsh web you started?"
+msgstr ""
+
+#: src/window.zig:230
+msgid ""
+"This session started a dsh web server. Closing it also stops the server."
+msgstr ""
+
+#: src/window.zig:233
+msgid "_Keep Running"
+msgstr ""
+
+#: src/window.zig:234
+msgid "_Stop Server"
 msgstr ""

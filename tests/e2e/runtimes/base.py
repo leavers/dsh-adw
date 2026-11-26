@@ -1,0 +1,60 @@
+"""Define the E2E runtime interface and shared launch helpers."""
+
+import os
+import re
+import shutil
+import sys
+from abc import ABC, abstractmethod
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+SESSION = "DSH_ADW_E2E_SESSION"
+
+
+class BaseRuntime(ABC):
+    """Prepare and run tests in an isolated GNOME environment."""
+
+    @abstractmethod
+    def run(self, prepare: bool, show: bool, args: tuple[str, ...]) -> int:
+        """Prepare caches or run pytest with the supplied arguments."""
+
+
+def runtime_versions():
+    """Read the built-in installer pins, which also name the runtime cache."""
+    source = (ROOT / "src/connect/builtin_dsh.zig").read_text()
+    node = re.search(r'^const node_version = "(v[0-9.]+)";', source, re.MULTILINE)
+    dsh = re.search(r'^const dsh_version = "([0-9a-zA-Z.-]+)";', source, re.MULTILINE)
+    if not node or not dsh:
+        raise ValueError("Could not read the built-in runtime versions.")
+    return node[1], dsh[1]
+
+
+def runtime_ready(runtime, node):
+    """Check the completion marker and the files the app will launch."""
+    marker = runtime / ".complete"
+    return (
+        marker.is_file()
+        and marker.read_text() == node
+        and os.access(runtime / "node/bin/node", os.X_OK)
+        and (runtime / "dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").is_file()
+    )
+
+
+def parent_socket():
+    """Find the Wayland socket used only by the Devkit viewer."""
+    display = os.environ.get("WAYLAND_DISPLAY")
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    socket = Path(display) if display else None
+    if socket and not socket.is_absolute():
+        socket = Path(runtime) / socket if runtime else None
+    if not socket or not socket.is_socket():
+        raise ValueError("--show requires an active host Wayland display.")
+    return socket
+
+
+def finish_logs(logs, status):
+    """Retain redacted diagnostics only on failure."""
+    if status:
+        print(f"E2E diagnostics: {logs}", file=sys.stderr)
+    else:
+        shutil.rmtree(logs)
