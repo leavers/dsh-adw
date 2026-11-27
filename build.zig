@@ -121,6 +121,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    webkit.addImport("gdk", gobject.module("gdk4"));
     const soup = b.createModule(.{
         .root_source_file = b.path("src/host/soup.zig"),
         .target = target,

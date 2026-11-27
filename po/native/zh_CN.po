@@ -121,15 +121,15 @@ msgstr "重新加载 (F5)"
 msgid "View Menu"
 msgstr "视图菜单"
 
-#: src/ui/chrome.blp:88
+#: src/ui/chrome.blp:83
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:100 src/ui/chrome.blp:108
+#: src/ui/chrome.blp:95 src/ui/chrome.blp:103
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:114
+#: src/ui/chrome.blp:109
 msgid "Zoom In"
 msgstr "放大"
 
@@ -137,39 +137,39 @@ msgstr "放大"
 msgid "Connect to dsh"
 msgstr "连接到 dsh"
 
-#: src/ui/init-page.blp:55
+#: src/ui/init-page.blp:50
 msgid "Address"
 msgstr "地址"
 
-#: src/ui/init-page.blp:56
+#: src/ui/init-page.blp:51
 msgid "Paste the URL that dsh web printed, including the token."
 msgstr "粘贴 dsh web 输出的链接，包含 token。"
 
-#: src/ui/init-page.blp:59
+#: src/ui/init-page.blp:54
 msgid "dsh web URL"
 msgstr "dsh web 链接"
 
-#: src/ui/init-page.blp:75
+#: src/ui/init-page.blp:70
 msgid "This Computer"
 msgstr "本机"
 
-#: src/ui/init-page.blp:78 src/ui/preferences-dialog.blp:101
+#: src/ui/init-page.blp:73 src/ui/preferences-dialog.blp:101
 msgid "Open the Default dsh web"
 msgstr "打开默认 dsh web"
 
-#: src/ui/init-page.blp:95 src/ui/preferences-dialog.blp:113
+#: src/ui/init-page.blp:90 src/ui/preferences-dialog.blp:113
 msgid "Use the Built-in dsh web"
 msgstr "使用内置 dsh web"
 
-#: src/ui/init-page.blp:96
+#: src/ui/init-page.blp:91
 msgid "Install a private copy of Node.js and dsh inside dsh-adw"
 msgstr "在 dsh-adw 中安装一份独立的 Node.js 和 dsh"
 
-#: src/ui/init-page.blp:125
+#: src/ui/init-page.blp:120
 msgid "Set as Default"
 msgstr "设为默认"
 
-#: src/ui/init-page.blp:126
+#: src/ui/init-page.blp:121
 msgid "Open this connection automatically next time"
 msgstr "下次自动使用此连接"
 
@@ -217,15 +217,15 @@ msgstr "使用已保存的地址可能需要现有的会话 Cookie。"
 msgid "Ask Every Time"
 msgstr "每次启动时选择"
 
-#: src/ui/theme-selector.blp:24
+#: src/ui/theme-selector.blp:26
 msgid "Automatic"
 msgstr "自动"
 
-#: src/ui/theme-selector.blp:39
+#: src/ui/theme-selector.blp:41
 msgid "Light"
 msgstr "浅色"
 
-#: src/ui/theme-selector.blp:54
+#: src/ui/theme-selector.blp:56
 msgid "Dark"
 msgstr "深色"
 

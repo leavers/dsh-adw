@@ -125,7 +125,21 @@ pub const WebView = extern struct {
         const web_widget: *gtk.Widget = @ptrCast(@alignCast(object));
         gtk.Widget.setHexpand(web_widget, 1);
         gtk.Widget.setVexpand(web_widget, 1);
-        data.web_view = @ptrCast(@alignCast(object));
+        const view: *webkit.WebView = @ptrCast(@alignCast(object));
+        // Make the webview tranparent so as to let the window's theme show through until the page paints its own background.
+        webkit.webkit_web_view_set_background_color(view, &.{ .f_red = 0, .f_green = 0, .f_blue = 0, .f_alpha = 0 });
+        // The Harness paints `body` white until its theme tokens arrive; take the canvas over
+        // for its documents only, so ordinary pages keep their own background.
+        const sheet = webkit.webkit_user_style_sheet_new(
+            "html[data-ds-theme-source] body { background-color: var(--dsw-alias-bg-base, transparent) !important; }",
+            webkit.inject_top_frame,
+            webkit.user_style_level_user,
+            null,
+            null,
+        );
+        webkit.webkit_user_content_manager_add_style_sheet(webkit.webkit_web_view_get_user_content_manager(view), sheet);
+        webkit.webkit_user_style_sheet_unref(sheet);
+        data.web_view = view;
         adw.Bin.setChild(gobject.ext.as(adw.Bin, self), web_widget);
         self.watchFonts();
 
