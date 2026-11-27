@@ -6,6 +6,7 @@ const blueprint_names = [_][]const u8{
     "chrome",
     "theme-selector",
     "init-page",
+    "preferences-dialog",
 };
 
 /// Adds the GObject binding modules used by the application.
@@ -164,7 +165,7 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run dsh-adw").dependOn(&run.step);
 
     const test_step = b.step("test", "Run unit tests");
-    for ([_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig" }) |root| {
+    for ([_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig", "src/zoom.zig" }) |root| {
         const test_module = b.createModule(.{
             .root_source_file = b.path(root),
             .target = target,

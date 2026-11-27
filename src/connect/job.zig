@@ -61,7 +61,7 @@ const Report = struct {
     progress: builtin_dsh.Progress,
 };
 
-/// Starts `request` on a worker thread; `callback` runs on the main loop.
+/// Takes ownership of `request`; startup failures are reported synchronously.
 pub fn start(
     widget: *gtk.Widget,
     context: ?*anyopaque,
@@ -69,7 +69,11 @@ pub fn start(
     callback: Callback,
     progress: ?ProgressCallback,
 ) void {
-    const work = allocator.create(Work) catch return;
+    const work = allocator.create(Work) catch {
+        freeRequest(request);
+        callback(context, &.{ .failed = error.OutOfMemory });
+        return;
+    };
     work.* = .{
         .widget = widget,
         .context = context,
@@ -79,6 +83,7 @@ pub fn start(
     };
     _ = gobject.Object.ref(@ptrCast(@alignCast(widget)));
     const thread = std.Thread.spawn(.{}, run, .{work}) catch {
+        callback(context, &.{ .failed = error.SpawnFailed });
         release(work);
         return;
     };
@@ -134,10 +139,11 @@ fn deliver(data: ?*anyopaque) callconv(.c) void {
 
 /// Frees the work item, its URL copy, and the widget reference.
 fn release(work: *Work) void {
-    switch (work.request) {
-        .manual => |raw| allocator.free(raw),
-        else => {},
-    }
+    freeRequest(work.request);
     gobject.Object.unref(@ptrCast(@alignCast(work.widget)));
     allocator.destroy(work);
+}
+
+fn freeRequest(request: Request) void {
+    if (request == .manual) allocator.free(request.manual);
 }

@@ -7,6 +7,9 @@ const gtk = @import("gtk");
 const actions = @import("actions.zig");
 const template = @import("host/template.zig");
 const webkit = @import("webkit_abi");
+const zoom = @import("zoom.zig");
+const settings = @import("settings.zig");
+const web_fonts = @import("web_fonts.zig");
 const allocator = std.heap.page_allocator;
 
 /// Wrapper around `WebKitWebView` exposing navigation actions and title updates.
@@ -24,6 +27,7 @@ pub const WebView = extern struct {
     const Private = struct {
         /// Underlying `WebKitWebView` instance owned as the bin child.
         web_view: ?*webkit.WebView = null,
+        font_store: ?settings.Store = null,
         /// Guard preventing duplicate cleanup during GObject disposal.
         disposed: bool = false,
 
@@ -63,10 +67,21 @@ pub const WebView = extern struct {
         };
     };
 
+    pub const properties = struct {
+        /// Rounded for display; the engine keeps the full zoom factor.
+        pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
+            .minimum = 0,
+            .maximum = 500,
+            .default = 100,
+            .accessor = gobject.ext.typedAccessor(Self, c_uint, .{ .getter = &getZoomPercent }),
+        });
+    };
+
     /// Registers the title signal and dispose hook.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         signals.title_changed.impl.register(.{});
+        gobject.ext.registerProperties(class, &.{properties.@"zoom-percent"});
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
@@ -112,15 +127,54 @@ pub const WebView = extern struct {
         gtk.Widget.setVexpand(web_widget, 1);
         data.web_view = @ptrCast(@alignCast(object));
         adw.Bin.setChild(gobject.ext.as(adw.Bin, self), web_widget);
+        self.watchFonts();
 
         _ = gobject.signalConnectData(object, "create", @ptrCast(&onCreate), self, null, .{});
         _ = gobject.signalConnectData(object, "notify::title", @ptrCast(&onTitle), self, null, .{});
+        _ = gobject.signalConnectObject(@ptrCast(object), "notify::zoom-level", @ptrCast(&onZoomLevel), C.as(self, gobject.Object), .{});
 
+        const scroll = gtk.EventControllerScroll.new(.{ .vertical = true, .discrete = true });
+        const controller = gobject.ext.as(gtk.EventController, scroll);
+        gtk.EventController.setPropagationPhase(controller, .capture);
+        _ = gtk.EventControllerScroll.signals.scroll.connect(scroll, *Self, &onScroll, self, .{});
+        gtk.Widget.addController(self.widget(), controller);
+        self.registerActions();
+    }
+
+    fn watchFonts(self: *Self) void {
+        var store = settings.Store.open() catch return;
+        if (!store.fonts_available) {
+            store.deinit();
+            return;
+        }
+        const data = private(self);
+        data.font_store = store;
+        inline for (.{ settings.custom_fonts, settings.serif_font, settings.sans_font, settings.mono_font }) |key| {
+            _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ key, @ptrCast(&onFontsChanged), C.as(self, gobject.Object), .{});
+        }
+        web_fonts.apply(data.web_view.?, store.settings);
+    }
+
+    fn onFontsChanged(store: *gio.Settings, _: [*:0]const u8, self: *Self) callconv(.c) void {
+        if (private(self).web_view) |view| web_fonts.apply(view, store);
+    }
+
+    fn registerActions(self: *Self) void {
         const group = gio.SimpleActionGroup.new();
         actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
             .name = "reload",
-            .callback = &onReload,
+            .callback = &onReload(webkit.webkit_web_view_reload),
         });
+        actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
+            .name = "reload-bypass-cache",
+            .callback = &onReload(webkit.webkit_web_view_reload_bypass_cache),
+        });
+        inline for (.{ .{ "zoom-in", .in }, .{ "zoom-out", .out }, .{ "zoom-reset", .reset } }) |entry| {
+            actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
+                .name = entry[0],
+                .callback = &onZoom(entry[1]),
+            });
+        }
         actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
             .name = "load-uri",
             .callback = &onLoadUri,
@@ -143,10 +197,51 @@ pub const WebView = extern struct {
         return path;
     }
 
-    /// Reloads the current document.
-    fn onReload(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
-        const self: *Self = @ptrCast(@alignCast(data.?));
-        if (private(self).web_view) |view| webkit.webkit_web_view_reload(view);
+    fn onReload(comptime reload: fn (*webkit.WebView) callconv(.c) void) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
+        return struct {
+            fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+                const self: *Self = @ptrCast(@alignCast(data.?));
+                if (private(self).web_view) |view| reload(view);
+            }
+        }.activate;
+    }
+
+    fn onZoom(comptime command: zoom.Command) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
+        return struct {
+            fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+                const self: *Self = @ptrCast(@alignCast(data.?));
+                self.stepZoom(command, 1);
+            }
+        }.activate;
+    }
+
+    fn onScroll(scroll: *gtk.EventControllerScroll, _: f64, dy: f64, self: *Self) callconv(.c) c_int {
+        const controller = gobject.ext.as(gtk.EventController, scroll);
+        if (dy == 0 or !gtk.EventController.getCurrentEventState(controller).control_mask) return 0;
+        self.stepZoom(if (dy < 0) .in else .out, @abs(dy));
+        return 1;
+    }
+
+    fn stepZoom(self: *Self, command: zoom.Command, notches: f64) void {
+        const view = private(self).web_view orelse return;
+        const current = webkit.webkit_web_view_get_zoom_level(view);
+        var factor = current;
+        var remaining = notches;
+        while (remaining > 0) : (remaining -= 1) {
+            const next = zoom.next(factor, command);
+            if (next == factor) break;
+            factor = next;
+        }
+        if (factor != current) webkit.webkit_web_view_set_zoom_level(view, factor);
+    }
+
+    fn getZoomPercent(self: *Self) c_uint {
+        const view = private(self).web_view orelse return 100;
+        return @intFromFloat(@round(webkit.webkit_web_view_get_zoom_level(view) * 100));
+    }
+
+    fn onZoomLevel(_: *gobject.Object, _: *gobject.ParamSpec, self: *Self) callconv(.c) void {
+        C.as(self, gobject.Object).notify("zoom-percent");
     }
 
     /// Loads a URI received from the load-uri action.
@@ -248,6 +343,9 @@ pub const WebView = extern struct {
     /// Clears the child widget and chains to the parent dispose.
     fn dispose(self: *Self) callconv(.c) void {
         if (C.beginDispose(self)) {
+            const data = private(self);
+            if (data.font_store) |*store| store.deinit();
+            data.web_view = null;
             adw.Bin.setChild(C.as(self, adw.Bin), null);
         }
         C.chainDispose(self);

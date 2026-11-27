@@ -14,7 +14,6 @@ src/
 │   ├── coordinator.zig    # resolves the three connection modes into a link
 │   ├── job.zig            # runs a connection attempt off the main loop
 │   ├── probe.zig          # classifies a URL as dsh web, plain web, or offline
-│   ├── settings.zig       # GSettings-backed default-mode and manual-url
 │   ├── url.zig            # http(s) URL validation and its unit test
 │   └── user_dsh.zig       # finds, starts, and stops the user's dsh web
 ├── host/
@@ -22,8 +21,9 @@ src/
 │   ├── soup.zig           # libsoup 3 ABI used by the probe and the installer
 │   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig
 ├── ui/
-│   ├── chrome.blp         # overlay chrome, header revealer, popover, motion controller
-│   ├── init-page.blp      # connection page: URL entry, two local modes, default switch
+│   ├── chrome.blp         # browser header and its independent theme/zoom menu
+│   ├── init-page.blp      # connection controls and their independent menu
+│   ├── preferences-dialog.blp # one modal page for fonts and startup
 │   ├── style.css          # theme swatch styles
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
 │   └── window.blp         # AdwViewStack: spinner page and web view page
@@ -35,9 +35,13 @@ src/
 ├── init_page.zig          # connection page; page.show-error action, linked signal
 ├── main.zig               # process entry point
 ├── names.zig              # app id, resource paths, gettext domain
+├── preferences_dialog.zig # font and startup controls
+├── settings.zig           # shared GSettings schema and startup values
 ├── theme_selector.zig     # theme popover content; activates app.color-scheme
+├── web_fonts.zig          # applies font preferences to WebKitGTK
 ├── web_view.zig           # WebKitGTK wrapper, view.* actions, title-changed signal
-└── window.zig             # window state, win.* actions, connection flow
+├── window.zig             # window state, win.* actions, connection flow
+└── zoom.zig               # Chromium-compatible page zoom steps
 ```
 
 ## 3. GTK/GObject Coding Standards

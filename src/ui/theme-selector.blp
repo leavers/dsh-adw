@@ -13,6 +13,8 @@ template $DshAdwThemeSelector: Gtk.Box {
   Adw.ToggleGroup theme_group {
     homogeneous: true;
     hexpand: true;
+    margin-bottom: 9;
+    margin-top: 9;
     notify::active-name => $on_active_name();
 
     styles [

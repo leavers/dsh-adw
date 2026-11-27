@@ -1,3 +1,4 @@
+const std = @import("std");
 const adw = @import("adw");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
@@ -29,6 +30,7 @@ pub const Chrome = extern struct {
         overlay: ?*gtk.Overlay = null,
         /// Header bar revealed when the pointer nears the top edge.
         header: ?*adw.HeaderBar = null,
+        zoom_reset: ?*gtk.Button = null,
         /// Whether the theme popover is currently open, pinning the header open.
         popover_open: bool = false,
         /// Whether the header bar revealer is currently shown.
@@ -57,12 +59,20 @@ pub const Chrome = extern struct {
     const template_children = [_][:0]const u8{
         "overlay",
         "header",
+        "zoom_reset",
     };
 
     /// GObject properties exposed by `Chrome` for Blueprint bindings.
     pub const properties = struct {
         /// Whether the overlay header bar is currently revealed.
         pub const @"header-revealed" = C.boolProperty("header-revealed", "header_revealed");
+        /// Mirrors the WebView percentage on the menu's reset button.
+        pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
+            .minimum = 0,
+            .maximum = 500,
+            .default = 100,
+            .accessor = gobject.ext.typedAccessor(Self, c_uint, .{ .setter = &setZoomPercent }),
+        });
     };
 
     /// Loads the template, binds children, registers properties, and installs callbacks.
@@ -77,7 +87,7 @@ pub const Chrome = extern struct {
         class.bindTemplateCallback("on_enter", &onEnter);
         class.bindTemplateCallback("on_leave", &onLeave);
         class.bindTemplateCallback("on_popover_visible", &onPopoverVisible);
-        gobject.ext.registerProperties(class, &.{properties.@"header-revealed".impl});
+        gobject.ext.registerProperties(class, &.{ properties.@"header-revealed".impl, properties.@"zoom-percent" });
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
@@ -146,6 +156,12 @@ pub const Chrome = extern struct {
         if (data.header_revealed == next) return;
         data.header_revealed = next;
         C.as(self, gobject.Object).notifyByPspec(properties.@"header-revealed".impl.param_spec);
+    }
+
+    fn setZoomPercent(self: *Self, percent: c_uint) void {
+        const button = private(self).zoom_reset orelse return;
+        var buffer: [12]u8 = undefined;
+        gtk.Button.setLabel(button, std.mem.printSentinel(&buffer, "{d}%", .{percent}, 0) catch unreachable);
     }
 
     /// Returns the header height in pixels.

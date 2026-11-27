@@ -7,9 +7,10 @@ const gtk = @import("gtk");
 const actions = @import("actions.zig");
 const coordinator = @import("connect/coordinator.zig");
 const job = @import("connect/job.zig");
-const settings = @import("connect/settings.zig");
+const settings = @import("settings.zig");
 const i18n = @import("i18n.zig");
 const InitPage = @import("init_page.zig").InitPage;
+const PreferencesDialog = @import("preferences_dialog.zig").PreferencesDialog;
 const Chrome = @import("chrome.zig").Chrome;
 const WebView = @import("web_view.zig").WebView;
 const template = @import("host/template.zig");
@@ -93,7 +94,11 @@ pub const Window = extern struct {
     /// Registers window-scoped actions.
     fn registerActions(self: *Self) void {
         const map = gobject.ext.as(gio.ActionMap, self);
-        actions.add(Self, self, map, .{ .name = "reload", .callback = &onReload });
+        actions.add(Self, self, map, .{ .name = "reload", .callback = &onBrowserAction("reload") });
+        actions.add(Self, self, map, .{ .name = "reload-bypass-cache", .callback = &onBrowserAction("reload-bypass-cache") });
+        actions.add(Self, self, map, .{ .name = "zoom-in", .callback = &onBrowserAction("zoom-in") });
+        actions.add(Self, self, map, .{ .name = "zoom-out", .callback = &onBrowserAction("zoom-out") });
+        actions.add(Self, self, map, .{ .name = "zoom-reset", .callback = &onBrowserAction("zoom-reset") });
         actions.add(Self, self, map, .{
             .name = "load-uri",
             .callback = &onLoadUri,
@@ -104,6 +109,7 @@ pub const Window = extern struct {
             .callback = &onChooseConnection,
         });
         actions.add(Self, self, map, .{ .name = "start-connection", .callback = &onStart });
+        actions.add(Self, self, map, .{ .name = "preferences", .callback = &onPreferences });
         const fullscreen = gio.PropertyAction.new("fullscreen", @ptrCast(@alignCast(self)), "fullscreened");
         map.addAction(gobject.ext.as(gio.Action, fullscreen));
         fullscreen.unref();
@@ -134,7 +140,7 @@ pub const Window = extern struct {
         const stack = private(self).stack orelse return;
         if (adw.ViewStack.getChildByName(stack, "init") == null) {
             const created = InitPage.new();
-            _ = InitPage.signals.linked.connect(created, *Self, &onLinked, self, .{});
+            _ = gobject.signalConnectObject(@ptrCast(created), "linked", @ptrCast(&onLinked), C.as(self, gobject.Object), .{});
             _ = adw.ViewStack.addNamed(stack, created.widget(), "init");
         }
         adw.ViewStack.setVisibleChildName(stack, "init");
@@ -192,11 +198,20 @@ pub const Window = extern struct {
         adw.ViewStack.setVisibleChildName(stack, "webview");
     }
 
-    /// Reloads the web view through its action.
-    fn onReload(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
-        const self: *Self = @ptrCast(@alignCast(data.?));
-        const view = private(self).web_view orelse return;
-        _ = gtk.Widget.activateAction(view, "view.reload", null);
+    /// Routes browser commands only to the visible WebView.
+    fn onBrowserAction(comptime name: [:0]const u8) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
+        return struct {
+            fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, context: ?*anyopaque) callconv(.c) void {
+                const self: *Self = @ptrCast(@alignCast(context.?));
+                const data = private(self);
+                const stack = data.stack orelse return;
+                const view = data.web_view orelse return;
+                const page = adw.ViewStack.getChildByName(stack, "webview");
+                if (adw.ViewStack.getVisibleChild(stack) != page) return;
+                if (adw.ApplicationWindow.getVisibleDialog(C.as(self, adw.ApplicationWindow)) != null) return;
+                _ = gtk.Widget.activateAction(view, "view." ++ name, null);
+            }
+        }.activate;
     }
 
     /// Loads a URI that came from the command line.
@@ -204,6 +219,17 @@ pub const Window = extern struct {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const value = parameter orelse return;
         self.enterWebView(null, std.mem.span(glib.Variant.getString(value, null)));
+    }
+
+    /// Presents Preferences modally within the current window.
+    fn onPreferences(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        if (adw.ApplicationWindow.getVisibleDialog(C.as(self, adw.ApplicationWindow)) != null) return;
+        const dialog = gobject.ext.newInstance(PreferencesDialog, .{});
+        const object = gobject.ext.as(gobject.Object, dialog);
+        _ = gobject.Object.refSink(object);
+        defer gobject.Object.unref(object);
+        adw.Dialog.present(gobject.ext.as(adw.Dialog, dialog), self.widget());
     }
 
     /// Replaces the current page with the connection page.

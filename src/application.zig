@@ -15,6 +15,10 @@ const resources = @import("native_resources");
 const choose_option = "choose";
 
 const reload_accels = [_]?[*:0]const u8{ "F5", null };
+const bypass_cache_accels = [_]?[*:0]const u8{ "<Control>F5", null };
+const zoom_in_accels = [_]?[*:0]const u8{ "<Control>equal", "<Control>plus", "<Control><Shift>plus", "<Control>KP_Add", null };
+const zoom_out_accels = [_]?[*:0]const u8{ "<Control>minus", "<Control>KP_Subtract", null };
+const zoom_reset_accels = [_]?[*:0]const u8{ "<Control>0", "<Control>KP_0", null };
 const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
 const close_accels = [_]?[*:0]const u8{ "<control>w", null };
 
@@ -176,6 +180,10 @@ pub const Application = extern struct {
     fn registerAccels(self: *Self) void {
         const app = gobject.ext.as(gtk.Application, self);
         gtk.Application.setAccelsForAction(app, "win.reload", @ptrCast(&reload_accels));
+        gtk.Application.setAccelsForAction(app, "win.reload-bypass-cache", @ptrCast(&bypass_cache_accels));
+        gtk.Application.setAccelsForAction(app, "win.zoom-in", @ptrCast(&zoom_in_accels));
+        gtk.Application.setAccelsForAction(app, "win.zoom-out", @ptrCast(&zoom_out_accels));
+        gtk.Application.setAccelsForAction(app, "win.zoom-reset", @ptrCast(&zoom_reset_accels));
         gtk.Application.setAccelsForAction(app, "win.fullscreen", @ptrCast(&fullscreen_accels));
         gtk.Application.setAccelsForAction(app, "win.close", @ptrCast(&close_accels));
     }

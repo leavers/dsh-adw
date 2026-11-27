@@ -2,6 +2,32 @@ using Gtk 4.0;
 using Adw 1;
 translation-domain "dsh-adw";
 
+menu chrome_menu {
+  section {
+    item {
+      custom: "theme_selector";
+    }
+  }
+
+  section {
+    item {
+      custom: "zoom";
+    }
+  }
+
+  section {
+    item {
+      label: _("Preferences");
+      action: "win.preferences";
+    }
+
+    item {
+      label: _("Switch Connection…");
+      action: "win.choose-connection";
+    }
+  }
+}
+
 template $DshAdwChrome: Adw.Bin {
   hexpand: true;
   vexpand: true;
@@ -39,33 +65,56 @@ template $DshAdwChrome: Adw.Bin {
             icon-name: "view-more-symbolic";
             tooltip-text: _("View Menu");
 
-            popover: Popover {
+            popover: PopoverMenu {
+              menu-model: chrome_menu;
               notify::visible => $on_popover_visible();
 
-              child: Box {
-                orientation: vertical;
-                margin-top: 10;
-                margin-bottom: 10;
-                margin-start: 10;
-                margin-end: 10;
+              [theme_selector]
+              $DshAdwThemeSelector {}
 
-                $DshAdwThemeSelector {}
-
-                Separator {
-                  margin-top: 6;
-                  margin-bottom: 6;
-                }
+              [zoom]
+              Box {
+                spacing: 12;
+                margin-start: 12;
+                margin-end: 12;
 
                 Button {
-                  label: _("Switch Connection…");
-                  action-name: "win.choose-connection";
-                  halign: fill;
+                  icon-name: "zoom-out-symbolic";
+                  tooltip-text: _("Zoom Out");
+                  action-name: "win.zoom-out";
+
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+                }
+
+                Button zoom_reset {
+                  hexpand: true;
+                  label: "100%";
+                  tooltip-text: _("Reset Zoom");
+                  action-name: "win.zoom-reset";
 
                   styles [
                     "flat",
                   ]
+
+                  accessibility {
+                    description: _("Reset Zoom");
+                  }
                 }
-              };
+
+                Button {
+                  icon-name: "zoom-in-symbolic";
+                  tooltip-text: _("Zoom In");
+                  action-name: "win.zoom-in";
+
+                  styles [
+                    "circular",
+                    "flat",
+                  ]
+                }
+              }
             };
           }
         };
