@@ -189,12 +189,9 @@ pub const Window = extern struct {
             "view.load",
             glib.Variant.newTuple(@ptrCast(&children), children.len),
         );
-        // Remove the page before switching: the stack keeps a raw pointer to
-        // the outgoing page of a running transition, so removing it afterwards
-        // leaves that pointer dangling.
-        if (adw.ViewStack.getChildByName(stack, "init")) |page| {
-            adw.ViewStack.remove(stack, page);
-        }
+        // The connection page stays in the stack: the stack dereferences the
+        // outgoing page while the crossfade runs, so removing it here would
+        // leave a dangling pointer in `last_visible_child`.
         adw.ViewStack.setVisibleChildName(stack, "webview");
     }
 

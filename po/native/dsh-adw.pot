@@ -33,7 +33,7 @@ msgstr ""
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:189 src/init_page.zig:250
+#: src/connect/coordinator.zig:189 src/init_page.zig:245
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
@@ -61,35 +61,35 @@ msgstr ""
 msgid "Not enough memory."
 msgstr ""
 
-#: src/init_page.zig:249
+#: src/init_page.zig:244
 msgid "Install dsh to use this option."
 msgstr ""
 
-#: src/init_page.zig:259
+#: src/init_page.zig:254
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr ""
 
-#: src/init_page.zig:380
+#: src/init_page.zig:378
 msgid "Locating the Node.js release…"
 msgstr ""
 
-#: src/init_page.zig:381
+#: src/init_page.zig:379
 msgid "Downloading Node.js…"
 msgstr ""
 
-#: src/init_page.zig:382
+#: src/init_page.zig:380
 msgid "Unpacking Node.js…"
 msgstr ""
 
-#: src/init_page.zig:383
+#: src/init_page.zig:381
 msgid "Installing dsh…"
 msgstr ""
 
-#: src/init_page.zig:384
+#: src/init_page.zig:382
 msgid "Finishing the installation…"
 msgstr ""
 
-#: src/init_page.zig:394
+#: src/init_page.zig:392
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
@@ -230,19 +230,19 @@ msgstr ""
 msgid "Dark"
 msgstr ""
 
-#: src/window.zig:255
+#: src/window.zig:252
 msgid "Stop the dsh web you started?"
 msgstr ""
 
-#: src/window.zig:256
+#: src/window.zig:253
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 
-#: src/window.zig:259
+#: src/window.zig:256
 msgid "_Keep Running"
 msgstr ""
 
-#: src/window.zig:260
+#: src/window.zig:257
 msgid "_Stop Server"
 msgstr ""

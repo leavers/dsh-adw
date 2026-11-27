@@ -52,8 +52,6 @@ pub const InitPage = extern struct {
         builtin_progress: ?*gtk.ProgressBar = null,
         /// GSettings store persisting default mode and manual URL.
         store: ?*settings.Store = null,
-        /// Whether the URL entry row has requested initial focus on first map.
-        focused: bool = false,
         /// Whether the chosen connection mode should be saved as the default.
         remember: bool = false,
         /// Active connection mode, or `.idle` when no attempt is running.
@@ -203,13 +201,10 @@ pub const InitPage = extern struct {
         self.showError(std.mem.span(glib.Variant.getString(value, null)));
     }
 
-    /// Focuses the URL entry the first time the page is shown.
+    /// Focuses the URL entry each time the page is shown.
     fn onMap(target: *gtk.Widget, data: *Self) callconv(.c) void {
         _ = target;
-        const page = private(data);
-        if (page.focused) return;
-        page.focused = true;
-        if (page.url_row) |row| _ = adw.EntryRow.grabFocusWithoutSelecting(row);
+        if (private(data).url_row) |row| _ = adw.EntryRow.grabFocusWithoutSelecting(row);
     }
 
     /// Reports a failure the page could not handle itself.
@@ -351,6 +346,9 @@ pub const InitPage = extern struct {
         }
         const pair = link.cookiePair();
         defer if (pair) |value| allocator.free(value);
+        // The page survives the switch now, so it must return to idle before the
+        // window can show it again.
+        self.setBusy(.idle);
         signals.linked.impl.emit(self, null, .{ pair orelse "", link.uri }, null);
     }
 

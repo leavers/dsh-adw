@@ -9,6 +9,8 @@ template $DshAdwWindow: Adw.ApplicationWindow {
   icon-name: "io.github.leavers.DshAdw";
 
   content: Adw.ViewStack stack {
+    enable-transitions: true;
+
     Adw.ViewStackPage {
       name: "loading";
 
