@@ -95,7 +95,7 @@ pub fn userDsh() Failure!Link {
     const log_path = user_dsh.logPath(allocator) catch return error.SpawnFailed;
     defer allocator.free(log_path);
     const spawned = user_dsh.spawnDetached(allocator, log_path) catch return error.SpawnFailed;
-    const uri = waitForDaemon(log_path) catch {
+    const uri = waitForDaemon(log_path, spawned.pid) catch {
         user_dsh.stop(spawned.pid);
         spawned.deinit(allocator);
         return error.SpawnFailed;
@@ -135,11 +135,13 @@ fn mintFromDefaultHome(target: [:0]const u8) Failure!cookie.Minted {
         error.NoCookie;
 }
 
-/// Waits for a detached daemon to print its URL.
-fn waitForDaemon(path: [:0]const u8) Failure![:0]u8 {
+/// Waits for a detached daemon to print its URL, giving up as soon as the
+/// process is gone: a failed start would otherwise spin for the full timeout.
+fn waitForDaemon(path: [:0]const u8, pid: i32) Failure![:0]u8 {
     var attempt: u32 = 0;
     while (attempt < spawn_attempts) : (attempt += 1) {
         if (user_dsh.readDaemonUrl(allocator, path) catch null) |found| return found;
+        if (!user_dsh.isRunning(pid)) return error.SpawnFailed;
         glib.usleep(poll_interval_us);
     }
     return error.SpawnFailed;
