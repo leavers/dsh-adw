@@ -97,11 +97,11 @@ msgstr "Preparing the built-in dsh web…"
 msgid "Settings are unavailable."
 msgstr "Settings are unavailable."
 
-#: src/preferences/dialog.zig:153 src/preferences/dialog.zig:170
+#: src/preferences/dialog.zig:153 src/preferences/dialog.zig:172
 msgid "Enter and apply an HTTP or HTTPS address to use this option."
 msgstr "Enter and apply an HTTP or HTTPS address to use this option."
 
-#: src/preferences/dialog.zig:160 src/preferences/dialog.zig:175
+#: src/preferences/dialog.zig:162 src/preferences/dialog.zig:177
 msgid "Could not save the startup settings."
 msgstr "Could not save the startup settings."
 

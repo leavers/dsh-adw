@@ -96,11 +96,11 @@ msgstr "正在准备内置 dsh web…"
 msgid "Settings are unavailable."
 msgstr "无法读取设置。"
 
-#: src/preferences/dialog.zig:153 src/preferences/dialog.zig:170
+#: src/preferences/dialog.zig:153 src/preferences/dialog.zig:172
 msgid "Enter and apply an HTTP or HTTPS address to use this option."
 msgstr "要使用此选项，请输入并应用 HTTP 或 HTTPS 地址。"
 
-#: src/preferences/dialog.zig:160 src/preferences/dialog.zig:175
+#: src/preferences/dialog.zig:162 src/preferences/dialog.zig:177
 msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 

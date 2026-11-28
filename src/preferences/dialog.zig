@@ -151,6 +151,8 @@ pub const PreferencesDialog = extern struct {
             defer allocator.free(saved);
             const parsed = url.parse(allocator, saved) catch {
                 self.showStatus(i18n._("Enter and apply an HTTP or HTTPS address to use this option."));
+                // The radio is already on; put it back so the page matches storage.
+                self.selectMode(store.readMode());
                 return;
             };
             defer url.deinit(allocator, parsed);

@@ -372,7 +372,7 @@ pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8) !Spawned 
 
     // The URL is read back out of this log, so a line left by an earlier run
     // would be reported as a successful start of a server that never ran.
-    _ = glib.fileSetContents(path, "", 0, null);
+    if (glib.fileSetContents(path, "", 0, null) == 0) return error.SpawnFailed;
     // Port 0 lets the kernel pick: 3080 often belongs to something else, and
     // `dsh web` exits when its default port is taken.
     const argv = [_]?[*:0]const u8{ "dsh", "web", "--no-open", "--port", "0", null };
@@ -397,6 +397,8 @@ pub fn stop(pid: i32) void {
 
 /// Returns whether the daemon is still running. Dropping the `GSubprocess`
 /// reaps the child, so an exited process leaves no `/proc` entry behind.
+/// shortcut: a reused pid reads as alive, which only costs the full timeout
+/// before the `NoDaemonUrl` fallback discovers the real instance.
 pub fn isRunning(pid: i32) bool {
     const path = std.fmt.allocPrintSentinel(std.heap.page_allocator, "/proc/{d}/stat", .{pid}, 0) catch return false;
     defer std.heap.page_allocator.free(path);
