@@ -16,92 +16,92 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:185
+#: src/connect/coordinator.zig:220
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 
-#: src/connect/coordinator.zig:186
+#: src/connect/coordinator.zig:221
 msgid "That address is not a dsh web server."
 msgstr ""
 
-#: src/connect/coordinator.zig:187
+#: src/connect/coordinator.zig:222
 msgid "That address could not be reached."
 msgstr ""
 
-#: src/connect/coordinator.zig:188
+#: src/connect/coordinator.zig:223
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:189 src/init_page.zig:245
+#: src/connect/coordinator.zig:224 src/init_page.zig:247
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:190
+#: src/connect/coordinator.zig:225
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:191
+#: src/connect/coordinator.zig:226
 msgid "There is no free port between 13080 and 13179."
 msgstr ""
 
-#: src/connect/coordinator.zig:192
+#: src/connect/coordinator.zig:227
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:193
+#: src/connect/coordinator.zig:228
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:194
+#: src/connect/coordinator.zig:229
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:195
+#: src/connect/coordinator.zig:230
 msgid "Not enough memory."
 msgstr ""
 
-#: src/init_page.zig:244
+#: src/init_page.zig:246
 msgid "Install dsh to use this option."
 msgstr ""
 
-#: src/init_page.zig:254
+#: src/init_page.zig:256
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr ""
 
-#: src/init_page.zig:378
+#: src/init_page.zig:380
 msgid "Locating the Node.js release…"
 msgstr ""
 
-#: src/init_page.zig:379
+#: src/init_page.zig:381
 msgid "Downloading Node.js…"
 msgstr ""
 
-#: src/init_page.zig:380
+#: src/init_page.zig:382
 msgid "Unpacking Node.js…"
 msgstr ""
 
-#: src/init_page.zig:381
+#: src/init_page.zig:383
 msgid "Installing dsh…"
 msgstr ""
 
-#: src/init_page.zig:382
+#: src/init_page.zig:384
 msgid "Finishing the installation…"
 msgstr ""
 
-#: src/init_page.zig:392
+#: src/init_page.zig:394
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
-#: src/preferences_dialog.zig:60
+#: src/preferences/dialog.zig:91
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences_dialog.zig:117 src/preferences_dialog.zig:133
+#: src/preferences/dialog.zig:153 src/preferences/dialog.zig:170
 msgid "Enter and apply an HTTP or HTTPS address to use this option."
 msgstr ""
 
-#: src/preferences_dialog.zig:124 src/preferences_dialog.zig:138
+#: src/preferences/dialog.zig:160 src/preferences/dialog.zig:175
 msgid "Could not save the startup settings."
 msgstr ""
 
@@ -230,19 +230,19 @@ msgstr ""
 msgid "Dark"
 msgstr ""
 
-#: src/window.zig:252
+#: src/window.zig:253
 msgid "Stop the dsh web you started?"
 msgstr ""
 
-#: src/window.zig:253
+#: src/window.zig:254
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 
-#: src/window.zig:256
+#: src/window.zig:257
 msgid "_Keep Running"
 msgstr ""
 
-#: src/window.zig:257
+#: src/window.zig:258
 msgid "_Stop Server"
 msgstr ""

@@ -30,6 +30,7 @@ pub const Chrome = extern struct {
         overlay: ?*gtk.Overlay = null,
         /// Header bar revealed when the pointer nears the top edge.
         header: ?*adw.HeaderBar = null,
+        /// Menu button showing the current zoom percentage; resets it.
         zoom_reset: ?*gtk.Button = null,
         /// Whether the theme popover is currently open, pinning the header open.
         popover_open: bool = false,
@@ -158,6 +159,7 @@ pub const Chrome = extern struct {
         C.as(self, gobject.Object).notifyByPspec(properties.@"header-revealed".impl.param_spec);
     }
 
+    /// Mirrors a zoom percentage onto the menu's reset button.
     fn setZoomPercent(self: *Self, percent: c_uint) void {
         const button = private(self).zoom_reset orelse return;
         var buffer: [12]u8 = undefined;

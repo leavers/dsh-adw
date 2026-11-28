@@ -4,11 +4,11 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const actions = @import("actions.zig");
-const template = @import("host/template.zig");
+const actions = @import("../actions.zig");
+const template = @import("../host/template.zig");
 const webkit = @import("webkit_abi");
 const zoom = @import("zoom.zig");
-const settings = @import("settings.zig");
+const settings = @import("../preferences/settings.zig");
 const web_fonts = @import("web_fonts.zig");
 const allocator = std.heap.page_allocator;
 
@@ -27,6 +27,7 @@ pub const WebView = extern struct {
     const Private = struct {
         /// Underlying `WebKitWebView` instance owned as the bin child.
         web_view: ?*webkit.WebView = null,
+        /// Settings handle watched for font changes while the view is alive.
         font_store: ?settings.Store = null,
         /// Guard preventing duplicate cleanup during GObject disposal.
         disposed: bool = false,
@@ -67,6 +68,7 @@ pub const WebView = extern struct {
         };
     };
 
+    /// GObject properties exposed by `WebView` for Blueprint bindings.
     pub const properties = struct {
         /// Rounded for display; the engine keeps the full zoom factor.
         pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
@@ -155,6 +157,7 @@ pub const WebView = extern struct {
         self.registerActions();
     }
 
+    /// Applies the stored fonts and follows later changes to them.
     fn watchFonts(self: *Self) void {
         var store = settings.Store.open() catch return;
         if (!store.fonts_available) {
@@ -169,10 +172,12 @@ pub const WebView = extern struct {
         web_fonts.apply(data.web_view.?, store.settings);
     }
 
+    /// Reapplies the fonts when one of their keys changes.
     fn onFontsChanged(store: *gio.Settings, _: [*:0]const u8, self: *Self) callconv(.c) void {
         if (private(self).web_view) |view| web_fonts.apply(view, store);
     }
 
+    /// Registers the `view.*` action group on this widget.
     fn registerActions(self: *Self) void {
         const group = gio.SimpleActionGroup.new();
         actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
@@ -211,8 +216,10 @@ pub const WebView = extern struct {
         return path;
     }
 
+    /// Builds a reload action that delegates to `reload`.
     fn onReload(comptime reload: fn (*webkit.WebView) callconv(.c) void) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
         return struct {
+            /// Reloads the underlying view.
             fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
                 const self: *Self = @ptrCast(@alignCast(data.?));
                 if (private(self).web_view) |view| reload(view);
@@ -220,8 +227,10 @@ pub const WebView = extern struct {
         }.activate;
     }
 
+    /// Builds a zoom action that applies `command` once.
     fn onZoom(comptime command: zoom.Command) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
         return struct {
+            /// Steps the page zoom by one preset.
             fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
                 const self: *Self = @ptrCast(@alignCast(data.?));
                 self.stepZoom(command, 1);
@@ -229,6 +238,7 @@ pub const WebView = extern struct {
         }.activate;
     }
 
+    /// Zooms with Ctrl plus the wheel, one preset per notch.
     fn onScroll(scroll: *gtk.EventControllerScroll, _: f64, dy: f64, self: *Self) callconv(.c) c_int {
         const controller = gobject.ext.as(gtk.EventController, scroll);
         if (dy == 0 or !gtk.EventController.getCurrentEventState(controller).control_mask) return 0;
@@ -236,6 +246,7 @@ pub const WebView = extern struct {
         return 1;
     }
 
+    /// Moves the page zoom by `notches` presets in the requested direction.
     fn stepZoom(self: *Self, command: zoom.Command, notches: f64) void {
         const view = private(self).web_view orelse return;
         const current = webkit.webkit_web_view_get_zoom_level(view);
@@ -249,11 +260,13 @@ pub const WebView = extern struct {
         if (factor != current) webkit.webkit_web_view_set_zoom_level(view, factor);
     }
 
+    /// Returns the current zoom factor as a whole percentage.
     fn getZoomPercent(self: *Self) c_uint {
         const view = private(self).web_view orelse return 100;
         return @intFromFloat(@round(webkit.webkit_web_view_get_zoom_level(view) * 100));
     }
 
+    /// Republishes the engine's zoom level as the `zoom-percent` property.
     fn onZoomLevel(_: *gobject.Object, _: *gobject.ParamSpec, self: *Self) callconv(.c) void {
         C.as(self, gobject.Object).notify("zoom-percent");
     }

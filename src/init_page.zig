@@ -10,7 +10,7 @@ const actions = @import("actions.zig");
 const builtin_dsh = @import("connect/builtin_dsh.zig");
 const coordinator = @import("connect/coordinator.zig");
 const job = @import("connect/job.zig");
-const settings = @import("settings.zig");
+const settings = @import("preferences/settings.zig");
 const user_dsh = @import("connect/user_dsh.zig");
 const i18n = @import("i18n.zig");
 const template = @import("host/template.zig");
@@ -114,6 +114,7 @@ pub const InitPage = extern struct {
     pub const properties = struct {
         /// Whether the chosen connection should be saved as default.
         pub const remember = C.boolProperty("remember", "remember");
+        /// True while no connection attempt is running.
         pub const idle = busyProperty("idle", .idle);
 
         /// Whether a manual URL connection attempt is currently active.
@@ -190,6 +191,7 @@ pub const InitPage = extern struct {
         gobject.Object.unref(@ptrCast(@alignCast(group)));
     }
 
+    /// Forwards the menu's Preferences item to the window action.
     fn onPreferences(widget_: *gtk.Widget, _: [*:0]const u8, _: ?*glib.Variant) callconv(.c) void {
         _ = gtk.Widget.activateAction(widget_, "win.preferences", null);
     }

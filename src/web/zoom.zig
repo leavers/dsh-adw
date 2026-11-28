@@ -3,8 +3,17 @@ const std = @import("std");
 /// Chromium's preset browser zoom factors, including exact fractional steps.
 const levels = [_]f64{ 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0 };
 
-pub const Command = enum { out, reset, in };
+/// A page-zoom request from a keyboard shortcut or the menu.
+pub const Command = enum {
+    /// Step to the next smaller preset.
+    out,
+    /// Return to 100%.
+    reset,
+    /// Step to the next larger preset.
+    in,
+};
 
+/// Returns the zoom factor the command selects from `current`.
 pub fn next(current: f64, command: Command) f64 {
     const epsilon = 0.000001;
     switch (command) {

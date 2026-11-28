@@ -4,7 +4,7 @@ const std = @import("std");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
-const names = @import("names.zig");
+const names = @import("../names.zig");
 
 const key_mode = "default-mode";
 const key_manual_url = "manual-url";
@@ -15,6 +15,7 @@ pub const serif_font = "serif-font";
 pub const sans_font = "sans-serif-font";
 pub const mono_font = "monospace-font";
 
+/// Returns whether the schema carries the four custom-font keys.
 fn schemaHasFonts(schema: *gio.SettingsSchema) bool {
     inline for (.{ custom_fonts, serif_font, sans_font, mono_font }) |key| {
         if (gio.SettingsSchema.hasKey(schema, key) == 0) return false;
@@ -56,7 +57,9 @@ pub const Mode = enum {
 pub const Store = struct {
     /// Underlying GSettings instance for `io.github.leavers.DshAdw`.
     settings: *gio.Settings,
+    /// Whether the schema carries the custom-font keys.
     fonts_available: bool,
+    /// Whether the schema carries the saved-connection key.
     remember_available: bool,
 
     /// Prefers the matching install-prefix schema over an older system schema.
@@ -73,6 +76,7 @@ pub const Store = struct {
         }
     }
 
+    /// Opens the schema installed next to the executable.
     fn openInstalled(parent: ?*gio.SettingsSchemaSource) !Store {
         const directory = try installedSchemaDirectory();
         defer std.heap.page_allocator.free(directory);
@@ -84,6 +88,7 @@ pub const Store = struct {
         return fromSchema(schema);
     }
 
+    /// Wraps a schema and records which optional key sets it carries.
     fn fromSchema(schema: *gio.SettingsSchema) Store {
         return .{
             .settings = gio.Settings.newFull(schema, null, null),
@@ -130,10 +135,12 @@ pub const Store = struct {
         return true;
     }
 
+    /// Returns whether the chosen connection is saved for the next start.
     pub fn readRemember(self: *const Store) bool {
         return self.remember_available and gio.Settings.getBoolean(self.settings, key_remember) != 0;
     }
 
+    /// Stores whether the chosen connection is saved for the next start.
     pub fn writeRemember(self: *const Store, enabled: bool) void {
         if (self.remember_available) _ = gio.Settings.setBoolean(self.settings, key_remember, @intFromBool(enabled));
     }

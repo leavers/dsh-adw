@@ -7,12 +7,12 @@ const gtk = @import("gtk");
 const actions = @import("actions.zig");
 const coordinator = @import("connect/coordinator.zig");
 const job = @import("connect/job.zig");
-const settings = @import("settings.zig");
+const settings = @import("preferences/settings.zig");
 const i18n = @import("i18n.zig");
 const InitPage = @import("init_page.zig").InitPage;
-const PreferencesDialog = @import("preferences_dialog.zig").PreferencesDialog;
+const PreferencesDialog = @import("preferences/dialog.zig").PreferencesDialog;
 const Chrome = @import("chrome.zig").Chrome;
-const WebView = @import("web_view.zig").WebView;
+const WebView = @import("web/web_view.zig").WebView;
 const template = @import("host/template.zig");
 
 const allocator = std.heap.page_allocator;
@@ -198,6 +198,7 @@ pub const Window = extern struct {
     /// Routes browser commands only to the visible WebView.
     fn onBrowserAction(comptime name: [:0]const u8) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
         return struct {
+            /// Forwards the command to the visible `WebView`.
             fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, context: ?*anyopaque) callconv(.c) void {
                 const self: *Self = @ptrCast(@alignCast(context.?));
                 const data = private(self);

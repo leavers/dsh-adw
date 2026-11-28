@@ -8,7 +8,7 @@ const builtin_dsh = @import("builtin_dsh.zig");
 const cookie = @import("cookie.zig");
 const i18n = @import("../i18n.zig");
 const probe = @import("probe.zig");
-const settings = @import("../settings.zig");
+const settings = @import("../preferences/settings.zig");
 const url = @import("url.zig");
 const user_dsh = @import("user_dsh.zig");
 

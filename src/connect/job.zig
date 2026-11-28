@@ -144,6 +144,7 @@ fn release(work: *Work) void {
     allocator.destroy(work);
 }
 
+/// Releases the string owned by a manual-URL request.
 fn freeRequest(request: Request) void {
     if (request == .manual) allocator.free(request.manual);
 }

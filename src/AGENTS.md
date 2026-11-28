@@ -20,6 +20,9 @@ src/
 │   ├── template.zig       # extern struct + GtkWidget template plumbing
 │   ├── soup.zig           # libsoup 3 ABI used by the probe and the installer
 │   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig
+├── preferences/
+│   ├── dialog.zig         # font and startup controls
+│   └── settings.zig       # shared GSettings schema and startup values
 ├── ui/
 │   ├── chrome.blp         # browser header and its independent theme/zoom menu
 │   ├── init-page.blp      # connection controls and their independent menu
@@ -27,6 +30,10 @@ src/
 │   ├── style.css          # theme swatch styles
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
 │   └── window.blp         # AdwViewStack: spinner page and web view page
+├── web/
+│   ├── web_fonts.zig      # applies font preferences to WebKitGTK
+│   ├── web_view.zig       # WebKitGTK wrapper, view.* actions, title-changed signal
+│   └── zoom.zig           # Chromium-compatible page zoom steps
 ├── AGENTS.md              # this file
 ├── actions.zig            # small helper for registering GSimpleActions
 ├── application.zig        # Adw.Application, resources, command line, accels
@@ -35,13 +42,8 @@ src/
 ├── init_page.zig          # connection page; page.show-error action, linked signal
 ├── main.zig               # process entry point
 ├── names.zig              # app id, resource paths, gettext domain
-├── preferences_dialog.zig # font and startup controls
-├── settings.zig           # shared GSettings schema and startup values
 ├── theme_selector.zig     # theme popover content; activates app.color-scheme
-├── web_fonts.zig          # applies font preferences to WebKitGTK
-├── web_view.zig           # WebKitGTK wrapper, view.* actions, title-changed signal
-├── window.zig             # window state, win.* actions, connection flow
-└── zoom.zig               # Chromium-compatible page zoom steps
+└── window.zig             # window state, win.* actions, connection flow
 ```
 
 ## 3. GTK/GObject Coding Standards

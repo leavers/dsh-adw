@@ -40,12 +40,17 @@ pub extern fn webkit_web_view_set_background_color(web_view: *WebView, color: *c
 pub extern fn webkit_web_view_load_uri(web_view: *WebView, uri: [*:0]const u8) void;
 /// Reloads the current document.
 pub extern fn webkit_web_view_reload(web_view: *WebView) void;
+/// Reloads the current document, ignoring cached responses.
 pub extern fn webkit_web_view_reload_bypass_cache(web_view: *WebView) void;
+/// Returns the current page zoom factor.
 pub extern fn webkit_web_view_get_zoom_level(web_view: *WebView) f64;
+/// Sets the page zoom factor.
 pub extern fn webkit_web_view_set_zoom_level(web_view: *WebView, zoom_level: f64) void;
 /// Returns the current document title.
 pub extern fn webkit_web_view_get_title(web_view: *WebView) ?[*:0]const u8;
+/// Returns the mutable `WebKitSettings` of a view.
 pub extern fn webkit_web_view_get_settings(web_view: *WebView) *anyopaque;
+/// Converts a point font size into the pixel size WebKit settings expect.
 pub extern fn webkit_settings_font_size_to_pixels(points: c_uint) c_uint;
 
 /// Returns the manager that owns a view's user styles and scripts.

@@ -5,41 +5,71 @@ const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
 const pango = @import("pango");
-const i18n = @import("i18n.zig");
+const i18n = @import("../i18n.zig");
 const settings = @import("settings.zig");
-const template = @import("host/template.zig");
-const url = @import("connect/url.zig");
+const template = @import("../host/template.zig");
+const url = @import("../connect/url.zig");
 
 const allocator = std.heap.page_allocator;
 
 /// Application preferences presented within the current window.
 pub const PreferencesDialog = extern struct {
+    /// Embedded parent instance required at offset 0 for GObject subclassing.
     parent_instance: Parent,
+
+    /// Base GObject class (`Adw.Dialog`).
     pub const Parent = adw.Dialog;
+
+    /// Alias for this subclass type.
     const Self = @This();
+
+    /// Shared GObject class and instance plumbing.
     const C = template.Common(Self, Private);
+    /// Private state accessor for `Self` instances.
     const private = C.private;
+
+    /// GObject class struct generated for `PreferencesDialog`.
     pub const Class = C.Class(classInit);
+
+    /// Registers and returns the `DshAdwPreferencesDialog` GType.
     pub const getGObjectType = C.defineClass("DshAdwPreferencesDialog", &init, &.{});
 
+    /// Per-instance private state registered with GType.
     const Private = struct {
+        /// Expander row whose switch turns the custom fonts on.
         custom_fonts: *adw.ExpanderRow = undefined,
+        /// Font chooser for the serif family.
         serif_font: *gtk.FontDialogButton = undefined,
+        /// Font chooser for the sans-serif family.
         sans_font: *gtk.FontDialogButton = undefined,
+        /// Font chooser for the monospace family.
         mono_font: *gtk.FontDialogButton = undefined,
+        /// Preferences group holding the four startup choices.
         startup: *adw.PreferencesGroup = undefined,
+        /// Radio choosing a fixed address.
         manual: *gtk.CheckButton = undefined,
+        /// Radio choosing the user's own `dsh web`.
         user_dsh: *gtk.CheckButton = undefined,
+        /// Radio choosing the built-in `dsh web` runtime.
         builtin_dsh: *gtk.CheckButton = undefined,
+        /// Radio choosing to ask on every start.
         ask: *gtk.CheckButton = undefined,
+        /// Row holding the fixed address.
         manual_url: *adw.EntryRow = undefined,
+        /// Label reporting why a choice was rejected.
         status: *gtk.Label = undefined,
+        /// Settings store, absent when the schema could not be opened.
         store: ?settings.Store = null,
+        /// Whether radios are being updated from the store instead of the user.
         syncing: bool = true,
+        /// Guard preventing duplicate `disposeTemplate` cleanup.
         disposed: bool = false,
+
+        /// Byte offset populated by GObject for private instance data lookup.
         pub var offset: c_int = 0;
     };
 
+    /// Loads the template, binds child controls, and installs the callbacks.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/preferences-dialog.ui");
@@ -51,6 +81,7 @@ pub const PreferencesDialog = extern struct {
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
+    /// Binds every control to the store and shows the saved startup mode.
     fn init(self: *Self, _: *Class) callconv(.c) void {
         C.initInstance(self);
         const data = private(self);
@@ -76,15 +107,18 @@ pub const PreferencesDialog = extern struct {
         self.selectMode(store.readMode());
     }
 
+    /// Binds a font setting to a chooser through the `Pango.FontDescription` mapping.
     fn bindFont(store: *gio.Settings, key: [*:0]const u8, button: *gtk.FontDialogButton) void {
         gio.Settings.bindWithMapping(store, key, gobject.ext.as(gobject.Object, button), "font-desc", .{}, &readFont, &writeFont, null, null);
     }
 
+    /// Converts a stored font string into a boxed `Pango.FontDescription`.
     fn readFont(value: *gobject.Value, variant: *glib.Variant, _: ?*anyopaque) callconv(.c) c_int {
         gobject.Value.takeBoxed(value, pango.FontDescription.fromString(glib.Variant.getString(variant, null)));
         return 1;
     }
 
+    /// Converts a chooser's `Pango.FontDescription` back into a stored string.
     fn writeFont(value: *const gobject.Value, _: *const glib.VariantType, _: ?*anyopaque) callconv(.c) ?*glib.Variant {
         const desc: *const pango.FontDescription = @ptrCast(@alignCast(gobject.Value.getBoxed(value) orelse return null));
         const text = pango.FontDescription.toString(desc);
@@ -92,6 +126,7 @@ pub const PreferencesDialog = extern struct {
         return glib.Variant.newString(text);
     }
 
+    /// Activates the radio matching `mode` without triggering a store write.
     fn selectMode(self: *Self, mode: settings.Mode) void {
         const data = private(self);
         data.syncing = true;
@@ -104,6 +139,7 @@ pub const PreferencesDialog = extern struct {
         data.syncing = false;
     }
 
+    /// Persists the chosen startup mode, reverting when it cannot be used.
     fn onModeToggled(button: *gtk.CheckButton, self: *Self) callconv(.c) void {
         const data = private(self);
         if (data.syncing or gtk.CheckButton.getActive(button) == 0) return;
@@ -125,6 +161,7 @@ pub const PreferencesDialog = extern struct {
         }
     }
 
+    /// Validates and saves the fixed address typed into the entry row.
     fn onUrlApplied(row: *adw.EntryRow, self: *Self) callconv(.c) void {
         const data = private(self);
         if (data.syncing or gtk.CheckButton.getActive(data.manual) == 0) return;
@@ -142,12 +179,14 @@ pub const PreferencesDialog = extern struct {
         self.showStatus(null);
     }
 
+    /// Shows or hides the inline failure message.
     fn showStatus(self: *Self, text: ?[:0]const u8) void {
         const status = private(self).status;
         gtk.Label.setText(status, text orelse "");
         gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, status), @intFromBool(text != null));
     }
 
+    /// Releases the settings store and chains to the parent.
     fn dispose(self: *Self) callconv(.c) void {
         const data = private(self);
         if (C.beginDispose(self)) {
