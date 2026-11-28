@@ -1,0 +1,138 @@
+using Gtk 4.0;
+using Adw 1;
+translation-domain "dsh-adw";
+
+FontDialog font_dialog {
+  title: _("Choose a Font");
+}
+
+template $DshAdwPreferencesDialog: Adw.Dialog {
+  title: _("Preferences");
+  content-width: 500;
+  content-height: 540;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+
+    content: Adw.PreferencesPage {
+      Adw.PreferencesGroup {
+        title: _("Fonts");
+
+        Adw.ExpanderRow custom_fonts {
+          title: _("Use Custom Fonts");
+          show-enable-switch: true;
+          enable-expansion: false;
+
+          Adw.ActionRow {
+            title: _("Serif");
+            activatable-widget: serif_font;
+
+            [suffix]
+            FontDialogButton serif_font {
+              dialog: font_dialog;
+              valign: center;
+            }
+          }
+
+          Adw.ActionRow {
+            title: _("Sans-Serif");
+            activatable-widget: sans_font;
+
+            [suffix]
+            FontDialogButton sans_font {
+              dialog: font_dialog;
+              valign: center;
+            }
+          }
+
+          Adw.ActionRow {
+            title: _("Monospace");
+            activatable-widget: mono_font;
+
+            [suffix]
+            FontDialogButton mono_font {
+              dialog: font_dialog;
+              valign: center;
+            }
+          }
+        }
+      }
+
+      Adw.PreferencesGroup startup {
+        title: _("Startup");
+        description: _("Changes take effect the next time you open dsh-adw.");
+
+        Adw.EntryRow manual_url {
+          title: _("Open a Fixed Address");
+          tooltip-text: _("A saved address may need an existing session cookie.");
+          show-apply-button: true;
+          input-purpose: url;
+          editable: bind manual.active;
+          apply => $on_url_applied();
+          entry-activated => $on_url_applied();
+
+          [prefix]
+          CheckButton manual {
+            valign: center;
+            toggled => $on_mode_toggled();
+
+            accessibility {
+              label: _("Open a Fixed Address");
+            }
+          }
+        }
+
+        Label status {
+          visible: false;
+          wrap: true;
+          xalign: 0;
+          margin-top: 6;
+          margin-bottom: 6;
+          margin-start: 12;
+          margin-end: 12;
+
+          styles [
+            "error",
+          ]
+        }
+
+        Adw.ActionRow {
+          title: _("Open the Default dsh web");
+          activatable-widget: user_dsh;
+
+          [prefix]
+          CheckButton user_dsh {
+            valign: center;
+            group: manual;
+            toggled => $on_mode_toggled();
+          }
+        }
+
+        Adw.ActionRow {
+          title: _("Use the Built-in dsh web");
+          activatable-widget: builtin_dsh;
+
+          [prefix]
+          CheckButton builtin_dsh {
+            valign: center;
+            group: manual;
+            toggled => $on_mode_toggled();
+          }
+        }
+
+        Adw.ActionRow {
+          title: _("Ask Every Time");
+          activatable-widget: ask;
+
+          [prefix]
+          CheckButton ask {
+            valign: center;
+            group: manual;
+            toggled => $on_mode_toggled();
+          }
+        }
+      }
+    };
+  };
+}

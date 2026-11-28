@@ -46,8 +46,25 @@ def test_builtin_dsh_rejects_message_without_credentials(
     press(desktop, root, "workspace")
     press(desktop, root, "Open")
     composer = "Describe what you want to build, / commands, @ files or sessions"
-    press(desktop, root, composer, ord("H"))
-    for char in "ello":
+    press(desktop, root, composer, 0xFFE1)  # Focus the composer without typing.
+
+    def composer_height():
+        node = desktop.find(root, composer)
+        return desktop.get(node, "Component.GetExtents", "u", 1)[3] if node else 0
+
+    original_height = wait_for(composer_height, "the composer layout")
+    for key, expected in (
+        (ord("="), lambda height: height > original_height),
+        (ord("0"), lambda height: height == original_height),
+    ):
+        desktop.notify("NotifyKeyboardKeysym", "ub", 0xFFE3, True)  # Control_L
+        try:
+            desktop.key(key)
+        finally:
+            desktop.notify("NotifyKeyboardKeysym", "ub", 0xFFE3, False)
+        wait_for(lambda: expected(composer_height()), "browser zoom to change")
+
+    for char in "Hello":
         desktop.key(ord(char))
     press(desktop, root, "Send message")
     wait_for(

@@ -1,0 +1,156 @@
+//! GSettings access for application preferences. The schema is installed
+//! next to the executable so `zig-out` runs work without a system install.
+const std = @import("std");
+const gio = @import("gio");
+const glib = @import("glib");
+const gobject = @import("gobject");
+const names = @import("../names.zig");
+
+const key_mode = "default-mode";
+const key_manual_url = "manual-url";
+const key_remember = "remember-connection";
+
+pub const custom_fonts = "use-custom-fonts";
+pub const serif_font = "serif-font";
+pub const sans_font = "sans-serif-font";
+pub const mono_font = "monospace-font";
+
+/// Returns whether the schema carries the four custom-font keys.
+fn schemaHasFonts(schema: *gio.SettingsSchema) bool {
+    inline for (.{ custom_fonts, serif_font, sans_font, mono_font }) |key| {
+        if (gio.SettingsSchema.hasKey(schema, key) == 0) return false;
+    }
+    return true;
+}
+
+/// How dsh-adw connects to a `dsh web` instance at startup.
+pub const Mode = enum {
+    /// No saved startup mode; show the setup page.
+    none,
+    /// Connect to a user-specified HTTP(S) URL.
+    manual,
+    /// Connect to or start the user's local `dsh web` installation.
+    user_dsh,
+    /// Connect to or install the application's built-in `dsh web` runtime.
+    builtin_dsh,
+
+    /// Returns the string that the schema stores for this mode.
+    pub fn name(self: Mode) [:0]const u8 {
+        return switch (self) {
+            .none => "none",
+            .manual => "manual",
+            .user_dsh => "user-dsh",
+            .builtin_dsh => "builtin-dsh",
+        };
+    }
+
+    /// Parses a stored mode, falling back to `none` for unknown values.
+    pub fn fromName(value: []const u8) Mode {
+        inline for (comptime std.enums.values(Mode)) |mode| {
+            if (std.mem.eql(u8, value, mode.name())) return mode;
+        }
+        return .none;
+    }
+};
+
+/// Reads and writes the application settings.
+pub const Store = struct {
+    /// Underlying GSettings instance for `io.github.leavers.DshAdw`.
+    settings: *gio.Settings,
+    /// Whether the schema carries the custom-font keys.
+    fonts_available: bool,
+    /// Whether the schema carries the saved-connection key.
+    remember_available: bool,
+
+    /// Prefers the matching install-prefix schema over an older system schema.
+    pub fn open() !Store {
+        const default_source = gio.SettingsSchemaSource.getDefault();
+        const system = if (default_source) |source| gio.SettingsSchemaSource.lookup(source, names.app_id, 1) else null;
+        defer if (system) |schema| gio.SettingsSchema.unref(schema);
+        if (system) |schema| {
+            if (schemaHasFonts(schema) and gio.SettingsSchema.hasKey(schema, key_remember) != 0) return fromSchema(schema);
+        }
+        if (openInstalled(default_source)) |local| return local else |err| {
+            if (system) |schema| return fromSchema(schema);
+            return err;
+        }
+    }
+
+    /// Opens the schema installed next to the executable.
+    fn openInstalled(parent: ?*gio.SettingsSchemaSource) !Store {
+        const directory = try installedSchemaDirectory();
+        defer std.heap.page_allocator.free(directory);
+        const source = gio.SettingsSchemaSource.newFromDirectory(directory, parent, 0, null) orelse
+            return error.MissingSchemaSource;
+        defer gio.SettingsSchemaSource.unref(source);
+        const schema = gio.SettingsSchemaSource.lookup(source, names.app_id, 0) orelse return error.MissingSchema;
+        defer gio.SettingsSchema.unref(schema);
+        return fromSchema(schema);
+    }
+
+    /// Wraps a schema and records which optional key sets it carries.
+    fn fromSchema(schema: *gio.SettingsSchema) Store {
+        return .{
+            .settings = gio.Settings.newFull(schema, null, null),
+            .fonts_available = schemaHasFonts(schema),
+            .remember_available = gio.SettingsSchema.hasKey(schema, key_remember) != 0,
+        };
+    }
+
+    /// Releases the settings object; callers can sync before shutdown.
+    pub fn deinit(self: *Store) void {
+        gobject.Object.unref(@ptrCast(@alignCast(self.settings)));
+        self.* = undefined;
+    }
+
+    /// Returns the stored startup mode.
+    pub fn readMode(self: *const Store) Mode {
+        const value = gio.Settings.getString(self.settings, key_mode);
+        defer glib.free(value);
+        return Mode.fromName(std.mem.span(value));
+    }
+
+    /// Stores the startup mode.
+    pub fn writeMode(self: *const Store, mode: Mode) bool {
+        return gio.Settings.setString(self.settings, key_mode, mode.name()) != 0;
+    }
+
+    /// Returns the stored manual URL without its launch token, or an empty string.
+    pub fn readManualUrl(self: *const Store) [:0]u8 {
+        const value = gio.Settings.getString(self.settings, key_manual_url);
+        defer glib.free(value);
+        return std.fmt.allocPrintSentinel(std.heap.page_allocator, "{s}", .{std.mem.span(value)}, 0) catch unreachable;
+    }
+
+    /// Saves the tokenless URL and selects manual mode as one settings batch.
+    pub fn saveManual(url: [:0]const u8) bool {
+        var batch = open() catch return false;
+        defer batch.deinit();
+        gio.Settings.delay(batch.settings);
+        if (gio.Settings.setString(batch.settings, key_manual_url, url) == 0 or !batch.writeMode(.manual)) {
+            gio.Settings.revert(batch.settings);
+            return false;
+        }
+        gio.Settings.apply(batch.settings);
+        return true;
+    }
+
+    /// Returns whether the chosen connection is saved for the next start.
+    pub fn readRemember(self: *const Store) bool {
+        return self.remember_available and gio.Settings.getBoolean(self.settings, key_remember) != 0;
+    }
+
+    /// Stores whether the chosen connection is saved for the next start.
+    pub fn writeRemember(self: *const Store, enabled: bool) void {
+        if (self.remember_available) _ = gio.Settings.setBoolean(self.settings, key_remember, @intFromBool(enabled));
+    }
+};
+
+/// Builds `<install prefix>/share/glib-2.0/schemas` from the executable path.
+fn installedSchemaDirectory() ![:0]u8 {
+    const executable = glib.fileReadLink("/proc/self/exe", null) orelse return error.NoExecutablePath;
+    defer glib.free(executable);
+    const bin = std.fs.path.dirname(std.mem.span(executable)) orelse return error.NoExecutableDirectory;
+    const prefix = std.fs.path.dirname(bin) orelse return error.NoInstallPrefix;
+    return std.fmt.allocPrintSentinel(std.heap.page_allocator, "{s}/share/glib-2.0/schemas", .{prefix}, 0);
+}

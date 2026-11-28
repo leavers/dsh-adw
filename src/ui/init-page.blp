@@ -2,6 +2,21 @@ using Gtk 4.0;
 using Adw 1;
 translation-domain "dsh-adw";
 
+menu init_menu {
+  section {
+    item {
+      custom: "theme_selector";
+    }
+  }
+
+  section {
+    item {
+      label: _("Preferences");
+      action: "page.preferences";
+    }
+  }
+}
+
 template $DshAdwInitPage: Adw.Bin {
   hexpand: true;
   vexpand: true;
@@ -21,16 +36,11 @@ template $DshAdwInitPage: Adw.Bin {
           icon-name: "view-more-symbolic";
           tooltip-text: _("View Menu");
 
-          popover: Popover {
-            child: Box {
-              orientation: vertical;
-              margin-top: 10;
-              margin-bottom: 10;
-              margin-start: 10;
-              margin-end: 10;
+          popover: PopoverMenu {
+            menu-model: init_menu;
 
-              $DshAdwThemeSelector {}
-            };
+            [theme_selector]
+            $DshAdwThemeSelector {}
           };
         }
       }
@@ -44,6 +54,7 @@ template $DshAdwInitPage: Adw.Bin {
             title: _("dsh web URL");
             show-apply-button: true;
             input-purpose: url;
+            sensitive: bind template.idle;
             apply => $on_url_applied();
             entry-activated => $on_url_applied();
 
@@ -80,6 +91,7 @@ template $DshAdwInitPage: Adw.Bin {
             subtitle: _("Install a private copy of Node.js and dsh inside dsh-adw");
             activatable: true;
             activated => $on_builtin_activated();
+            sensitive: bind template.idle;
 
             [prefix]
             Image {

@@ -17,6 +17,10 @@
         runs the runtime that dsh-adw installed itself.
       </description>
     </key>
+    <key name="remember-connection" type="b">
+      <default>false</default>
+      <summary>Last state of Set as Default on the connection page</summary>
+    </key>
     <key name="manual-url" type="s">
       <default>''</default>
       <summary>URL of the manual connection</summary>
@@ -24,6 +28,22 @@
         Base URL of a remote dsh web instance, stored without the launch token
         so the connection relies on the session cookie that dsh-adw keeps.
       </description>
+    </key>
+    <key name="use-custom-fonts" type="b">
+      <default>false</default>
+      <summary>Use custom fonts for web pages</summary>
+    </key>
+    <key name="serif-font" type="s">
+      <default>'Serif 12'</default>
+      <summary>Serif font description</summary>
+    </key>
+    <key name="sans-serif-font" type="s">
+      <default>'Sans 12'</default>
+      <summary>Sans-serif font description</summary>
+    </key>
+    <key name="monospace-font" type="s">
+      <default>'Monospace 10'</default>
+      <summary>Monospace font description</summary>
     </key>
   </schema>
 </schemalist>

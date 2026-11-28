@@ -9,6 +9,8 @@ template $DshAdwWindow: Adw.ApplicationWindow {
   icon-name: "io.github.leavers.DshAdw";
 
   content: Adw.ViewStack stack {
+    enable-transitions: true;
+
     Adw.ViewStackPage {
       name: "loading";
 
@@ -31,6 +33,8 @@ template $DshAdwWindow: Adw.ApplicationWindow {
       name: "webview";
 
       child: $DshAdwChrome {
+        zoom-percent: bind web_view.zoom-percent;
+
         $DshAdwWebView web_view {
           title-changed => $on_title();
         }

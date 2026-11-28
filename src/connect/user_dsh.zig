@@ -364,11 +364,18 @@ pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8) !Spawned 
     const launcher = gio.SubprocessLauncher.new(.{});
     defer gobject.Object.unref(@ptrCast(@alignCast(launcher)));
     gio.SubprocessLauncher.setStdinFilePath(launcher, "/dev/null");
+    // stderr shares stdout's descriptor: two separate ones would each start at
+    // offset 0 of the same file and overwrite each other's lines.
+    gio.SubprocessLauncher.setFlags(launcher, .{ .stderr_merge = true });
     gio.SubprocessLauncher.setStdoutFilePath(launcher, path);
-    gio.SubprocessLauncher.setStderrFilePath(launcher, path);
     gio.SubprocessLauncher.setChildSetup(launcher, @ptrCast(&detachSession), null, null);
 
-    const argv = [_]?[*:0]const u8{ "dsh", "web", "--no-open", null };
+    // The URL is read back out of this log, so a line left by an earlier run
+    // would be reported as a successful start of a server that never ran.
+    if (glib.fileSetContents(path, "", 0, null) == 0) return error.SpawnFailed;
+    // Port 0 lets the kernel pick: 3080 often belongs to something else, and
+    // `dsh web` exits when its default port is taken.
+    const argv = [_]?[*:0]const u8{ "dsh", "web", "--no-open", "--port", "0", null };
     const process = gio.SubprocessLauncher.spawnv(launcher, @ptrCast(&argv), null) orelse return error.SpawnFailed;
     defer gobject.Object.unref(@ptrCast(@alignCast(process)));
     const identifier = gio.Subprocess.getIdentifier(process) orelse return error.SpawnFailed;
@@ -386,4 +393,24 @@ fn detachSession(_: ?*anyopaque) callconv(.c) void {
 /// Sends `SIGTERM` to a daemon that this application started.
 pub fn stop(pid: i32) void {
     std.posix.kill(pid, std.posix.SIG.TERM) catch {};
+}
+
+/// Returns whether the daemon is still running. Dropping the `GSubprocess`
+/// reaps the child, so an exited process leaves no `/proc` entry behind.
+/// shortcut: a reused pid reads as alive, which only costs the full timeout
+/// before the `NoDaemonUrl` fallback discovers the real instance.
+pub fn isRunning(pid: i32) bool {
+    const path = std.fmt.allocPrintSentinel(std.heap.page_allocator, "/proc/{d}/stat", .{pid}, 0) catch return false;
+    defer std.heap.page_allocator.free(path);
+    var contents: [*]u8 = undefined;
+    var length: usize = 0;
+    if (glib.fileGetContents(path, &contents, &length, null) == 0) return false;
+    defer glib.free(contents);
+    const close = std.mem.lastIndexOfScalar(u8, contents[0..length], ')') orelse return false;
+    return close + 2 < length and contents[close + 2] != 'Z';
+}
+
+test "isRunning reads the process state" {
+    try std.testing.expect(isRunning(@intCast(std.os.linux.getpid())));
+    try std.testing.expect(!isRunning(-1));
 }

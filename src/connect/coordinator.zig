@@ -8,7 +8,7 @@ const builtin_dsh = @import("builtin_dsh.zig");
 const cookie = @import("cookie.zig");
 const i18n = @import("../i18n.zig");
 const probe = @import("probe.zig");
-const settings = @import("settings.zig");
+const settings = @import("../preferences/settings.zig");
 const url = @import("url.zig");
 const user_dsh = @import("user_dsh.zig");
 
@@ -89,20 +89,45 @@ pub fn userDsh() Failure!Link {
     }
     if (try user_dsh.findInstance(allocator)) |instance| {
         defer instance.deinit(allocator);
-        const minted = try mintFromDefaultHome(instance.url);
-        return .{ .uri = try copy(instance.url), .cookie = minted };
+        return attachTo(instance);
     }
     const log_path = user_dsh.logPath(allocator) catch return error.SpawnFailed;
     defer allocator.free(log_path);
     const spawned = user_dsh.spawnDetached(allocator, log_path) catch return error.SpawnFailed;
-    const uri = waitForDaemon(log_path) catch {
-        user_dsh.stop(spawned.pid);
-        spawned.deinit(allocator);
-        return error.SpawnFailed;
+    const uri = waitForDaemon(log_path, spawned.pid) catch |failure| switch (failure) {
+        // The process kept running but never printed its URL: locate the
+        // listener it opened and mint the cookie from the shared secret.
+        error.NoDaemonUrl => {
+            const instance = (user_dsh.findInstance(allocator) catch null) orelse {
+                user_dsh.stop(spawned.pid);
+                spawned.deinit(allocator);
+                return error.SpawnFailed;
+            };
+            defer instance.deinit(allocator);
+            const link = attachTo(instance) catch |err| {
+                user_dsh.stop(spawned.pid);
+                spawned.deinit(allocator);
+                return err;
+            };
+            if (daemon) |previous| previous.deinit(allocator);
+            daemon = spawned;
+            return link;
+        },
+        error.DaemonExited => {
+            spawned.deinit(allocator);
+            return error.SpawnFailed;
+        },
     };
     if (daemon) |previous| previous.deinit(allocator);
     daemon = spawned;
     return .{ .uri = uri };
+}
+
+/// Builds a link for a running default instance: its URL plus a cookie minted
+/// from the shared secret, since a running server never reveals its token.
+fn attachTo(instance: user_dsh.Instance) Failure!Link {
+    const minted = try mintFromDefaultHome(instance.url);
+    return .{ .uri = try copy(instance.url), .cookie = minted };
 }
 
 /// Runs the private runtime, installing it first when it is missing.
@@ -135,14 +160,24 @@ fn mintFromDefaultHome(target: [:0]const u8) Failure!cookie.Minted {
         error.NoCookie;
 }
 
-/// Waits for a detached daemon to print its URL.
-fn waitForDaemon(path: [:0]const u8) Failure![:0]u8 {
+/// Why a spawned daemon produced no URL.
+const WaitError = error{
+    /// The process is gone without printing a URL.
+    DaemonExited,
+    /// The process is still running but printed no URL before the timeout.
+    NoDaemonUrl,
+};
+
+/// Waits for a detached daemon to print its URL, giving up as soon as the
+/// process is gone: a failed start would otherwise spin for the full timeout.
+fn waitForDaemon(path: [:0]const u8, pid: i32) WaitError![:0]u8 {
     var attempt: u32 = 0;
     while (attempt < spawn_attempts) : (attempt += 1) {
         if (user_dsh.readDaemonUrl(allocator, path) catch null) |found| return found;
+        if (!user_dsh.isRunning(pid)) return error.DaemonExited;
         glib.usleep(poll_interval_us);
     }
-    return error.SpawnFailed;
+    return error.NoDaemonUrl;
 }
 
 /// Copies a NUL-terminated string with the page allocator.

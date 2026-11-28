@@ -10,7 +10,7 @@ const actions = @import("actions.zig");
 const builtin_dsh = @import("connect/builtin_dsh.zig");
 const coordinator = @import("connect/coordinator.zig");
 const job = @import("connect/job.zig");
-const settings = @import("connect/settings.zig");
+const settings = @import("preferences/settings.zig");
 const user_dsh = @import("connect/user_dsh.zig");
 const i18n = @import("i18n.zig");
 const template = @import("host/template.zig");
@@ -52,8 +52,6 @@ pub const InitPage = extern struct {
         builtin_progress: ?*gtk.ProgressBar = null,
         /// GSettings store persisting default mode and manual URL.
         store: ?*settings.Store = null,
-        /// Whether the URL entry row has requested initial focus on first map.
-        focused: bool = false,
         /// Whether the chosen connection mode should be saved as the default.
         remember: bool = false,
         /// Active connection mode, or `.idle` when no attempt is running.
@@ -98,7 +96,7 @@ pub const InitPage = extern struct {
                 Self,
                 bool,
                 .{
-                    .default = false,
+                    .default = target == .idle,
                     .accessor = gobject.ext.typedAccessor(Self, bool, .{
                         .getter = struct {
                             /// Reports whether the page is busy with the target mode.
@@ -116,6 +114,8 @@ pub const InitPage = extern struct {
     pub const properties = struct {
         /// Whether the chosen connection should be saved as default.
         pub const remember = C.boolProperty("remember", "remember");
+        /// True while no connection attempt is running.
+        pub const idle = busyProperty("idle", .idle);
 
         /// Whether a manual URL connection attempt is currently active.
         pub const @"url-busy" = busyProperty("url-busy", .manual);
@@ -149,8 +149,10 @@ pub const InitPage = extern struct {
         class.bindTemplateCallback("on_url_applied", &onUrlApplied);
         class.bindTemplateCallback("on_default_activated", &onDefaultActivated);
         class.bindTemplateCallback("on_builtin_activated", &onBuiltinActivated);
+        gtk.Widget.Class.installAction(class.as(gtk.Widget.Class), "page.preferences", null, &onPreferences);
         gobject.ext.registerProperties(class, &.{
             properties.remember.impl,
+            properties.idle.impl,
             properties.@"url-busy".impl,
             properties.@"default-busy".impl,
             properties.@"builtin-busy".impl,
@@ -189,6 +191,11 @@ pub const InitPage = extern struct {
         gobject.Object.unref(@ptrCast(@alignCast(group)));
     }
 
+    /// Forwards the menu's Preferences item to the window action.
+    fn onPreferences(widget_: *gtk.Widget, _: [*:0]const u8, _: ?*glib.Variant) callconv(.c) void {
+        _ = gtk.Widget.activateAction(widget_, "win.preferences", null);
+    }
+
     /// Shows a failure message reported by another component.
     fn onShowError(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
@@ -196,13 +203,10 @@ pub const InitPage = extern struct {
         self.showError(std.mem.span(glib.Variant.getString(value, null)));
     }
 
-    /// Focuses the URL entry the first time the page is shown.
+    /// Focuses the URL entry each time the page is shown.
     fn onMap(target: *gtk.Widget, data: *Self) callconv(.c) void {
         _ = target;
-        const page = private(data);
-        if (page.focused) return;
-        page.focused = true;
-        if (page.url_row) |row| _ = adw.EntryRow.grabFocusWithoutSelecting(row);
+        if (private(data).url_row) |row| _ = adw.EntryRow.grabFocusWithoutSelecting(row);
     }
 
     /// Reports a failure the page could not handle itself.
@@ -222,7 +226,7 @@ pub const InitPage = extern struct {
         };
         const data = private(self);
         data.store = store;
-        const enabled = store.readMode() != .none;
+        const enabled = store.readRemember();
         if (data.remember != enabled) {
             data.remember = enabled;
             C.as(self, gobject.Object).notifyByPspec(properties.remember.impl.param_spec);
@@ -244,7 +248,7 @@ pub const InitPage = extern struct {
         };
         gtk.Widget.setSensitive(
             gobject.ext.as(gtk.Widget, row),
-            @intFromBool(hint == null),
+            @intFromBool(hint == null and private(self).busy == .idle),
         );
         if (hint) |text| {
             adw.ActionRow.setSubtitle(row, text);
@@ -257,8 +261,11 @@ pub const InitPage = extern struct {
     fn onUrlApplied(row: *adw.EntryRow, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const text = std.mem.span(gtk.Editable.getText(gobject.ext.as(gtk.Editable, row)));
-        if (text.len == 0) return;
-        const copy = std.fmt.allocPrintSentinel(allocator, "{s}", .{text}, 0) catch return;
+        if (text.len == 0 or private(self).busy != .idle) return;
+        const copy = allocator.dupeSentinel(u8, text, 0) catch {
+            self.report(error.OutOfMemory, .manual);
+            return;
+        };
         self.begin(.manual);
         job.start(self.widget(), self, .{ .manual = copy }, &onOutcome, null);
     }
@@ -266,6 +273,7 @@ pub const InitPage = extern struct {
     /// Starts attaching to the default dsh web.
     fn onDefaultActivated(_: *adw.ActionRow, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
+        if (private(self).busy != .idle) return;
         self.begin(.user);
         job.start(self.widget(), self, .user, &onOutcome, null);
     }
@@ -273,6 +281,7 @@ pub const InitPage = extern struct {
     /// Starts the built-in runtime, installing it when it is missing.
     fn onBuiltinActivated(_: *adw.ActionRow, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
+        if (private(self).busy != .idle) return;
         self.begin(.builtin);
         job.start(self.widget(), self, .builtin, &onOutcome, &onProgress);
     }
@@ -283,15 +292,17 @@ pub const InitPage = extern struct {
         const prev = data.busy;
         if (prev == next) return;
         data.busy = next;
+        gtk.Widget.actionSetEnabled(self.widget(), "page.preferences", @intFromBool(next == .idle));
+        self.syncPrereq();
         const obj = C.as(self, gobject.Object);
-        if (busyParamSpec(prev)) |pspec| obj.notifyByPspec(pspec);
-        if (busyParamSpec(next)) |pspec| obj.notifyByPspec(pspec);
+        obj.notifyByPspec(busyParamSpec(prev));
+        obj.notifyByPspec(busyParamSpec(next));
     }
 
     /// Returns the ParamSpec controlling the spinner for a busy mode.
-    fn busyParamSpec(busy: Busy) ?*gobject.ParamSpec {
+    fn busyParamSpec(busy: Busy) *gobject.ParamSpec {
         return switch (busy) {
-            .idle => null,
+            .idle => properties.idle.impl.param_spec,
             .manual => properties.@"url-busy".impl.param_spec,
             .user => properties.@"default-busy".impl.param_spec,
             .builtin => properties.@"builtin-busy".impl.param_spec,
@@ -301,7 +312,7 @@ pub const InitPage = extern struct {
     /// Marks one attempt as running and shows its spinner.
     fn begin(self: *Self, busy: Busy) void {
         const data = private(self);
-        if (data.busy != .idle) return;
+        std.debug.assert(data.busy == .idle);
         self.setBusy(busy);
         if (data.url_row) |row| gtk.Widget.removeCssClass(gobject.ext.as(gtk.Widget, row), "error");
         if (busy == .builtin) self.startPulse();
@@ -311,32 +322,35 @@ pub const InitPage = extern struct {
     fn onOutcome(data: ?*anyopaque, outcome: *const job.Outcome) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const busy = private(self).busy;
-        self.end();
+        self.stopPulse();
         switch (outcome.*) {
             .link => |link| self.finish(link, busy),
-            .failed => |failure| self.report(failure, busy),
+            .failed => |failure| {
+                self.setBusy(.idle);
+                self.report(failure, busy);
+            },
         }
-    }
-
-    /// Clears the running indicator of the current attempt.
-    fn end(self: *Self) void {
-        self.setBusy(.idle);
-        self.stopPulse();
     }
 
     /// Stores the choice and hands the link to the window.
     fn finish(self: *Self, link: coordinator.Link, busy: Busy) void {
         defer link.deinit();
         const data = private(self);
-        const enabled = data.remember;
-        if (data.store) |store| {
-            store.writeMode(if (enabled) modeOf(busy) else .none);
-            if (enabled) {
-                if (link.clean) |clean| store.writeManualUrl(clean);
+        if (gtk.Widget.getRoot(self.widget()) == null) return;
+        if (data.remember) {
+            if (data.store) |store| {
+                if (link.clean) |clean| {
+                    _ = settings.Store.saveManual(clean);
+                } else {
+                    _ = store.writeMode(modeOf(busy));
+                }
             }
         }
         const pair = link.cookiePair();
         defer if (pair) |value| allocator.free(value);
+        // The page survives the switch now, so it must return to idle before the
+        // window can show it again.
+        self.setBusy(.idle);
         signals.linked.impl.emit(self, null, .{ pair orelse "", link.uri }, null);
     }
 
@@ -415,6 +429,8 @@ pub const InitPage = extern struct {
             self.stopPulse();
             const data = private(self);
             if (data.store) |store| {
+                store.writeRemember(data.remember);
+                gio.Settings.sync();
                 store.deinit();
                 allocator.destroy(store);
                 data.store = null;

@@ -1,4 +1,7 @@
 //! Minimal WebKitGTK 6 ABI used by the web view.
+
+const gdk = @import("gdk");
+
 /// Opaque `WebKitNetworkSession` instance.
 pub const NetworkSession = opaque {};
 /// Opaque `WebKitNavigationAction` passed to `decide-policy`.
@@ -9,11 +12,19 @@ pub const URIRequest = opaque {};
 pub const WebView = opaque {};
 /// Opaque `WebKitCookieManager` associated with a network session.
 pub const CookieManager = opaque {};
+/// Opaque `WebKitUserContentManager` instance.
+pub const UserContentManager = opaque {};
+/// Opaque `WebKitUserStyleSheet` instance.
+pub const UserStyleSheet = opaque {};
 
 /// `WEBCookiePersistentStorage` value for a SQLite cookie database.
 pub const persistent_storage_sqlite: c_int = 1;
 /// `WebKitCookiePolicy` value that stores every cookie offered.
 pub const policy_accept_always: c_int = 0;
+/// `WebKitUserStyleLevel` value whose rules override the page's own.
+pub const user_style_level_user: c_int = 0;
+/// `WebKitUserContentInjectedFrames` value that skips nested frames.
+pub const inject_top_frame: c_int = 1;
 
 /// Creates a WebKit network session with explicit data and cache directories.
 pub extern fn webkit_network_session_new(
@@ -23,13 +34,39 @@ pub extern fn webkit_network_session_new(
 
 /// Returns the GType of WebKitWebView.
 pub extern fn webkit_web_view_get_type() usize;
-
+/// Sets the background drawn when the page does not supply one.
+pub extern fn webkit_web_view_set_background_color(web_view: *WebView, color: *const gdk.RGBA) void;
 /// Loads a URI in a WebKit view.
 pub extern fn webkit_web_view_load_uri(web_view: *WebView, uri: [*:0]const u8) void;
 /// Reloads the current document.
 pub extern fn webkit_web_view_reload(web_view: *WebView) void;
+/// Reloads the current document, ignoring cached responses.
+pub extern fn webkit_web_view_reload_bypass_cache(web_view: *WebView) void;
+/// Returns the current page zoom factor.
+pub extern fn webkit_web_view_get_zoom_level(web_view: *WebView) f64;
+/// Sets the page zoom factor.
+pub extern fn webkit_web_view_set_zoom_level(web_view: *WebView, zoom_level: f64) void;
 /// Returns the current document title.
 pub extern fn webkit_web_view_get_title(web_view: *WebView) ?[*:0]const u8;
+/// Returns the mutable `WebKitSettings` of a view.
+pub extern fn webkit_web_view_get_settings(web_view: *WebView) *anyopaque;
+/// Converts a point font size into the pixel size WebKit settings expect.
+pub extern fn webkit_settings_font_size_to_pixels(points: c_uint) c_uint;
+
+/// Returns the manager that owns a view's user styles and scripts.
+pub extern fn webkit_web_view_get_user_content_manager(web_view: *WebView) *UserContentManager;
+/// Creates a style sheet injected at the user level of every loaded page.
+pub extern fn webkit_user_style_sheet_new(
+    source: [*:0]const u8,
+    injected_frames: c_int,
+    level: c_int,
+    allow_list: ?[*:null]?[*:0]const u8,
+    block_list: ?[*:null]?[*:0]const u8,
+) *UserStyleSheet;
+/// Adds a style sheet for pages loaded next; the manager keeps its own reference.
+pub extern fn webkit_user_content_manager_add_style_sheet(manager: *UserContentManager, sheet: *UserStyleSheet) void;
+/// Drops a reference taken by `webkit_user_style_sheet_new`.
+pub extern fn webkit_user_style_sheet_unref(sheet: *UserStyleSheet) void;
 
 /// Returns the cookie manager of a network session.
 pub extern fn webkit_network_session_get_cookie_manager(session: *NetworkSession) *CookieManager;
