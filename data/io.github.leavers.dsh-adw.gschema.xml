@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
-  <schema id="io.github.leavers.DshAdw" path="/io/github/leavers/DshAdw/">
+  <schema id="io.github.leavers.dsh-adw" path="/io/github/leavers/dsh-adw/">
     <key name="default-mode" type="s">
       <default>'none'</default>
       <choices>

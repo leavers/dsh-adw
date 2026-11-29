@@ -31,8 +31,8 @@ pub const PreferencesDialog = extern struct {
     /// GObject class struct generated for `PreferencesDialog`.
     pub const Class = C.Class(classInit);
 
-    /// Registers and returns the `DshAdwPreferencesDialog` GType.
-    pub const getGObjectType = C.defineClass("DshAdwPreferencesDialog", &init, &.{});
+    /// Registers and returns the `dsh-adw-preferences-dialog` GType.
+    pub const getGObjectType = C.defineClass("dsh-adw-preferences-dialog", &init, &.{});
 
     /// Per-instance private state registered with GType.
     const Private = struct {

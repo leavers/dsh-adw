@@ -48,8 +48,8 @@ pub const Window = extern struct {
     /// Private state accessor for `Self` instances.
     const private = C.private;
 
-    /// Registers and returns the `DshAdwWindow` GType.
-    pub const getGObjectType = C.defineClass("DshAdwWindow", &init, &.{});
+    /// Registers and returns the `dsh-adw-window` GType.
+    pub const getGObjectType = C.defineClass("dsh-adw-window", &init, &.{});
 
     /// GObject class struct generated for `Window`.
     pub const Class = C.Class(classInit);
@@ -67,7 +67,7 @@ pub const Window = extern struct {
         inline for (template_children) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
-        class.bindTemplateCallback("on_title", &onTitle);
+        class.bindTemplateCallback("on_title_changed", &onTitleChanged);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
@@ -277,7 +277,7 @@ pub const Window = extern struct {
     }
 
     /// Synchronizes the window title with the web view title.
-    fn onTitle(_: *WebView, title: [*:0]const u8, data: ?*anyopaque) callconv(.c) void {
+    fn onTitleChanged(_: *WebView, title: [*:0]const u8, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         gtk.Window.setTitle(self.native(), title);
     }

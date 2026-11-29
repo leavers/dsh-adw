@@ -55,7 +55,7 @@ pub const Mode = enum {
 
 /// Reads and writes the application settings.
 pub const Store = struct {
-    /// Underlying GSettings instance for `io.github.leavers.DshAdw`.
+    /// Underlying GSettings instance for `io.github.leavers.dsh-adw`.
     settings: *gio.Settings,
     /// Whether the schema carries the custom-font keys.
     fonts_available: bool,

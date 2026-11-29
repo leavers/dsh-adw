@@ -47,8 +47,8 @@ pub const Application = extern struct {
     /// Private state accessor for `Self` instances.
     const private = C.private;
 
-    /// Registers and returns the `DshAdwApplication` GType.
-    pub const getGObjectType = C.defineClass("DshAdwApplication", &init, &.{});
+    /// Registers and returns the `dsh-adw-application` GType.
+    pub const getGObjectType = C.defineClass("dsh-adw-application", &init, &.{});
 
     /// GObject class struct generated for `Application`.
     pub const Class = C.Class(classInit);
