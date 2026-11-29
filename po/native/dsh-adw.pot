@@ -33,7 +33,7 @@ msgstr ""
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:224 src/init_page.zig:247
+#: src/connect/coordinator.zig:224 src/init_page.zig:241
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
@@ -61,35 +61,35 @@ msgstr ""
 msgid "Not enough memory."
 msgstr ""
 
-#: src/init_page.zig:246
+#: src/init_page.zig:240
 msgid "Install dsh to use this option."
 msgstr ""
 
-#: src/init_page.zig:256
+#: src/init_page.zig:250
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr ""
 
-#: src/init_page.zig:380
+#: src/init_page.zig:373
 msgid "Locating the Node.js release…"
 msgstr ""
 
-#: src/init_page.zig:381
+#: src/init_page.zig:374
 msgid "Downloading Node.js…"
 msgstr ""
 
-#: src/init_page.zig:382
+#: src/init_page.zig:375
 msgid "Unpacking Node.js…"
 msgstr ""
 
-#: src/init_page.zig:383
+#: src/init_page.zig:376
 msgid "Installing dsh…"
 msgstr ""
 
-#: src/init_page.zig:384
+#: src/init_page.zig:377
 msgid "Finishing the installation…"
 msgstr ""
 
-#: src/init_page.zig:394
+#: src/init_page.zig:387
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
@@ -105,8 +105,7 @@ msgstr ""
 msgid "Could not save the startup settings."
 msgstr ""
 
-#: src/ui/chrome.blp:20 src/ui/init-page.blp:14
-#: src/ui/preferences-dialog.blp:10
+#: src/ui/chrome.blp:20 src/ui/preferences-dialog.blp:10
 msgid "Preferences"
 msgstr ""
 
@@ -114,23 +113,27 @@ msgstr ""
 msgid "Switch Connection…"
 msgstr ""
 
-#: src/ui/chrome.blp:59
+#: src/ui/chrome.blp:32 src/ui/init-page.blp:14
+msgid "About dsh-adw"
+msgstr ""
+
+#: src/ui/chrome.blp:66
 msgid "Reload (F5)"
 msgstr ""
 
-#: src/ui/chrome.blp:66 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:73 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:83
+#: src/ui/chrome.blp:90
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:95 src/ui/chrome.blp:103
+#: src/ui/chrome.blp:102 src/ui/chrome.blp:110
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:109
+#: src/ui/chrome.blp:116
 msgid "Zoom In"
 msgstr ""
 
@@ -222,27 +225,35 @@ msgstr ""
 msgid "Automatic"
 msgstr ""
 
-#: src/ui/theme-selector.blp:41
+#: src/ui/theme-selector.blp:56
 msgid "Light"
 msgstr ""
 
-#: src/ui/theme-selector.blp:56
+#: src/ui/theme-selector.blp:86
 msgid "Dark"
 msgstr ""
 
-#: src/window.zig:253
+#: src/window.zig:249
+msgid "DeepSeek Harness wrapped with libadwaita."
+msgstr ""
+
+#: src/window.zig:256
+msgid "Zig GObject bindings"
+msgstr ""
+
+#: src/window.zig:280
 msgid "Stop the dsh web you started?"
 msgstr ""
 
-#: src/window.zig:254
+#: src/window.zig:281
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 
-#: src/window.zig:257
+#: src/window.zig:284
 msgid "_Keep Running"
 msgstr ""
 
-#: src/window.zig:258
+#: src/window.zig:285
 msgid "_Stop Server"
 msgstr ""

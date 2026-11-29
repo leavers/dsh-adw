@@ -4,9 +4,11 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
+const build_options = @import("build_options");
 const actions = @import("actions.zig");
 const coordinator = @import("connect/coordinator.zig");
 const job = @import("connect/job.zig");
+const names = @import("names.zig");
 const settings = @import("preferences/settings.zig");
 const i18n = @import("i18n.zig");
 const InitPage = @import("init_page.zig").InitPage;
@@ -16,6 +18,8 @@ const WebView = @import("web/web_view.zig").WebView;
 const template = @import("host/template.zig");
 
 const allocator = std.heap.page_allocator;
+
+const developers = [_]?[*:0]const u8{ "Leavers", null };
 
 /// Main application window hosting the connection init page and WebView stack.
 pub const Window = extern struct {
@@ -110,6 +114,7 @@ pub const Window = extern struct {
         });
         actions.add(Self, self, map, .{ .name = "start-connection", .callback = &onStart });
         actions.add(Self, self, map, .{ .name = "preferences", .callback = &onPreferences });
+        actions.add(Self, self, map, .{ .name = "about", .callback = &onAbout });
         const fullscreen = gio.PropertyAction.new("fullscreen", @ptrCast(@alignCast(self)), "fullscreened");
         map.addAction(gobject.ext.as(gio.Action, fullscreen));
         fullscreen.unref();
@@ -227,6 +232,28 @@ pub const Window = extern struct {
         const object = gobject.ext.as(gobject.Object, dialog);
         _ = gobject.Object.refSink(object);
         defer gobject.Object.unref(object);
+        adw.Dialog.present(gobject.ext.as(adw.Dialog, dialog), self.widget());
+    }
+
+    /// Presents the About dialog modally within the current window.
+    fn onAbout(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        if (adw.ApplicationWindow.getVisibleDialog(C.as(self, adw.ApplicationWindow)) != null) return;
+        const dialog = adw.AboutDialog.new();
+        const object = gobject.ext.as(gobject.Object, dialog);
+        _ = gobject.Object.refSink(object);
+        defer gobject.Object.unref(object);
+        adw.AboutDialog.setApplicationName(dialog, "dsh-adw");
+        adw.AboutDialog.setApplicationIcon(dialog, names.app_id);
+        adw.AboutDialog.setVersion(dialog, build_options.version);
+        adw.AboutDialog.setComments(dialog, i18n._("DeepSeek Harness wrapped with libadwaita."));
+        adw.AboutDialog.setDeveloperName(dialog, "Leavers");
+        adw.AboutDialog.setDevelopers(dialog, @ptrCast(@constCast(&developers)));
+        adw.AboutDialog.setWebsite(dialog, "https://github.com/leavers/dsh-adw");
+        adw.AboutDialog.setIssueUrl(dialog, "https://github.com/leavers/dsh-adw/issues");
+        adw.AboutDialog.setCopyright(dialog, "© 2026 Leavers");
+        adw.AboutDialog.setLicenseType(dialog, gtk.License.mit_x11);
+        adw.AboutDialog.addLegalSection(dialog, i18n._("Zig GObject bindings"), "© 2025 Jeffrey C. Ollie", gtk.License.mit_x11, null);
         adw.Dialog.present(gobject.ext.as(adw.Dialog, dialog), self.widget());
     }
 

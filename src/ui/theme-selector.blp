@@ -25,14 +25,29 @@ template $dsh-adw-theme-selector: Gtk.Box {
       name: "auto";
       tooltip: _("Automatic");
 
-      child: Box {
+      child: Overlay {
         halign: center;
         valign: center;
 
-        styles [
-          "theme-choice",
-          "auto",
-        ]
+        Box {
+          styles [
+            "theme-choice",
+            "auto",
+          ]
+        }
+
+        [overlay]
+        Image {
+          icon-name: "object-select-symbolic";
+          halign: end;
+          valign: end;
+          margin-end: 2;
+          margin-bottom: 2;
+
+          styles [
+            "theme-check",
+          ]
+        }
       };
     }
 
@@ -40,14 +55,29 @@ template $dsh-adw-theme-selector: Gtk.Box {
       name: "light";
       tooltip: _("Light");
 
-      child: Box {
+      child: Overlay {
         halign: center;
         valign: center;
 
-        styles [
-          "theme-choice",
-          "light",
-        ]
+        Box {
+          styles [
+            "theme-choice",
+            "light",
+          ]
+        }
+
+        [overlay]
+        Image {
+          icon-name: "object-select-symbolic";
+          halign: end;
+          valign: end;
+          margin-end: 2;
+          margin-bottom: 2;
+
+          styles [
+            "theme-check",
+          ]
+        }
       };
     }
 
@@ -55,14 +85,29 @@ template $dsh-adw-theme-selector: Gtk.Box {
       name: "dark";
       tooltip: _("Dark");
 
-      child: Box {
+      child: Overlay {
         halign: center;
         valign: center;
 
-        styles [
-          "theme-choice",
-          "dark",
-        ]
+        Box {
+          styles [
+            "theme-choice",
+            "dark",
+          ]
+        }
+
+        [overlay]
+        Image {
+          icon-name: "object-select-symbolic";
+          halign: end;
+          valign: end;
+          margin-end: 2;
+          margin-bottom: 2;
+
+          styles [
+            "theme-check",
+          ]
+        }
       };
     }
   }

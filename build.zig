@@ -9,6 +9,25 @@ const blueprint_names = [_][]const u8{
     "preferences-dialog",
 };
 
+/// Reads the package version from the manifest for the About dialog.
+fn manifestVersion(b: *std.Build) [:0]const u8 {
+    var diagnostics: std.zon.parse.Diagnostics = undefined;
+    const manifest = std.zon.parse.fromSlice(struct {
+        /// Package version reported by the About dialog.
+        version: [:0]const u8,
+    }, .{
+        .gpa = b.allocator,
+        .arena = b.allocator,
+        .source = @embedFile("build.zig.zon"),
+        .diagnostics = &diagnostics,
+        .ignore_unknown_fields = true,
+    }) catch {
+        diagnostics.log("build.zig.zon");
+        @panic("Cannot read build.zig.zon");
+    };
+    return manifest.version;
+}
+
 /// Adds the GObject binding modules used by the application.
 fn addGObjectImports(module: *std.Build.Module, dependency: *std.Build.Dependency) void {
     inline for (.{ .{ "glib", "glib2" }, .{ "gobject", "gobject2" }, .{ "gio", "gio2" } }) |binding| {
@@ -138,6 +157,9 @@ pub fn build(b: *std.Build) void {
     module.addImport("webkit_abi", webkit);
     module.addImport("soup_abi", soup);
     module.addAnonymousImport("native_resources", .{ .root_source_file = addNativeResources(b) });
+    const build_options = b.addOptions();
+    build_options.addOption([:0]const u8, "version", manifestVersion(b));
+    module.addOptions("build_options", build_options);
     module.linkSystemLibrary("webkitgtk-6.0", .{});
     module.linkSystemLibrary("libsoup-3.0", .{});
 

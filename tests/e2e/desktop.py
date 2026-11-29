@@ -13,6 +13,11 @@ SHELL = "org.gnome.Shell"
 SHELL_PROPERTIES = (SHELL, "/org/gnome/Shell", "org.freedesktop.DBus.Properties")
 DISPLAY = "org.gnome.Mutter.DisplayConfig"
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
+SCREENSHOT = (
+    f"{SHELL}.Screenshot",
+    "/org/gnome/Shell/Screenshot",
+    f"{SHELL}.Screenshot",
+)
 
 
 def call(bus, endpoint, method, *payload):
@@ -111,6 +116,13 @@ class Desktop:
         """Press and release a keysym on the test desktop."""
         for pressed in (True, False):
             self.notify("NotifyKeyboardKeysym", "ub", keysym, pressed)
+
+    def screenshot(self, path):
+        """Save the test desktop to `path` through the Shell interface."""
+        _, saved = call(
+            self.session, SCREENSHOT, "Screenshot", "bbs", False, False, path
+        )
+        return saved
 
     def get(self, node, query, *args):
         """Query an accessibility object."""

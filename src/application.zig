@@ -1,5 +1,6 @@
 const std = @import("std");
 const adw = @import("adw");
+const gdk = @import("gdk");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
@@ -21,6 +22,7 @@ const zoom_out_accels = [_]?[*:0]const u8{ "<Control>minus", "<Control>KP_Subtra
 const zoom_reset_accels = [_]?[*:0]const u8{ "<Control>0", "<Control>KP_0", null };
 const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
 const close_accels = [_]?[*:0]const u8{ "<control>w", null };
+const about_accels = [_]?[*:0]const u8{ "F1", null };
 
 /// Top-level `Adw.Application` managing resources, actions, and the main window.
 pub const Application = extern struct {
@@ -98,6 +100,7 @@ pub const Application = extern struct {
             return;
         }
         gtk.Window.setDefaultIconName(names.app_id);
+        addIconResourcePath();
         gio.Application.addMainOption(
             gobject.ext.as(gio.Application, self),
             choose_option,
@@ -109,6 +112,13 @@ pub const Application = extern struct {
         );
         self.registerActions();
         self.registerAccels();
+    }
+
+    /// Adds the bundled icon to the icon theme, so the window and About dialog
+    /// resolve it without an installed theme directory.
+    fn addIconResourcePath() void {
+        const display = gdk.Display.getDefault() orelse return;
+        gtk.IconTheme.addResourcePath(gtk.IconTheme.getForDisplay(display), names.resource_icons_path);
     }
 
     /// Presents the window for a plain activation.
@@ -186,6 +196,7 @@ pub const Application = extern struct {
         gtk.Application.setAccelsForAction(app, "win.zoom-reset", @ptrCast(&zoom_reset_accels));
         gtk.Application.setAccelsForAction(app, "win.fullscreen", @ptrCast(&fullscreen_accels));
         gtk.Application.setAccelsForAction(app, "win.close", @ptrCast(&close_accels));
+        gtk.Application.setAccelsForAction(app, "win.about", @ptrCast(&about_accels));
     }
 
     /// Applies the requested color scheme and updates the action state.

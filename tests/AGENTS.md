@@ -7,6 +7,7 @@
 
 ## 2. GNOME E2E
 
+- Capture screenshots with `Desktop.screenshot`, which calls the private Shell's `org.gnome.Shell.Screenshot` interface. Never start Xvfb, Xwayland, or any other X11 tool to inspect the UI.
 - Keep host and Podman launch code in `e2e/runtimes/`. The pytest hook selects a `BaseRuntime`; both backends use `e2e/session.py` and the same scenarios.
 - Run `uv run --locked pytest --e2e-prepare` online to prepare the local Fedora 44 image and runtime caches. Then run `uv run --locked pytest` to test offline with rootless Podman. The `just e2e-prepare` and `just e2e` recipes run the same commands.
 - For host testing, install the native build dependencies, GNOME Shell with headless Wayland support, Bubblewrap, D-Bus, PipeWire, WirePlumber, and AT-SPI. Run `just e2e-prepare --host` online, then `just e2e --host` offline. A private Wayland session and a loopback-only network are required; there is no fallback to the user's session or network.
