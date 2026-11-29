@@ -16,7 +16,7 @@ extract() {
     xargs -0 -r xgettext --language=C --from-code=UTF-8 \
       --keyword=_ --keyword=N_ --keyword=C_:1c,2 \
       --add-comments=Translators --sort-by-file \
-      --package-name=DshAdw \
+      --package-name=dsh-adw \
       -o "$tmp/$domain.pot"
   # Keep the template byte-stable when only the extraction time changed.
   sed -e '/^"POT-Creation-Date:/d' -e 's/charset=CHARSET/charset=UTF-8/' "$tmp/$domain.pot" >"$1"

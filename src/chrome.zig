@@ -48,8 +48,8 @@ pub const Chrome = extern struct {
     /// Private state accessor for `Self` instances.
     const private = C.private;
 
-    /// Registers and returns the `DshAdwChrome` GType.
-    pub const getGObjectType = C.defineClass("DshAdwChrome", C.instanceInit, &.{
+    /// Registers and returns the `dsh-adw-chrome` GType.
+    pub const getGObjectType = C.defineClass("dsh-adw-chrome", C.instanceInit, &.{
         gobject.ext.implement(gtk.Buildable, .{ .init = &buildableInit }),
     });
 
@@ -101,7 +101,7 @@ pub const Chrome = extern struct {
         iface.f_add_child = @ptrCast(&addChild);
     }
 
-    /// Routes widget children declared on DshAdwChrome into its inner overlay.
+    /// Routes widget children declared on dsh-adw-chrome into its inner overlay.
     fn addChild(
         buildable: *gtk.Buildable,
         builder: *gtk.Builder,

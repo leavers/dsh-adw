@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=dsh-adw
+Comment=dsh-adw
+Exec=dsh-adw %u
+Icon=io.github.leavers.dsh-adw
+Terminal=false
+Type=Application
+Categories=Network;Development;
+StartupWMClass=io.github.leavers.dsh-adw

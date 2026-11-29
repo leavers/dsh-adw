@@ -70,8 +70,8 @@ pub const InitPage = extern struct {
     /// Private state accessor for `Self` instances.
     const private = C.private;
 
-    /// Registers and returns the `DshAdwInitPage` GType.
-    pub const getGObjectType = C.defineClass("DshAdwInitPage", &init, &.{});
+    /// Registers and returns the `dsh-adw-init-page` GType.
+    pub const getGObjectType = C.defineClass("dsh-adw-init-page", &init, &.{});
 
     /// GObject class struct generated for `InitPage`.
     pub const Class = C.Class(classInit);

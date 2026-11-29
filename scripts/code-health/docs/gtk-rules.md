@@ -35,7 +35,7 @@ fn buildRow() *gtk.ListBoxRow {
 using Gtk 4.0;
 using Adw 1;
 
-template $DshAdwExample: Adw.Bin {
+template $dsh-adw-example: Adw.Bin {
   child: ListBoxRow {
     child: Button {
       action-name: "win.reload";
@@ -62,7 +62,7 @@ pub const Panel = struct {
     const Self = @This();
     const Private = struct { pub var offset: c_int = 0; };
     const C = template.Common(Self, Private);
-    pub const getGObjectType = C.defineClass("DshAdwPanel", &init, &.{});
+    pub const getGObjectType = C.defineClass("dsh-adw-panel", &init, &.{});
     fn classInit(_: *anyopaque) callconv(.c) void {}
 };
 ```
@@ -76,7 +76,7 @@ pub const Panel = extern struct {
     const Self = @This();
     const Private = struct { disposed: bool = false, pub var offset: c_int = 0; };
     const C = template.Common(Self, Private);
-    pub const getGObjectType = C.defineClass("DshAdwPanel", &init, &.{});
+    pub const getGObjectType = C.defineClass("dsh-adw-panel", &init, &.{});
     pub const Class = C.Class(classInit);
 
     fn classInit(ptr: *anyopaque) callconv(.c) void {
@@ -113,7 +113,7 @@ pub const Panel = extern struct {
     pub const State = struct { disposed: bool = false };
     const M = template.Methods(Self);
     pub const state = M.state;
-    pub const getGObjectType = template.defineClass(Self, "DshAdwPanel", &init);
+    pub const getGObjectType = template.defineClass(Self, "dsh-adw-panel", &init);
     pub fn refresh(_: *Self) void {}
 };
 ```
@@ -128,7 +128,7 @@ pub const Panel = extern struct {
     const Private = struct { disposed: bool = false, pub var offset: c_int = 0; };
     const C = template.Common(Self, Private);
     const private = C.private;
-    pub const getGObjectType = C.defineClass("DshAdwPanel", C.instanceInit, &.{});
+    pub const getGObjectType = C.defineClass("dsh-adw-panel", C.instanceInit, &.{});
     pub const widget = C.widget;
 
     fn refresh(_: *Self) void {}
@@ -259,7 +259,7 @@ fn classInit(ptr: *anyopaque) callconv(.c) void {
 using Gtk 4.0;
 using Adw 1;
 
-template $DshAdwExample: Adw.Bin {
+template $dsh-adw-example: Adw.Bin {
   child: Label { label: _("Ready"); };
 }
 ```
@@ -271,7 +271,7 @@ using Gtk 4.0;
 using Adw 1;
 translation-domain "dsh-adw";
 
-template $DshAdwExample: Adw.Bin {
+template $dsh-adw-example: Adw.Bin {
   child: Label { label: _("Ready"); };
 }
 ```

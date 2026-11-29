@@ -32,8 +32,8 @@ pub const ThemeSelector = extern struct {
     /// Private state accessor for `Self` instances.
     const private = C.private;
 
-    /// Registers and returns the `DshAdwThemeSelector` GType.
-    pub const getGObjectType = C.defineClass("DshAdwThemeSelector", &init, &.{});
+    /// Registers and returns the `dsh-adw-theme-selector` GType.
+    pub const getGObjectType = C.defineClass("dsh-adw-theme-selector", &init, &.{});
 
     /// GObject class struct generated for `ThemeSelector`.
     pub const Class = C.Class(classInit);

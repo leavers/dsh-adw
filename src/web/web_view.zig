@@ -41,8 +41,8 @@ pub const WebView = extern struct {
     /// Private state accessor for `Self` instances.
     const private = C.private;
 
-    /// Registers and returns the `DshAdwWebView` GType.
-    pub const getGObjectType = C.defineClass("DshAdwWebView", &init, &.{});
+    /// Registers and returns the `dsh-adw-web-view` GType.
+    pub const getGObjectType = C.defineClass("dsh-adw-web-view", &init, &.{});
 
     /// GObject class struct generated for `WebView`.
     pub const Class = C.Class(classInit);

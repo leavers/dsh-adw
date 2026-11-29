@@ -1,13 +1,13 @@
-# English translations for DshAdw.
-# Copyright (C) 2026 DshAdw contributors
-# This file is distributed under the same license as the DshAdw package.
+# English translations for dsh-adw.
+# Copyright (C) 2026 dsh-adw contributors
+# This file is distributed under the same license as the dsh-adw package.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: DshAdw\n"
+"Project-Id-Version: dsh-adw\n"
 "Report-Msgid-Bugs-To: \n"
 "PO-Revision-Date: 2026-11-24 00:00+0000\n"
-"Last-Translator: DshAdw contributors\n"
+"Last-Translator: dsh-adw contributors\n"
 "Language-Team: English\n"
 "Language: en\n"
 "MIME-Version: 1.0\n"

@@ -4,7 +4,7 @@ DeepSeek Harness wrapped with libadwaita.
 
 ## Requirements
 
-- Zig 0.17.0
+- Zig 0.17.1
 - GTK 4, libadwaita, WebKitGTK 6
 - `blueprint-compiler`, `glib-compile-resources`
 - `just`, `uv` for the worktree helpers

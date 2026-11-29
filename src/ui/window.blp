@@ -2,11 +2,10 @@ using Gtk 4.0;
 using Adw 1;
 translation-domain "dsh-adw";
 
-template $DshAdwWindow: Adw.ApplicationWindow {
-  title: "DeepSeek";
+template $dsh-adw-window: Adw.ApplicationWindow {
   default-width: 1100;
   default-height: 800;
-  icon-name: "io.github.leavers.DshAdw";
+  icon-name: "io.github.leavers.dsh-adw";
 
   content: Adw.ViewStack stack {
     enable-transitions: true;
@@ -32,11 +31,11 @@ template $DshAdwWindow: Adw.ApplicationWindow {
     Adw.ViewStackPage {
       name: "webview";
 
-      child: $DshAdwChrome {
+      child: $dsh-adw-chrome {
         zoom-percent: bind web_view.zoom-percent;
 
-        $DshAdwWebView web_view {
-          title-changed => $on_title();
+        $dsh-adw-web-view web_view {
+          title-changed => $on_title_changed();
         }
       };
     }
