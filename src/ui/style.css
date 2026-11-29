@@ -12,3 +12,11 @@
 .theme-choice.light { background-color: #ffffff; }
 .theme-choice.dark { background-color: #202020; }
 .theme-options toggle:checked .theme-choice { box-shadow: inset 0 0 0 2px var(--accent-bg-color); }
+.theme-check {
+  padding: 1px;
+  border-radius: 9999px;
+  color: var(--accent-fg-color);
+  background-color: var(--accent-bg-color);
+  opacity: 0;
+}
+.theme-options toggle:checked .theme-check { opacity: 1; }

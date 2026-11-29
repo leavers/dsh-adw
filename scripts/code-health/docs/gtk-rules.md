@@ -342,3 +342,59 @@ fn startup(self: *Self) callconv(.c) void {
     gio.Application.virtual_methods.startup.call(Class.parent, gobject.ext.as(Parent, self));
 }
 ```
+
+---
+
+## 9. Wayland-only UI Verification
+
+**Rule:** No `gtk-rules` check enforces this; reviewers and the [tests standard](../../../tests/AGENTS.md) do. Verify GTK behaviour on Wayland only, inside the private session that `just e2e --host` / `just e2e` starts. Do not add Xvfb, Xwayland, `xdotool`, `xwd`, `import`, `wmctrl`, or any other X11 tool to the repository, and never point a test at the session you are sitting in.
+
+dsh-adw is a GTK4/libadwaita application. X11 changes metrics, input delivery, and screenshot authority, so an X11 result says nothing about what ships. The harness already provides what the X11 tools were standing in for:
+
+- `tests/e2e/conftest.py` starts `gnome-shell --wayland --no-x11 --unsafe-mode`; `--unsafe-mode` is what lets the harness call `org.gnome.Shell.Screenshot` in that throwaway session.
+- `tests/e2e/desktop.py` drives and inspects the session: `desktop.key` for input, `desktop.find` / `desktop.tree` for AT-SPI assertion, `desktop.screenshot(path)` for pixels.
+
+**Bad**
+
+```python
+# A shell one-liner instead of a scenario: starts a second display stack,
+# types into whatever has focus, and never touches the Wayland session.
+subprocess.run("Xvfb :77 -screen 0 1024x768x24 &", shell=True)
+env = {"DISPLAY": ":77", "GDK_BACKEND": "x11"}
+app = Popen([binary, "--choose"], env=env)
+subprocess.run(["xdotool", "key", "F1"])
+subprocess.run(["import", "-window", "root", "about.png"])
+```
+
+```python
+# Equally wrong, and worse: it photographs the developer's own desktop.
+env = {"DISPLAY": ":0"}
+Popen([binary], env=env)
+subprocess.run(["import", "-window", "root", "about.png"])
+```
+
+**Good**
+
+```python
+"""Open the About dialog from the setup menu and with F1."""
+
+import os
+from subprocess import Popen
+
+from desktop import Desktop, wait_for
+
+
+def test_about_from_menu_and_f1(desktop: Desktop, app: Popen[bytes]):
+    root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
+    assert app.poll() is None
+    wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
+
+    desktop.key(0xFFBE)  # F1
+    wait_for(lambda: desktop.find(root, "Details", "list item"), "About dialog")
+
+    # Assert first, then keep the pixels for a human.
+    assert desktop.find(root, "Report an Issue", "link")
+    desktop.screenshot(f"{os.environ['E2E_LOGS']}/about.png")
+```
+
+Run it with `just e2e --host tests/e2e/cases/test_about.py`. Write screenshots under `$E2E_LOGS` or a cache directory the run keeps: the private session's `/tmp` and its log directory are removed when a run passes.

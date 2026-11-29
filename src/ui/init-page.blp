@@ -11,8 +11,8 @@ menu init_menu {
 
   section {
     item {
-      label: _("Preferences");
-      action: "page.preferences";
+      label: _("About dsh-adw");
+      action: "win.about";
     }
   }
 }
@@ -33,7 +33,7 @@ template $dsh-adw-init-page: Adw.Bin {
 
         [end]
         MenuButton {
-          icon-name: "view-more-symbolic";
+          icon-name: "open-menu-symbolic";
           tooltip-text: _("View Menu");
 
           popover: PopoverMenu {

@@ -149,7 +149,6 @@ pub const InitPage = extern struct {
         class.bindTemplateCallback("on_url_applied", &onUrlApplied);
         class.bindTemplateCallback("on_default_activated", &onDefaultActivated);
         class.bindTemplateCallback("on_builtin_activated", &onBuiltinActivated);
-        gtk.Widget.Class.installAction(class.as(gtk.Widget.Class), "page.preferences", null, &onPreferences);
         gobject.ext.registerProperties(class, &.{
             properties.remember.impl,
             properties.idle.impl,
@@ -189,11 +188,6 @@ pub const InitPage = extern struct {
         });
         gtk.Widget.insertActionGroup(self.widget(), "page", gobject.ext.as(gio.ActionGroup, group));
         gobject.Object.unref(@ptrCast(@alignCast(group)));
-    }
-
-    /// Forwards the menu's Preferences item to the window action.
-    fn onPreferences(widget_: *gtk.Widget, _: [*:0]const u8, _: ?*glib.Variant) callconv(.c) void {
-        _ = gtk.Widget.activateAction(widget_, "win.preferences", null);
     }
 
     /// Shows a failure message reported by another component.
@@ -292,7 +286,6 @@ pub const InitPage = extern struct {
         const prev = data.busy;
         if (prev == next) return;
         data.busy = next;
-        gtk.Widget.actionSetEnabled(self.widget(), "page.preferences", @intFromBool(next == .idle));
         self.syncPrereq();
         const obj = C.as(self, gobject.Object);
         obj.notifyByPspec(busyParamSpec(prev));

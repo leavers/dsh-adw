@@ -99,7 +99,16 @@ def desktop():
     env = os.environ.copy()
     runtime = Path(env["XDG_RUNTIME_DIR"])
     system_bus = env["DBUS_SYSTEM_BUS_ADDRESS"]
-    args = ["gnome-shell", "--wayland", "--no-x11", "--wayland-display", DISPLAY]
+    # The test harness drives the Shell screenshot interface; this stays inside
+    # the private session launched below.
+    args = [
+        "gnome-shell",
+        "--wayland",
+        "--no-x11",
+        "--unsafe-mode",
+        "--wayland-display",
+        DISPLAY,
+    ]
     if viewer := env.get("E2E_PARENT_WAYLAND"):
         env["WAYLAND_DISPLAY"] = viewer
         args += ["--devkit"]

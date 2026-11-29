@@ -26,6 +26,13 @@ menu chrome_menu {
       action: "win.choose-connection";
     }
   }
+
+  section {
+    item {
+      label: _("About dsh-adw");
+      action: "win.about";
+    }
+  }
 }
 
 template $dsh-adw-chrome: Adw.Bin {
@@ -62,7 +69,7 @@ template $dsh-adw-chrome: Adw.Bin {
 
           [end]
           MenuButton menu_button {
-            icon-name: "view-more-symbolic";
+            icon-name: "open-menu-symbolic";
             tooltip-text: _("View Menu");
 
             popover: PopoverMenu {
