@@ -15,6 +15,7 @@ const Window = @import("window.zig").Window;
 const resources = @import("native_resources");
 
 const choose_option = "choose";
+const new_window_option = "new-window";
 
 const reload_accels = [_]?[*:0]const u8{ "F5", null };
 const bypass_cache_accels = [_]?[*:0]const u8{ "<Control>F5", null };
@@ -74,6 +75,25 @@ pub const Application = extern struct {
     /// Initializes the private state for a new application instance.
     fn init(self: *Self, _: *Class) callconv(.c) void {
         private(self).* = .{};
+        const app = gobject.ext.as(gio.Application, self);
+        gio.Application.addMainOption(
+            app,
+            choose_option,
+            0,
+            .{},
+            .none,
+            "Show the connection page instead of the saved connection",
+            null,
+        );
+        gio.Application.addMainOption(
+            app,
+            new_window_option,
+            0,
+            .{},
+            .none,
+            "Open a new window instead of reusing the active one",
+            null,
+        );
     }
 
     /// Creates the application with command-line handling enabled.
@@ -102,15 +122,6 @@ pub const Application = extern struct {
         }
         gtk.Window.setDefaultIconName(names.app_id);
         addIconResourcePath();
-        gio.Application.addMainOption(
-            gobject.ext.as(gio.Application, self),
-            choose_option,
-            0,
-            .{},
-            .none,
-            "Show the connection page instead of the saved connection",
-            null,
-        );
         self.registerActions();
         self.registerAccels();
     }
@@ -124,7 +135,7 @@ pub const Application = extern struct {
 
     /// Presents the window for a plain activation.
     fn activate(self: *Self) callconv(.c) void {
-        self.showWindow(null, false);
+        self.showWindow(null, false, false);
     }
 
     /// Forwards an HTTP(S) URL from a command line to the window.
@@ -138,19 +149,24 @@ pub const Application = extern struct {
         else
             null;
         const options = gio.ApplicationCommandLine.getOptionsDict(cmdline);
-        defer glib.VariantDict.unref(options);
+        // The command line owns the dictionary; it must not be freed here.
         const choose = glib.VariantDict.lookupValue(options, choose_option, null) != null;
-        self.showWindow(target, choose);
+        const new_window = glib.VariantDict.lookupValue(options, new_window_option, null) != null;
+        self.showWindow(target, choose, new_window);
         return 0;
     }
 
-    /// Creates or reuses the active window and starts its connection flow.
-    fn showWindow(self: *Self, target: ?[*:0]const u8, choose: bool) void {
-        const active = gtk.Application.getActiveWindow(gobject.ext.as(gtk.Application, self));
-        const window = active orelse Window.new(self.native()).native();
-
-        gtk.Window.present(window);
-        const widget = gobject.ext.as(gtk.Widget, window);
+    /// Presents a window and starts its connection flow, creating a window when
+    /// there is no active one or when `fresh` asks for an independent one.
+    fn showWindow(self: *Self, target: ?[*:0]const u8, choose: bool, fresh: bool) void {
+        const app = gobject.ext.as(gtk.Application, self);
+        const active = if (fresh) null else gtk.Application.getActiveWindow(app);
+        const window = if (active) |reused|
+            gobject.ext.cast(Window, reused) orelse return
+        else
+            Window.new(self.native());
+        const widget = gobject.ext.as(gtk.Widget, window.native());
+        gtk.Window.present(window.native());
         if (target) |value| {
             _ = gtk.Widget.activateActionVariant(widget, "win.load-uri", glib.Variant.newString(value));
         } else if (choose) {
@@ -185,6 +201,16 @@ pub const Application = extern struct {
             .parameter_type = "s",
             .state = glib.Variant.newString("auto"),
         });
+        actions.add(Self, self, gobject.ext.as(gio.ActionMap, self), .{
+            .name = "new-window",
+            .callback = &onNewWindow,
+        });
+    }
+
+    /// Creates an independent window with its own connection.
+    fn onNewWindow(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        self.showWindow(null, false, true);
     }
 
     /// Installs application-wide keyboard accelerators for window actions.

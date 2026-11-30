@@ -124,6 +124,21 @@ fn portOf(authority: []const u8) ?u16 {
     return std.fmt.parseInt(u16, authority[colon + 1 ..], 10) catch null;
 }
 
+/// Windows using the servers above. The processes are process-wide, so the
+/// records stay here and each window holds one count; the last window stops
+/// them. Guards against one window closing the servers another one still uses.
+var holders: usize = 0;
+
+/// Counts one more window as a user of the shared servers.
+pub fn retain() void {
+    holders += 1;
+}
+
+/// Returns how many windows share the servers.
+pub fn holderCount() usize {
+    return holders;
+}
+
 /// Verifies a URL typed by the user and returns the page to load. A launch
 /// token is kept so the server can set its own cookie.
 pub fn manual(raw: []const u8) Failure!Link {
@@ -215,6 +230,8 @@ fn attachTo(instance: user_dsh.Instance) Failure!Link {
 
 /// Runs the private runtime, installing it first when it is missing.
 pub fn builtinDsh(reporter: ?builtin_dsh.Reporter) Failure!Link {
+    // A second window reuses the running server instead of replacing it.
+    if (server) |running| return .{ .uri = try copy(running.url) };
     if (!builtin_dsh.isInstalled(allocator)) {
         const report = reporter orelse builtin_dsh.Reporter{ .context = null, .report = &ignoreProgress };
         builtin_dsh.install(allocator, report) catch return error.InstallFailed;
@@ -296,12 +313,16 @@ pub fn stopDaemon() void {
     spawned.deinit(allocator);
 }
 
-/// Stops the private server and releases the handles. Leaves a daemon running.
+/// Drops one window's claim on the servers. The last window stops the private
+/// server and releases the handles; a started daemon is left running.
 pub fn release() void {
+    holders -|= 1;
+    if (holders > 0) return;
     if (server) |running| running.deinit(allocator);
     server = null;
     if (daemon) |spawned| spawned.deinit(allocator);
     daemon = null;
+    clearOrigin();
 }
 
 /// Returns the stored connection preference.

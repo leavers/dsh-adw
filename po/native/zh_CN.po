@@ -15,48 +15,48 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/connect/coordinator.zig:315
+#: src/connect/coordinator.zig:336
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr "这个 dsh web 需要 token。请复制带 ?token= 的完整链接再粘贴到这里。"
 
-#: src/connect/coordinator.zig:316
+#: src/connect/coordinator.zig:337
 msgid "That address is not a dsh web server."
 msgstr "该地址不是 dsh web 服务器。"
 
-#: src/connect/coordinator.zig:317
+#: src/connect/coordinator.zig:338
 msgid "That address could not be reached."
 msgstr "无法连接到该地址。"
 
-#: src/connect/coordinator.zig:318
+#: src/connect/coordinator.zig:339
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:319 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:340 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
-#: src/connect/coordinator.zig:320
+#: src/connect/coordinator.zig:341
 msgid "The built-in runtime does not support this processor."
 msgstr "内置运行时暂不支持此处理器。"
 
-#: src/connect/coordinator.zig:321
+#: src/connect/coordinator.zig:342
 msgid "There is no free port between 13080 and 13179."
 msgstr "13080 到 13179 之间没有空闲端口。"
 
-#: src/connect/coordinator.zig:322
+#: src/connect/coordinator.zig:343
 msgid "The dsh web server did not start."
 msgstr "dsh web 服务未能启动。"
 
-#: src/connect/coordinator.zig:323
+#: src/connect/coordinator.zig:344
 msgid "The built-in runtime could not be installed."
 msgstr "内置运行时安装失败。"
 
-#: src/connect/coordinator.zig:324
+#: src/connect/coordinator.zig:345
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "无法读取 ~/.dsh 中的凭据。"
 
-#: src/connect/coordinator.zig:325 src/share/dialog.zig:112
+#: src/connect/coordinator.zig:346 src/share/dialog.zig:112
 #: src/share/dialog.zig:272
 msgid "Not enough memory."
 msgstr "内存不足。"
@@ -125,43 +125,47 @@ msgstr "无法启动分享。"
 msgid "Fullscreen"
 msgstr "全屏"
 
-#: src/ui/chrome.blp:27 src/ui/preferences-dialog.blp:10
+#: src/ui/chrome.blp:25
+msgid "New Window"
+msgstr "新建窗口"
+
+#: src/ui/chrome.blp:32 src/ui/preferences-dialog.blp:10
 msgid "Preferences"
 msgstr "首选项"
 
-#: src/ui/chrome.blp:32
+#: src/ui/chrome.blp:37
 msgid "Switch Connection…"
 msgstr "切换连接…"
 
-#: src/ui/chrome.blp:37
+#: src/ui/chrome.blp:42
 msgid "Share via QR Code…"
 msgstr "通过二维码分享…"
 
-#: src/ui/chrome.blp:44 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:49 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
-#: src/ui/chrome.blp:76
+#: src/ui/chrome.blp:81
 msgid "Reload (F5)"
 msgstr "重新加载 (F5)"
 
-#: src/ui/chrome.blp:84
+#: src/ui/chrome.blp:89
 msgid "Exit Fullscreen"
 msgstr "退出全屏"
 
-#: src/ui/chrome.blp:91 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:96 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr "视图菜单"
 
-#: src/ui/chrome.blp:108
+#: src/ui/chrome.blp:113
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:121 src/ui/chrome.blp:129
+#: src/ui/chrome.blp:126 src/ui/chrome.blp:134
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:135
+#: src/ui/chrome.blp:140
 msgid "Zoom In"
 msgstr "放大"
 
@@ -307,28 +311,28 @@ msgstr "连接"
 msgid "Enter a valid URL"
 msgstr "请输入有效的 URL"
 
-#: src/window.zig:262
+#: src/window.zig:267
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/window.zig:269
+#: src/window.zig:274
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
 
-#: src/window.zig:293
+#: src/window.zig:311
 msgid "Stop the dsh web you started?"
 msgstr "要停止你启动的 dsh web 吗？"
 
-#: src/window.zig:294
+#: src/window.zig:312
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr "本次会话启动了 dsh web 服务，关闭它会一并停止该服务。"
 
-#: src/window.zig:297
+#: src/window.zig:315
 msgid "_Keep Running"
 msgstr "保持运行(_K)"
 
-#: src/window.zig:298
+#: src/window.zig:316
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
 
