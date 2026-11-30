@@ -58,6 +58,71 @@ pub const Failure = error{
 var daemon: ?user_dsh.Spawned = null;
 /// The private runtime server owned by this application.
 var server: ?builtin_dsh.Server = null;
+/// Loopback target of the current connection, once resolved; absent while the
+/// configured server is not on this machine.
+var origin: ?Origin = null;
+
+/// Where sharing can forward to, and what it takes to sign a cookie for it.
+const Origin = struct {
+    /// Loopback port of the local `dsh web`.
+    port: u16,
+    /// Authority the server answers for, e.g. `127.0.0.1:13080`.
+    authority: [:0]u8,
+    /// Path of the credentials file holding the cookie secret.
+    credentials: [:0]u8,
+
+    /// Frees both strings.
+    fn deinit(self: Origin) void {
+        allocator.free(self.authority);
+        allocator.free(self.credentials);
+    }
+};
+
+/// Returns the loopback port a share would forward to, if any.
+pub fn localServer() ?u16 {
+    return if (origin) |value| value.port else null;
+}
+
+/// Mints the cookie that makes a forwarded request look like a local browser.
+pub fn mintLoopback() ?cookie.Minted {
+    const value = origin orelse return null;
+    var contents: [*]u8 = undefined;
+    var length: usize = 0;
+    if (glib.fileGetContents(value.credentials, &contents, &length, null) == 0) return null;
+    defer glib.free(contents);
+    return cookie.mint(allocator, contents[0..length], value.authority, @divTrunc(glib.getRealTime(), 1000)) catch null;
+}
+
+/// Replaces the remembered local target; a non-loopback target clears it.
+fn setOrigin(authority: [:0]const u8, host: []const u8, credentials: [:0]const u8) void {
+    const port = portOf(authority) orelse return clearOrigin();
+    if (!isLoopback(host)) return clearOrigin();
+    if (origin) |previous| previous.deinit();
+    origin = .{
+        .port = port,
+        .authority = copy(authority) catch return clearOrigin(),
+        .credentials = copy(credentials) catch return clearOrigin(),
+    };
+}
+
+/// Forgets the remembered local target.
+fn clearOrigin() void {
+    if (origin) |previous| previous.deinit();
+    origin = null;
+}
+
+/// Returns whether a host name reaches this machine.
+fn isLoopback(host: []const u8) bool {
+    return std.mem.eql(u8, host, "127.0.0.1") or
+        std.mem.eql(u8, host, "localhost") or
+        std.mem.eql(u8, host, "[::1]");
+}
+
+/// Returns the port at the end of an authority.
+fn portOf(authority: []const u8) ?u16 {
+    const colon = std.mem.lastIndexOfScalar(u8, authority, ':') orelse return null;
+    return std.fmt.parseInt(u16, authority[colon + 1 ..], 10) catch null;
+}
 
 /// Verifies a URL typed by the user and returns the page to load. A launch
 /// token is kept so the server can set its own cookie.
@@ -68,9 +133,14 @@ pub fn manual(raw: []const u8) Failure!Link {
     const result = probe.run(allocator, parsed.full, null);
     defer result.deinit(allocator);
     switch (result.verdict) {
-        .ok => return .{
-            .uri = try copy(if (parsed.has_token) parsed.full else parsed.clean),
-            .clean = try copy(parsed.clean),
+        .ok => {
+            const credentials = user_dsh.credentialsPath(allocator) catch null;
+            defer if (credentials) |path| allocator.free(path);
+            if (credentials) |path| setOrigin(parsed.authority, parsed.host, path);
+            return .{
+                .uri = try copy(if (parsed.has_token) parsed.full else parsed.clean),
+                .clean = try copy(parsed.clean),
+            };
         },
         .auth_required => return error.AuthenticationRequired,
         .not_dsh_web => return error.NotDshWeb,
@@ -89,7 +159,9 @@ pub fn userDsh() Failure!Link {
     }
     if (try user_dsh.findInstance(allocator)) |instance| {
         defer instance.deinit(allocator);
-        return attachTo(instance);
+        const link = try attachTo(instance);
+        rememberDefaultHome(instance.url);
+        return link;
     }
     const log_path = user_dsh.logPath(allocator) catch return error.SpawnFailed;
     defer allocator.free(log_path);
@@ -111,6 +183,7 @@ pub fn userDsh() Failure!Link {
             };
             if (daemon) |previous| previous.deinit(allocator);
             daemon = spawned;
+            rememberDefaultHome(link.uri);
             return link;
         },
         error.DaemonExited => {
@@ -120,7 +193,17 @@ pub fn userDsh() Failure!Link {
     };
     if (daemon) |previous| previous.deinit(allocator);
     daemon = spawned;
+    rememberDefaultHome(uri);
     return .{ .uri = uri };
+}
+
+/// Remembers `~/.dsh` as the local target a share would forward to.
+fn rememberDefaultHome(target: [:0]const u8) void {
+    const parsed = url.parse(allocator, target) catch return clearOrigin();
+    defer url.deinit(allocator, parsed);
+    const credentials = user_dsh.credentialsPath(allocator) catch return clearOrigin();
+    defer allocator.free(credentials);
+    setOrigin(parsed.authority, parsed.host, credentials);
 }
 
 /// Builds a link for a running default instance: its URL plus a cookie minted
@@ -142,7 +225,19 @@ pub fn builtinDsh(reporter: ?builtin_dsh.Reporter) Failure!Link {
     const running = builtin_dsh.start(allocator, paths, port) catch return error.SpawnFailed;
     if (server) |previous| previous.deinit(allocator);
     server = running;
-    return .{ .uri = try copy(running.url) };
+    const link = Link{ .uri = try copy(running.url) };
+    setOriginForPrivate(paths.home, port);
+    return link;
+}
+
+/// Remembers the private runtime as the local target a share would forward to.
+fn setOriginForPrivate(home: [:0]const u8, port: u16) void {
+    const authority = std.fmt.allocPrintSentinel(allocator, "127.0.0.1:{d}", .{port}, 0) catch return clearOrigin();
+    defer allocator.free(authority);
+    const credentials = std.fmt.allocPrintSentinel(allocator, "{s}/.credentials.yaml", .{home}, 0) catch
+        return clearOrigin();
+    defer allocator.free(credentials);
+    setOrigin(authority, "127.0.0.1", credentials);
 }
 
 /// Mints a cookie for a loopback port of the default data directory.

@@ -16,48 +16,49 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:220
+#: src/connect/coordinator.zig:315
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 
-#: src/connect/coordinator.zig:221
+#: src/connect/coordinator.zig:316
 msgid "That address is not a dsh web server."
 msgstr ""
 
-#: src/connect/coordinator.zig:222
+#: src/connect/coordinator.zig:317
 msgid "That address could not be reached."
 msgstr ""
 
-#: src/connect/coordinator.zig:223
+#: src/connect/coordinator.zig:318
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:224 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:319 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:225
+#: src/connect/coordinator.zig:320
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:226
+#: src/connect/coordinator.zig:321
 msgid "There is no free port between 13080 and 13179."
 msgstr ""
 
-#: src/connect/coordinator.zig:227
+#: src/connect/coordinator.zig:322
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:228
+#: src/connect/coordinator.zig:323
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:229
+#: src/connect/coordinator.zig:324
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:230
+#: src/connect/coordinator.zig:325 src/share/dialog.zig:112
+#: src/share/dialog.zig:272
 msgid "Not enough memory."
 msgstr ""
 
@@ -101,6 +102,26 @@ msgstr ""
 msgid "Could not save the startup settings."
 msgstr ""
 
+#: src/share/dialog.zig:267
+msgid "The credentials of the local dsh web could not be read."
+msgstr ""
+
+#: src/share/dialog.zig:268
+msgid "There is no free port between 13180 and 13279."
+msgstr ""
+
+#: src/share/dialog.zig:269
+msgid "Only a local dsh web can be shared."
+msgstr ""
+
+#: src/share/dialog.zig:270
+msgid "This computer is not connected to a network."
+msgstr ""
+
+#: src/share/dialog.zig:271
+msgid "Sharing could not be started."
+msgstr ""
+
 #: src/ui/chrome.blp:20
 msgid "Fullscreen"
 msgstr ""
@@ -113,31 +134,35 @@ msgstr ""
 msgid "Switch Connection…"
 msgstr ""
 
-#: src/ui/chrome.blp:39 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:37
+msgid "Share via QR Code…"
+msgstr ""
+
+#: src/ui/chrome.blp:44 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr ""
 
-#: src/ui/chrome.blp:71
+#: src/ui/chrome.blp:76
 msgid "Reload (F5)"
 msgstr ""
 
-#: src/ui/chrome.blp:79
+#: src/ui/chrome.blp:84
 msgid "Exit Fullscreen"
 msgstr ""
 
-#: src/ui/chrome.blp:86 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:91 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:103
+#: src/ui/chrome.blp:108
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:116 src/ui/chrome.blp:124
+#: src/ui/chrome.blp:121 src/ui/chrome.blp:129
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:130
+#: src/ui/chrome.blp:135
 msgid "Zoom In"
 msgstr ""
 
@@ -145,7 +170,7 @@ msgstr ""
 msgid "Connect to dsh"
 msgstr ""
 
-#: src/ui/init-page.blp:50
+#: src/ui/init-page.blp:50 src/ui/share-dialog.blp:47
 msgid "Address"
 msgstr ""
 
@@ -237,6 +262,32 @@ msgstr ""
 msgid "Ask Every Time"
 msgstr ""
 
+#: src/ui/share-dialog.blp:6
+msgid "Share via QR Code"
+msgstr ""
+
+#: src/ui/share-dialog.blp:16
+msgid "Start Sharing"
+msgstr ""
+
+#: src/ui/share-dialog.blp:17
+msgid ""
+"Anyone with the link or QR code can open dsh. Only start sharing on a "
+"network you trust."
+msgstr ""
+
+#: src/ui/share-dialog.blp:38
+msgid "Share Link"
+msgstr ""
+
+#: src/ui/share-dialog.blp:41
+msgid "Network"
+msgstr ""
+
+#: src/ui/share-dialog.blp:55
+msgid "Copy Link"
+msgstr ""
+
 #: src/ui/theme-selector.blp:26
 msgid "Automatic"
 msgstr ""
@@ -257,27 +308,27 @@ msgstr ""
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:249
+#: src/window.zig:262
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:256
+#: src/window.zig:269
 msgid "Zig GObject bindings"
 msgstr ""
 
-#: src/window.zig:280
+#: src/window.zig:293
 msgid "Stop the dsh web you started?"
 msgstr ""
 
-#: src/window.zig:281
+#: src/window.zig:294
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 
-#: src/window.zig:284
+#: src/window.zig:297
 msgid "_Keep Running"
 msgstr ""
 
-#: src/window.zig:285
+#: src/window.zig:298
 msgid "_Stop Server"
 msgstr ""

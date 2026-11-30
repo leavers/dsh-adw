@@ -15,48 +15,49 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/connect/coordinator.zig:220
+#: src/connect/coordinator.zig:315
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr "这个 dsh web 需要 token。请复制带 ?token= 的完整链接再粘贴到这里。"
 
-#: src/connect/coordinator.zig:221
+#: src/connect/coordinator.zig:316
 msgid "That address is not a dsh web server."
 msgstr "该地址不是 dsh web 服务器。"
 
-#: src/connect/coordinator.zig:222
+#: src/connect/coordinator.zig:317
 msgid "That address could not be reached."
 msgstr "无法连接到该地址。"
 
-#: src/connect/coordinator.zig:223
+#: src/connect/coordinator.zig:318
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:224 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:319 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
-#: src/connect/coordinator.zig:225
+#: src/connect/coordinator.zig:320
 msgid "The built-in runtime does not support this processor."
 msgstr "内置运行时暂不支持此处理器。"
 
-#: src/connect/coordinator.zig:226
+#: src/connect/coordinator.zig:321
 msgid "There is no free port between 13080 and 13179."
 msgstr "13080 到 13179 之间没有空闲端口。"
 
-#: src/connect/coordinator.zig:227
+#: src/connect/coordinator.zig:322
 msgid "The dsh web server did not start."
 msgstr "dsh web 服务未能启动。"
 
-#: src/connect/coordinator.zig:228
+#: src/connect/coordinator.zig:323
 msgid "The built-in runtime could not be installed."
 msgstr "内置运行时安装失败。"
 
-#: src/connect/coordinator.zig:229
+#: src/connect/coordinator.zig:324
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "无法读取 ~/.dsh 中的凭据。"
 
-#: src/connect/coordinator.zig:230
+#: src/connect/coordinator.zig:325 src/share/dialog.zig:112
+#: src/share/dialog.zig:272
 msgid "Not enough memory."
 msgstr "内存不足。"
 
@@ -100,6 +101,26 @@ msgstr "无法读取设置。"
 msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 
+#: src/share/dialog.zig:267
+msgid "The credentials of the local dsh web could not be read."
+msgstr "无法读取本机 dsh web 的凭据。"
+
+#: src/share/dialog.zig:268
+msgid "There is no free port between 13180 and 13279."
+msgstr "13180 到 13279 之间没有空闲端口。"
+
+#: src/share/dialog.zig:269
+msgid "Only a local dsh web can be shared."
+msgstr "只能分享本机的 dsh web。"
+
+#: src/share/dialog.zig:270
+msgid "This computer is not connected to a network."
+msgstr "本机未连接到网络。"
+
+#: src/share/dialog.zig:271
+msgid "Sharing could not be started."
+msgstr "无法启动分享。"
+
 #: src/ui/chrome.blp:20
 msgid "Fullscreen"
 msgstr "全屏"
@@ -112,31 +133,35 @@ msgstr "首选项"
 msgid "Switch Connection…"
 msgstr "切换连接…"
 
-#: src/ui/chrome.blp:39 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:37
+msgid "Share via QR Code…"
+msgstr "通过二维码分享…"
+
+#: src/ui/chrome.blp:44 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
-#: src/ui/chrome.blp:71
+#: src/ui/chrome.blp:76
 msgid "Reload (F5)"
 msgstr "重新加载 (F5)"
 
-#: src/ui/chrome.blp:79
+#: src/ui/chrome.blp:84
 msgid "Exit Fullscreen"
 msgstr "退出全屏"
 
-#: src/ui/chrome.blp:86 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:91 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr "视图菜单"
 
-#: src/ui/chrome.blp:103
+#: src/ui/chrome.blp:108
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:116 src/ui/chrome.blp:124
+#: src/ui/chrome.blp:121 src/ui/chrome.blp:129
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:130
+#: src/ui/chrome.blp:135
 msgid "Zoom In"
 msgstr "放大"
 
@@ -144,7 +169,7 @@ msgstr "放大"
 msgid "Connect to dsh"
 msgstr "连接到 dsh"
 
-#: src/ui/init-page.blp:50
+#: src/ui/init-page.blp:50 src/ui/share-dialog.blp:47
 msgid "Address"
 msgstr "地址"
 
@@ -236,6 +261,32 @@ msgstr "使用已保存的地址可能需要现有的会话 Cookie。"
 msgid "Ask Every Time"
 msgstr "每次启动时选择"
 
+#: src/ui/share-dialog.blp:6
+msgid "Share via QR Code"
+msgstr "通过二维码分享"
+
+#: src/ui/share-dialog.blp:16
+msgid "Start Sharing"
+msgstr "启动分享"
+
+#: src/ui/share-dialog.blp:17
+msgid ""
+"Anyone with the link or QR code can open dsh. Only start sharing on a "
+"network you trust."
+msgstr "任何拿到链接或二维码的人都能进入 dsh，请只在信任的网络中启动分享。"
+
+#: src/ui/share-dialog.blp:38
+msgid "Share Link"
+msgstr "分享链接"
+
+#: src/ui/share-dialog.blp:41
+msgid "Network"
+msgstr "网络"
+
+#: src/ui/share-dialog.blp:55
+msgid "Copy Link"
+msgstr "复制链接"
+
 #: src/ui/theme-selector.blp:26
 msgid "Automatic"
 msgstr "自动"
@@ -256,28 +307,28 @@ msgstr "连接"
 msgid "Enter a valid URL"
 msgstr "请输入有效的 URL"
 
-#: src/window.zig:249
+#: src/window.zig:262
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/window.zig:256
+#: src/window.zig:269
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
 
-#: src/window.zig:280
+#: src/window.zig:293
 msgid "Stop the dsh web you started?"
 msgstr "要停止你启动的 dsh web 吗？"
 
-#: src/window.zig:281
+#: src/window.zig:294
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr "本次会话启动了 dsh web 服务，关闭它会一并停止该服务。"
 
-#: src/window.zig:284
+#: src/window.zig:297
 msgid "_Keep Running"
 msgstr "保持运行(_K)"
 
-#: src/window.zig:285
+#: src/window.zig:298
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
 

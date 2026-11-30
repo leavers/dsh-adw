@@ -3,8 +3,7 @@
 # This file is distributed under the same license as the dsh-adw package.
 #
 msgid ""
-msgstr ""
-"Project-Id-Version: dsh-adw\n"
+msgstr """Project-Id-Version: dsh-adw\n"
 "Report-Msgid-Bugs-To: \n"
 "PO-Revision-Date: 2026-11-24 00:00+0000\n"
 "Last-Translator: dsh-adw contributors\n"
@@ -15,49 +14,51 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/connect/coordinator.zig:220
+#: src/connect/coordinator.zig:315
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
+"This dsh web needs a token. Copy the URL with ?token= and paste it here."
 
-#: src/connect/coordinator.zig:221
+#: src/connect/coordinator.zig:316
 msgid "That address is not a dsh web server."
 msgstr "That address is not a dsh web server."
 
-#: src/connect/coordinator.zig:222
+#: src/connect/coordinator.zig:317
 msgid "That address could not be reached."
 msgstr "That address could not be reached."
 
-#: src/connect/coordinator.zig:223
+#: src/connect/coordinator.zig:318
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
-#: src/connect/coordinator.zig:224 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:319 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr "There is no ~/.dsh directory yet."
 
-#: src/connect/coordinator.zig:225
+#: src/connect/coordinator.zig:320
 msgid "The built-in runtime does not support this processor."
 msgstr "The built-in runtime does not support this processor."
 
-#: src/connect/coordinator.zig:226
+#: src/connect/coordinator.zig:321
 msgid "There is no free port between 13080 and 13179."
 msgstr "There is no free port between 13080 and 13179."
 
-#: src/connect/coordinator.zig:227
+#: src/connect/coordinator.zig:322
 msgid "The dsh web server did not start."
 msgstr "The dsh web server did not start."
 
-#: src/connect/coordinator.zig:228
+#: src/connect/coordinator.zig:323
 msgid "The built-in runtime could not be installed."
 msgstr "The built-in runtime could not be installed."
 
-#: src/connect/coordinator.zig:229
+#: src/connect/coordinator.zig:324
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "The credentials in ~/.dsh could not be read."
 
-#: src/connect/coordinator.zig:230
+#: src/connect/coordinator.zig:325 src/share/dialog.zig:112
+#: src/share/dialog.zig:272
 msgid "Not enough memory."
 msgstr "Not enough memory."
 
@@ -101,6 +102,21 @@ msgstr "Settings are unavailable."
 msgid "Could not save the startup settings."
 msgstr "Could not save the startup settings."
 
+#: src/share/dialog.zig:267
+msgid "The credentials of the local dsh web could not be read."
+msgstr "The credentials of the local dsh web could not be read."
+#: src/share/dialog.zig:268
+msgid "There is no free port between 13180 and 13279."
+msgstr "There is no free port between 13180 and 13279."
+#: src/share/dialog.zig:269
+msgid "Only a local dsh web can be shared."
+msgstr "Only a local dsh web can be shared."
+#: src/share/dialog.zig:270
+msgid "This computer is not connected to a network."
+msgstr "This computer is not connected to a network."
+#: src/share/dialog.zig:271
+msgid "Sharing could not be started."
+msgstr "Sharing could not be started."
 #: src/ui/chrome.blp:20
 msgid "Fullscreen"
 msgstr "Fullscreen"
@@ -113,31 +129,34 @@ msgstr "Preferences"
 msgid "Switch Connection…"
 msgstr "Switch Connection…"
 
-#: src/ui/chrome.blp:39 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:37
+msgid "Share via QR Code…"
+msgstr "Share via QR Code…"
+#: src/ui/chrome.blp:44 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr "About dsh-adw"
 
-#: src/ui/chrome.blp:71
+#: src/ui/chrome.blp:76
 msgid "Reload (F5)"
 msgstr "Reload (F5)"
 
-#: src/ui/chrome.blp:79
+#: src/ui/chrome.blp:84
 msgid "Exit Fullscreen"
 msgstr "Exit Fullscreen"
 
-#: src/ui/chrome.blp:86 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:91 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr "View Menu"
 
-#: src/ui/chrome.blp:103
+#: src/ui/chrome.blp:108
 msgid "Zoom Out"
 msgstr "Zoom Out"
 
-#: src/ui/chrome.blp:116 src/ui/chrome.blp:124
+#: src/ui/chrome.blp:121 src/ui/chrome.blp:129
 msgid "Reset Zoom"
 msgstr "Reset Zoom"
 
-#: src/ui/chrome.blp:130
+#: src/ui/chrome.blp:135
 msgid "Zoom In"
 msgstr "Zoom In"
 
@@ -145,7 +164,7 @@ msgstr "Zoom In"
 msgid "Connect to dsh"
 msgstr "Connect to dsh"
 
-#: src/ui/init-page.blp:50
+#: src/ui/init-page.blp:50 src/ui/share-dialog.blp:47
 msgid "Address"
 msgstr "Address"
 
@@ -237,6 +256,27 @@ msgstr "A saved address may need an existing session cookie."
 msgid "Ask Every Time"
 msgstr "Ask Every Time"
 
+#: src/ui/share-dialog.blp:6
+msgid "Share via QR Code"
+msgstr "Share via QR Code"
+#: src/ui/share-dialog.blp:16
+msgid "Start Sharing"
+msgstr "Start Sharing"
+#: src/ui/share-dialog.blp:17
+msgid ""
+"Anyone with the link or QR code can open dsh. Only start sharing on a "
+"network you trust."
+msgstr "Share via QR Code"
+
+#: src/ui/share-dialog.blp:38
+msgid "Share Link"
+msgstr "Share Link"
+#: src/ui/share-dialog.blp:41
+msgid "Network"
+msgstr "Network"
+#: src/ui/share-dialog.blp:55
+msgid "Copy Link"
+msgstr "Copy Link"
 #: src/ui/theme-selector.blp:26
 msgid "Automatic"
 msgstr "Automatic"
@@ -257,29 +297,30 @@ msgstr "Connect"
 msgid "Enter a valid URL"
 msgstr "Enter a valid URL"
 
-#: src/window.zig:249
+#: src/window.zig:262
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "DeepSeek Harness wrapped with libadwaita."
 
-#: src/window.zig:256
+#: src/window.zig:269
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 
-#: src/window.zig:280
+#: src/window.zig:293
 msgid "Stop the dsh web you started?"
 msgstr "Stop the dsh web you started?"
 
-#: src/window.zig:281
+#: src/window.zig:294
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 "This session started a dsh web server. Closing it also stops the server."
+"This session started a dsh web server. Closing it also stops the server."
 
-#: src/window.zig:284
+#: src/window.zig:297
 msgid "_Keep Running"
 msgstr "_Keep Running"
 
-#: src/window.zig:285
+#: src/window.zig:298
 msgid "_Stop Server"
 msgstr "_Stop Server"
 

@@ -8,6 +8,7 @@ const gtk = @import("gtk");
 const actions = @import("actions.zig");
 const coordinator = @import("connect/coordinator.zig");
 const names = @import("names.zig");
+const share = @import("share/relay.zig");
 const template = @import("host/template.zig");
 const url = @import("connect/url.zig");
 const Window = @import("window.zig").Window;
@@ -217,6 +218,7 @@ pub const Application = extern struct {
     /// Stops the servers this session started and frees their records.
     fn shutdown(self: *Self) callconv(.c) void {
         coordinator.release();
+        share.release();
         gio.Application.virtual_methods.shutdown.call(Class.parent, self.native());
     }
 
