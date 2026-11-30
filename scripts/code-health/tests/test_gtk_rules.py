@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from code_health.checks.gtk_rules import invoke
+from code_health.checks.gtk_rules.gir import gir_repository
 from code_health.core.config import Config, parse_config
 from code_health.core.context import load_scan_context
 
@@ -523,6 +524,64 @@ def test_property_binding_sync_errors(tmp_path: Path) -> None:
     assert "unregistered-property (Good.properties.unreg)" in details
     assert "readonly-property-bidirectional-bind (url-busy)" in details
     assert "missing-template-property (missing)" in details
+
+
+def _scan_inherited_case(tmp_path: Path, bindings: str):
+    """Scan a window template that binds properties it only inherits from GTK."""
+    (tmp_path / "src" / "ui").mkdir(parents=True)
+    (tmp_path / "src" / "ui" / "good.blp").write_text(
+        "using Gtk 4.0;\n"
+        "using Adw 1;\n"
+        "template $DshGood: Adw.ApplicationWindow {\n"
+        "  child: Adw.Bin box {\n"
+        f"    {bindings}\n"
+        "  };\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "good.zig").write_text(
+        "pub const Good = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.ApplicationWindow;\n"
+        "    const Private = struct { pub var offset: c_int = 0; };\n"
+        "    const C = template.Common(Self, Private);\n"
+        "    pub const getGObjectType = C.defineClass(\n"
+        '        "DshGood", C.instanceInit, &.{}\n'
+        "    );\n"
+        "    pub const properties = struct {};\n"
+        "    fn classInit(c: *Class) void {\n"
+        '        c.setTemplate("/ui/good.ui");\n'
+        "        gobject.ext.registerProperties(c, &.{});\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+    return _scan(tmp_path, _config(**{"ui-scope": ["src/ui/*.blp"]}))
+
+
+@pytest.mark.skipif(
+    shutil.which("blueprint-compiler") is None or gir_repository() is None,
+    reason="blueprint-compiler and GIR files required for Blueprint sync tests",
+)
+def test_inherited_parent_property_is_accepted(tmp_path: Path) -> None:
+    result = _scan_inherited_case(tmp_path, "visible: bind template.fullscreened;")
+    assert result.blockers == []
+
+
+@pytest.mark.skipif(
+    shutil.which("blueprint-compiler") is None or gir_repository() is None,
+    reason="blueprint-compiler and GIR files required for Blueprint sync tests",
+)
+def test_inherited_parent_property_errors(tmp_path: Path) -> None:
+    result = _scan_inherited_case(
+        tmp_path,
+        "visible: bind template.totally-bogus;\n"
+        "    sensitive: bind template.has-default bidirectional;",
+    )
+    details = "\n".join(item.detail for item in result.blockers)
+    assert "missing-template-property (totally-bogus)" in details
+    assert "readonly-property-bidirectional-bind (has-default)" in details
 
 
 def test_unused_template_child_is_flagged(tmp_path: Path) -> None:

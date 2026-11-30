@@ -105,35 +105,43 @@ msgstr "Enter and apply an HTTP or HTTPS address to use this option."
 msgid "Could not save the startup settings."
 msgstr "Could not save the startup settings."
 
-#: src/ui/chrome.blp:20 src/ui/preferences-dialog.blp:10
+#: src/ui/chrome.blp:20
+msgid "Fullscreen"
+msgstr "Fullscreen"
+
+#: src/ui/chrome.blp:27 src/ui/preferences-dialog.blp:10
 msgid "Preferences"
 msgstr "Preferences"
 
-#: src/ui/chrome.blp:25
+#: src/ui/chrome.blp:32
 msgid "Switch Connection…"
 msgstr "Switch Connection…"
 
-#: src/ui/chrome.blp:32 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:39 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr "About dsh-adw"
 
-#: src/ui/chrome.blp:66
+#: src/ui/chrome.blp:75
 msgid "Reload (F5)"
 msgstr "Reload (F5)"
 
-#: src/ui/chrome.blp:73 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:83
+msgid "Exit Fullscreen"
+msgstr "Exit Fullscreen"
+
+#: src/ui/chrome.blp:90 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr "View Menu"
 
-#: src/ui/chrome.blp:90
+#: src/ui/chrome.blp:107
 msgid "Zoom Out"
 msgstr "Zoom Out"
 
-#: src/ui/chrome.blp:102 src/ui/chrome.blp:110
+#: src/ui/chrome.blp:119 src/ui/chrome.blp:127
 msgid "Reset Zoom"
 msgstr "Reset Zoom"
 
-#: src/ui/chrome.blp:116
+#: src/ui/chrome.blp:133
 msgid "Zoom In"
 msgstr "Zoom In"
 
