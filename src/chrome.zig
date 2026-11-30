@@ -36,6 +36,8 @@ pub const Chrome = extern struct {
         popover_open: bool = false,
         /// Whether the header bar revealer is currently shown.
         header_revealed: bool = false,
+        /// Mirrors the window fullscreen state for the header and menu.
+        fullscreened: bool = false,
         /// Guard preventing duplicate `disposeTemplate` cleanup.
         disposed: bool = false,
 
@@ -67,6 +69,8 @@ pub const Chrome = extern struct {
     pub const properties = struct {
         /// Whether the overlay header bar is currently revealed.
         pub const @"header-revealed" = C.boolProperty("header-revealed", "header_revealed");
+        /// Whether the window is fullscreen.
+        pub const fullscreened = C.boolProperty("fullscreened", "fullscreened");
         /// Mirrors the WebView percentage on the menu's reset button.
         pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
             .minimum = 0,
@@ -88,7 +92,11 @@ pub const Chrome = extern struct {
         class.bindTemplateCallback("on_enter", &onEnter);
         class.bindTemplateCallback("on_leave", &onLeave);
         class.bindTemplateCallback("on_popover_visible", &onPopoverVisible);
-        gobject.ext.registerProperties(class, &.{ properties.@"header-revealed".impl, properties.@"zoom-percent" });
+        gobject.ext.registerProperties(class, &.{
+            properties.@"header-revealed".impl,
+            properties.fullscreened.impl,
+            properties.@"zoom-percent",
+        });
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 

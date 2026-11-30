@@ -32,6 +32,7 @@ template $dsh-adw-window: Adw.ApplicationWindow {
       name: "webview";
 
       child: $dsh-adw-chrome {
+        fullscreened: bind template.fullscreened;
         zoom-percent: bind web_view.zoom-percent;
 
         $dsh-adw-web-view web_view {

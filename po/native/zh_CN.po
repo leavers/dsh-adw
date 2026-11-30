@@ -104,35 +104,43 @@ msgstr "要使用此选项，请输入并应用 HTTP 或 HTTPS 地址。"
 msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 
-#: src/ui/chrome.blp:20 src/ui/preferences-dialog.blp:10
+#: src/ui/chrome.blp:20
+msgid "Fullscreen"
+msgstr "全屏"
+
+#: src/ui/chrome.blp:27 src/ui/preferences-dialog.blp:10
 msgid "Preferences"
 msgstr "首选项"
 
-#: src/ui/chrome.blp:25
+#: src/ui/chrome.blp:32
 msgid "Switch Connection…"
 msgstr "切换连接…"
 
-#: src/ui/chrome.blp:32 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:39 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
-#: src/ui/chrome.blp:66
+#: src/ui/chrome.blp:75
 msgid "Reload (F5)"
 msgstr "重新加载 (F5)"
 
-#: src/ui/chrome.blp:73 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:83
+msgid "Exit Fullscreen"
+msgstr "退出全屏"
+
+#: src/ui/chrome.blp:90 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr "视图菜单"
 
-#: src/ui/chrome.blp:90
+#: src/ui/chrome.blp:107
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:102 src/ui/chrome.blp:110
+#: src/ui/chrome.blp:119 src/ui/chrome.blp:127
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:116
+#: src/ui/chrome.blp:133
 msgid "Zoom In"
 msgstr "放大"
 

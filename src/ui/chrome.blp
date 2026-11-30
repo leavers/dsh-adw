@@ -17,6 +17,13 @@ menu chrome_menu {
 
   section {
     item {
+      label: _("Fullscreen");
+      action: "win.fullscreen";
+    }
+  }
+
+  section {
+    item {
       label: _("Preferences");
       action: "win.preferences";
     }
@@ -60,11 +67,21 @@ template $dsh-adw-chrome: Adw.Bin {
         reveal-child: bind template.header-revealed;
 
         child: Adw.HeaderBar header {
+          show-end-title-buttons: bind template.fullscreened inverted;
+
           [start]
           Button reload_button {
             icon-name: "view-refresh-symbolic";
             tooltip-text: _("Reload (F5)");
             action-name: "win.reload";
+          }
+
+          [end]
+          Button {
+            visible: bind template.fullscreened;
+            icon-name: "view-restore-symbolic";
+            tooltip-text: _("Exit Fullscreen");
+            action-name: "win.fullscreen";
           }
 
           [end]

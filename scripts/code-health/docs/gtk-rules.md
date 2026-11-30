@@ -200,10 +200,31 @@ fn reload(self: *Self) void {
 - Every `setTemplate` resource matches a `.blp` file in `ui-scope` with matching `$ClassName` and parent GType.
 - Every name in `template_children` / `bindTemplateChildPrivate` exists as an object `id` in `.blp`, has a matching field in `Private`, and is actually referenced in at least one method (`unused-template-child`).
 - Every `bindTemplateCallback` matches a `$handler()` signal in `.blp` (two-way check).
-- Every `pub const` property in `properties` is registered with `gobject.ext.registerProperties`, every `bind template.<prop>` exists on the Zig class, and `bidirectional` bindings target a writable property (with a setter or `privateFieldAccessor`).
+- Every `pub const` property in `properties` is registered with `gobject.ext.registerProperties`, every `bind template.<prop>` exists on the Zig class or on a GType of its parent class chain, and `bidirectional` bindings target a writable property (with a setter or `privateFieldAccessor`).
+- Inherited properties are resolved from the GObject introspection files (`*.gir`, located through `pkg-config --variable=girdir gobject-introspection-1.0`); when no GIR files are installed the check falls back to Zig-declared properties only.
 - Blueprint files compile cleanly and pass configured `lint-rules`.
 
-**How to fix:** Keep `Private`, `template_children`, `properties`, `classInit`, and the `.blp` file synchronized. Remove any `template_children` entry and `Private` field that can be replaced by a `bind template.<prop>` binding or is no longer read in Zig.
+**How to fix:** Keep `Private`, `template_children`, `properties`, `classInit`, and the `.blp` file synchronized. Remove any `template_children` entry and `Private` field that can be replaced by a `bind template.<prop>` binding or is no longer read in Zig. When a child component needs the window state, bind the inherited parent property in `.blp` instead of writing the binding in Zig.
+
+**Bad**
+
+```blueprint
+template $DshChrome: Adw.Bin {
+  child: Gtk.Box box {
+    visible: bind template.header-visible;  // not declared or inherited
+  };
+}
+```
+
+**Good**
+
+```blueprint
+template $DshWindow: Adw.ApplicationWindow {
+  child: $dsh-adw-chrome {
+    fullscreened: bind template.fullscreened;  // inherited from Gtk.Window
+  };
+}
+```
 
 **Bad**
 
