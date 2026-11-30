@@ -193,12 +193,13 @@ fn reload(self: *Self) void {
 
 ## 5. Blueprint Sync, Properties, and Unused Child Handles
 
-**Rule IDs:** `missing-ui-template`, `template-class-mismatch`, `template-parent-mismatch`, `missing-template-child`, `unbound-template-child`, `unused-template-child`, `unused-template-callback`, `missing-template-callback`, `unregistered-property`, `missing-template-property`, `readonly-property-bidirectional-bind`, `blp-compile-error`, `blp-lint`
+**Rule IDs:** `missing-ui-template`, `template-class-mismatch`, `template-parent-mismatch`, `missing-template-child`, `unbound-template-child`, `unused-template-child`, `mirrored-child-field`, `unused-template-callback`, `missing-template-callback`, `unregistered-property`, `missing-template-property`, `readonly-property-bidirectional-bind`, `blp-compile-error`, `blp-lint`
 
 **What it checks:**
 
 - Every `setTemplate` resource matches a `.blp` file in `ui-scope` with matching `$ClassName` and parent GType.
 - Every name in `template_children` / `bindTemplateChildPrivate` exists as an object `id` in `.blp`, has a matching field in `Private`, and is actually referenced in at least one method (`unused-template-child`).
+- No widget handle is a pure mirror of a property (`mirrored-child-field`, warnings only; see below).
 - Every `bindTemplateCallback` matches a `$handler()` signal in `.blp` (two-way check).
 - Every `pub const` property in `properties` is registered with `gobject.ext.registerProperties`, every `bind template.<prop>` exists on the Zig class or on a GType of its parent class chain, and `bidirectional` bindings target a writable property (with a setter or `privateFieldAccessor`).
 - Inherited properties are resolved from the GObject introspection files (`*.gir`, located through `pkg-config --variable=girdir gobject-introspection-1.0`); when no GIR files are installed the check falls back to Zig-declared properties only.
@@ -223,6 +224,94 @@ template $DshWindow: Adw.ApplicationWindow {
   child: $dsh-adw-chrome {
     fullscreened: bind template.fullscreened;  // inherited from Gtk.Window
   };
+}
+```
+
+### Mirrored child handles (`mirrored-child-field`)
+
+A `Private` field that is a `?*gtk.*` / `?*adw.*` template child exists to be driven from Zig. When the only thing Zig does with it is unpack it and call one property setter, the handle mirrors a widget property that Blueprint can bind directly, and both the field and the `template_children` entry are pure overhead.
+
+This check is a warning, not a blocker: it reports what *can* move to a binding, and a field with one setter may still belong in Zig when the value is computed there.
+
+**What counts as a mirror.** Every reference to the field must be one of:
+
+- an unpack: `const x = C.private(self).f orelse return`, `if (C.private(self).f) |x|`, or inline `C.private(self).f.?`
+- exactly one distinct `gtk.<Class>.set<Name>(handle, …)` / `adw.<Class>.set<Name>(handle, …)` call, with the handle as the first argument
+
+The property name is derived from the setter, so no per-widget list is involved: `setLabel` → `label`, `setTooltipText` → `tooltip-text`, `setActiveName` → `active-name`. A field is reported once when it has exactly one distinct setter property and no other reference.
+
+**What disqualifies a field.** Any of these keeps the field out of the report, so the check stays silent whenever the handle is genuinely needed:
+
+- a second, different setter property — two or more setters mean a custom method set
+- a getter or any other `get*` / `is*` call, which reveals read-back state that a one-way binding cannot express
+- a method call on the handle itself, such as `row.?.grabFocus()` or `box.append(child)`
+- `gobject.ext.as` / `gobject.ext.cast` / `C.as`, or any use as a non-first call argument
+- a `gio.Settings.bind*` or `gobject.signalConnect*` call on the handle
+- an identity comparison against the handle
+- a structural setter: `setChild`, `setContent`, `setParent`, `setTopBar`, `setBottomBar`, `setStartChild`, `setEndChild`, `setNextSibling`, `setPrevSibling`. Those place a widget in the tree, which is layout, not a mirrorable value.
+- a field that is not a `?*gtk.<Type>` / `?*adw.<Type>` type, or is not listed in `template_children`
+
+**Bad**
+
+```zig
+const Private = struct {
+    zoom_reset: ?*gtk.Button = null,
+    pub var offset: c_int = 0;
+};
+const template_children = [_][:0]const u8{"zoom_reset"};
+
+fn setZoomPercent(self: *Self, percent: c_uint) void {
+    const button = private(self).zoom_reset orelse return;
+    var buffer: [12]u8 = undefined;
+    gtk.Button.setLabel(button, std.mem.printSentinel(&buffer, "{d}%", .{percent}, 0) catch unreachable);
+}
+```
+
+**Good**
+
+```zig
+const Private = struct {
+    zoom_percent: c_uint = 100,
+    zoom_label: [12]u8 = undefined,
+    pub var offset: c_int = 0;
+};
+const template_children = [_][:0]const u8{};
+
+pub const properties = struct {
+    pub const @"zoom-label" = gobject.ext.defineProperty("zoom-label", Self, ?[:0]const u8, .{
+        .default = "100%",
+        .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getZoomLabel }),
+    });
+};
+
+fn setZoomPercent(self: *Self, percent: c_uint) void {
+    private(self).zoom_percent = percent;
+    C.as(self, gobject.Object).notify("zoom-label");
+}
+```
+
+```blueprint
+Button zoom_reset {
+  label: bind template.zoom-label;
+}
+```
+
+**Not a mirror** — the handle is read back, so it stays:
+
+```zig
+fn syncFromStyleManager(self: *Self) void {
+    const group = private(self).theme_group orelse return;
+    _ = adw.ToggleGroup.getActiveName(group);
+    adw.ToggleGroup.setActiveName(group, styleManager.getColorScheme());
+}
+```
+
+**Not a mirror** — two different setters mean the field is a handle for a method set, not a single value:
+
+```zig
+if (private(self).default_dsh_row) |row| {
+    gtk.Widget.setSensitive(row, 1);
+    adw.ActionRow.setSubtitle(row, "Select the default harness");
 }
 ```
 

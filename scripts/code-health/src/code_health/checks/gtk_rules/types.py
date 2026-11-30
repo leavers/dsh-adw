@@ -56,6 +56,14 @@ class ZigPubFn:
 
 
 @dataclass(slots=True)
+class FieldCalls:
+    """Setter calls and disqualifying uses for one Private handle field."""
+
+    setters: list[str] = field(default_factory=list)
+    other_uses: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
 class ZigClass:
     """One GObject subclass extracted from a Zig source file."""
 

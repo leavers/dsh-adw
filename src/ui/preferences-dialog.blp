@@ -59,6 +59,15 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
         }
       }
 
+      Adw.PreferencesGroup {
+        title: _("Window");
+
+        Adw.SwitchRow hide_header {
+          title: _("Hide the Header Bar");
+          subtitle: _("Show it only while the pointer is at the top edge.");
+        }
+      }
+
       Adw.PreferencesGroup startup {
         title: _("Startup");
         description: _("Changes take effect the next time you open dsh-adw.");

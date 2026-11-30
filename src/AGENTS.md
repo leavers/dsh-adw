@@ -22,18 +22,18 @@ src/
 │   ├── soup.zig           # libsoup 3 ABI used by the probe and the installer
 │   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig
 ├── preferences/
-│   ├── dialog.zig         # font and startup controls
+│   ├── dialog.zig         # font, header-bar, and startup controls
 │   └── settings.zig       # shared GSettings schema and startup values
 ├── ui/
-│   ├── chrome.blp         # browser header and its independent theme/zoom menu
+│   ├── chrome.blp         # toolbar view: header bar plus its theme/zoom menu
 │   ├── init-page.blp      # connection controls and their independent menu
-│   ├── preferences-dialog.blp # one modal page for fonts and startup
+│   ├── preferences-dialog.blp # one modal page for fonts, header bar, startup
 │   ├── style.css          # theme swatch styles
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
 │   ├── url-entry-row.blp  # address row with its connect button and status icon
 │   └── window.blp         # AdwViewStack: spinner page and web view page
 ├── web/
-│   ├── chrome.zig         # overlay chrome, header auto-hide, popover visibility
+│   ├── chrome.zig         # header bar layout and auto-hide, popover visibility
 │   ├── web_fonts.zig      # applies font preferences to WebKitGTK
 │   ├── web_view.zig       # WebKitGTK wrapper, view.* actions, title-changed signal
 │   └── zoom.zig           # Chromium-compatible page zoom steps

@@ -44,6 +44,8 @@ pub const PreferencesDialog = extern struct {
         sans_font: *gtk.FontDialogButton = undefined,
         /// Font chooser for the monospace family.
         mono_font: *gtk.FontDialogButton = undefined,
+        /// Row whose switch hides the header bar until the pointer reaches the top.
+        hide_header: *adw.SwitchRow = undefined,
         /// Preferences group holding the four startup choices.
         startup: *adw.PreferencesGroup = undefined,
         /// Radio choosing a fixed address.
@@ -74,7 +76,7 @@ pub const PreferencesDialog = extern struct {
         _ = UrlEntryRow.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/preferences-dialog.ui");
-        inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "startup", "manual", "user_dsh", "builtin_dsh", "ask", "manual_url", "status" }) |name| {
+        inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "hide_header", "startup", "manual", "user_dsh", "builtin_dsh", "ask", "manual_url", "status" }) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
@@ -88,6 +90,7 @@ pub const PreferencesDialog = extern struct {
         const data = private(self);
         data.store = settings.Store.open() catch {
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.custom_fonts), 0);
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.hide_header), 0);
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.startup), 0);
             self.showStatus(i18n._("Settings are unavailable."));
             return;
@@ -100,6 +103,11 @@ pub const PreferencesDialog = extern struct {
             bindFont(store.settings, settings.mono_font, data.mono_font);
         } else {
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.custom_fonts), 0);
+        }
+        if (!store.header_available) {
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.hide_header), 0);
+        } else {
+            gio.Settings.bind(store.settings, settings.hide_header_bar, gobject.ext.as(gobject.Object, data.hide_header), "active", .{});
         }
 
         const saved = store.readManualUrl();

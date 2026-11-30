@@ -615,6 +615,117 @@ def test_unused_template_child_is_flagged(tmp_path: Path) -> None:
     assert "live_box" not in details
 
 
+def _write_mirror_case(tmp_path: Path, fields: str, children: str, bodies: str) -> None:
+    """Write a component class declaring handle fields and their uses."""
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "src" / "mirror.zig").write_text(
+        "pub const Mirror = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    const Private = struct {\n"
+        f"{fields}"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshMirror", &init, &.{});\n'
+        f"    const template_children = [_][:0]const u8{{ {children} }};\n"
+        "    fn classInit(c: *Class) void {\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        f"{bodies}"
+        "};\n",
+        encoding="utf-8",
+    )
+
+
+def _mirror_candidates(tmp_path: Path) -> str:
+    """Scan one mirror case and return its warning details as text."""
+    result = _scan(tmp_path, _config())
+    assert result.blockers == []
+    return "\n".join(item.detail for item in result.candidates)
+
+
+def test_mirrored_child_field_is_flagged(tmp_path: Path) -> None:
+    _write_mirror_case(
+        tmp_path,
+        "        zoom_reset: ?*gtk.Button = null,\n"
+        "        icon: ?*gtk.Button = null,\n",
+        '"zoom_reset", "icon"',
+        "    fn setZoom(self: *Self, percent: u32) void {\n"
+        "        const button = C.private(self).zoom_reset orelse return;\n"
+        '        gtk.Button.setLabel(button, "{d}%", .{percent});\n'
+        "    }\n"
+        "    fn setIcon(self: *Self) void {\n"
+        "        if (C.private(self).icon) |button| {\n"
+        '            gtk.Button.setText(button, "x");\n'
+        "        }\n"
+        "    }\n",
+    )
+
+    details = _mirror_candidates(tmp_path)
+
+    assert "mirrored-child-field (Mirror.Private.zoom_reset)" in details
+    assert "mirrored-child-field (Mirror.Private.icon)" in details
+    assert "`setLabel`" in details
+    assert "`setText`" in details
+
+
+def test_mirrored_child_field_allows_repeated_same_setter(tmp_path: Path) -> None:
+    _write_mirror_case(
+        tmp_path,
+        "        title: ?*gtk.Label = null,\n",
+        '"title"',
+        "    fn showName(self: *Self) void {\n"
+        '        gtk.Label.setText(C.private(self).title orelse return, "a");\n'
+        "    }\n"
+        "    fn showError(self: *Self) void {\n"
+        '        gtk.Label.setText(C.private(self).title orelse return, "b");\n'
+        "    }\n",
+    )
+
+    _mirror_candidates(tmp_path)
+
+
+def test_mirrored_child_field_ignores_other_usage(tmp_path: Path) -> None:
+    _write_mirror_case(
+        tmp_path,
+        "        two_setters: ?*adw.ActionRow = null,\n"
+        "        read_back: ?*adw.ToggleGroup = null,\n"
+        "        passed_on: ?*gtk.Widget = null,\n"
+        "        compared: ?*gtk.CheckButton = null,\n"
+        "        structural: ?*gtk.Overlay = null,\n"
+        "        unregistered: ?*gtk.Label = null,\n"
+        "        method_call: ?*adw.ActionRow = null,\n"
+        "        setter_then_call: ?*gtk.Button = null,\n",
+        '"two_setters", "read_back", "passed_on", "compared", "structural", '
+        '"method_call", "setter_then_call"',
+        "    fn mixed(self: *Self, button: *gtk.CheckButton) void {\n"
+        "        if (C.private(self).two_setters) |row| {\n"
+        "            gtk.Widget.setSensitive(row, 1);\n"
+        '            adw.ActionRow.setSubtitle(row, "s");\n'
+        "        }\n"
+        "        if (C.private(self).read_back) |group| {\n"
+        '            adw.ToggleGroup.setActiveName(group, "a");\n'
+        "            _ = adw.ToggleGroup.getActiveName(group);\n"
+        "        }\n"
+        "        if (C.private(self).passed_on) |view| fonts.apply(view, 12);\n"
+        "        if (button == (C.private(self).compared orelse return)) return;\n"
+        "        if (C.private(self).structural) |overlay| {\n"
+        "            gtk.Overlay.setChild(overlay, null);\n"
+        "        }\n"
+        '        gtk.Label.setText(C.private(self).unregistered.?, "x");\n'
+        "        C.private(self).method_call.?.grabFocus();\n"
+        "        const button = C.private(self).setter_then_call orelse return;\n"
+        '        gtk.Button.setLabel(button, "x");\n'
+        "        button.grabFocus();\n"
+        "    }\n",
+    )
+
+    details = _mirror_candidates(tmp_path)
+
+    assert "mirrored-child-field" not in details
+
+
 def _write_component(
     tmp_path: Path, filename: str, class_name: str, extra: str = ""
 ) -> None:
