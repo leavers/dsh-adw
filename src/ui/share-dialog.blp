@@ -1,0 +1,69 @@
+using Gtk 4.0;
+using Adw 1;
+translation-domain "dsh-adw";
+
+template $dsh-adw-share-dialog: Adw.Dialog {
+  title: _("Share via QR Code");
+  content-width: 400;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {}
+
+    content: Adw.PreferencesPage {
+      Adw.PreferencesGroup {
+        Adw.SwitchRow sharing {
+          title: _("Start Sharing");
+          subtitle: _("Anyone with the link or QR code can open dsh. Only start sharing on a network you trust.");
+          notify::active => $on_toggled();
+        }
+
+        Label status {
+          visible: false;
+          wrap: true;
+          xalign: 0;
+          margin-top: 6;
+          margin-bottom: 6;
+          margin-start: 12;
+          margin-end: 12;
+
+          styles [
+            "error",
+          ]
+        }
+      }
+
+      Adw.PreferencesGroup details {
+        visible: false;
+        title: _("Share Link");
+
+        Adw.ComboRow network_row {
+          title: _("Network");
+          visible: false;
+          notify::selected => $on_network_changed();
+        }
+
+        Adw.ActionRow url_row {
+          title: _("Address");
+          subtitle-selectable: true;
+
+          [suffix]
+          Button copy_button {
+            icon-name: "edit-copy-symbolic";
+            valign: center;
+            has-frame: false;
+            tooltip-text: _("Copy Link");
+            clicked => $on_copy();
+          }
+        }
+
+        Picture qr_code {
+          margin-top: 12;
+          margin-bottom: 12;
+          can-shrink: true;
+          content-fit: scale_down;
+        }
+      }
+    };
+  };
+}

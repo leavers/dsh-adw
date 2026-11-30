@@ -23,10 +23,20 @@ src/
 ├── preferences/
 │   ├── dialog.zig         # font and startup controls
 │   └── settings.zig       # shared GSettings schema and startup values
+├── share/
+│   ├── address.zig        # shareable IPv4 addresses, ranked for a phone
+│   ├── dialog.zig         # share switch, link, and QR code
+│   ├── http.zig           # request-head parsing and dsh web header rewriting
+│   ├── qr.zig             # fixed-symbol QR encoder (byte mode, level Q, v6)
+│   ├── qrcode.zig         # QR matrix to a GdkTexture
+│   ├── relay.zig          # LAN listener that forwards to the local dsh web
+│   ├── session.zig        # per-device share sessions behind a cookie
+│   └── token.zig          # rotating share tokens and the URL carrying one
 ├── ui/
 │   ├── chrome.blp         # browser header and its independent theme/zoom menu
 │   ├── init-page.blp      # connection controls and their independent menu
 │   ├── preferences-dialog.blp # one modal page for fonts and startup
+│   ├── share-dialog.blp   # share switch with the link and QR code
 │   ├── style.css          # theme swatch styles
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
 │   └── window.blp         # AdwViewStack: spinner page and web view page

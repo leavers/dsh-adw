@@ -13,6 +13,7 @@ const settings = @import("preferences/settings.zig");
 const i18n = @import("i18n.zig");
 const InitPage = @import("init_page.zig").InitPage;
 const PreferencesDialog = @import("preferences/dialog.zig").PreferencesDialog;
+const ShareDialog = @import("share/dialog.zig").ShareDialog;
 const Chrome = @import("chrome.zig").Chrome;
 const WebView = @import("web/web_view.zig").WebView;
 const template = @import("host/template.zig");
@@ -114,6 +115,7 @@ pub const Window = extern struct {
         });
         actions.add(Self, self, map, .{ .name = "start-connection", .callback = &onStart });
         actions.add(Self, self, map, .{ .name = "preferences", .callback = &onPreferences });
+        actions.add(Self, self, map, .{ .name = "share", .callback = &onShare });
         actions.add(Self, self, map, .{ .name = "about", .callback = &onAbout });
         const fullscreen = gio.PropertyAction.new("fullscreen", @ptrCast(@alignCast(self)), "fullscreened");
         map.addAction(gobject.ext.as(gio.Action, fullscreen));
@@ -227,8 +229,19 @@ pub const Window = extern struct {
     /// Presents Preferences modally within the current window.
     fn onPreferences(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
+        self.presentDialog(PreferencesDialog);
+    }
+
+    /// Presents the share dialog modally within the current window.
+    fn onShare(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        self.presentDialog(ShareDialog);
+    }
+
+    /// Presents a templated dialog, unless one is already open.
+    fn presentDialog(self: *Self, comptime T: type) void {
         if (adw.ApplicationWindow.getVisibleDialog(C.as(self, adw.ApplicationWindow)) != null) return;
-        const dialog = gobject.ext.newInstance(PreferencesDialog, .{});
+        const dialog = gobject.ext.newInstance(T, .{});
         const object = gobject.ext.as(gobject.Object, dialog);
         _ = gobject.Object.refSink(object);
         defer gobject.Object.unref(object);
