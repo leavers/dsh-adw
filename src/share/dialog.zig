@@ -114,6 +114,11 @@ pub const ShareDialog = extern struct {
         };
         defer gdk.Texture.unref(texture);
         gtk.Picture.setPaintable(data.qr_code, gobject.ext.as(gdk.Paintable, texture));
+        // Pin the code at its rendered size: without a request the picture would
+        // shrink whenever the dialog is shorter than the content, and a scanned
+        // code must keep every module.
+        const side = gdk.Paintable.getIntrinsicWidth(gobject.ext.as(gdk.Paintable, texture));
+        gtk.Widget.setSizeRequest(gobject.ext.as(gtk.Widget, data.qr_code), side, side);
         _ = glib.idleAddOnce(&fitHeight, self);
     }
 
@@ -170,32 +175,15 @@ pub const ShareDialog = extern struct {
         gdk.Clipboard.setText(clipboard, shared);
     }
 
-    /// Grows the dialog to the content it just revealed, capped by the screen
-    /// so the link row never needs scrolling on a short display. Measuring in an
-    /// idle callback is what makes this work: a widget that was hidden until a
-    /// moment ago still measures zero height inside `refresh`.
+    /// Remeasures the dialog after the link and the code appear. `AdwDialog` only
+    /// measures its child when it is presented, so the group that appears after
+    /// sharing starts needs this second measure. Ask for the natural height with
+    /// -1 instead of measuring here: the page requests width-for-height, so only
+    /// `AdwDialog` measures it at the width it ends up with, and a height taken at
+    /// width -1 is short enough to leave a scrollbar over fitting content.
     fn fitHeight(context: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(context.?));
-        const dialog: *adw.Dialog = gobject.ext.as(adw.Dialog, self);
-        const child = adw.Dialog.getChild(dialog) orelse return;
-        var minimum: c_int = 0;
-        var natural: c_int = 0;
-        gtk.Widget.measure(child, .vertical, -1, &minimum, &natural, null, null);
-        adw.Dialog.setContentHeight(dialog, @min(natural, screenHeight(self, child)));
-    }
-
-    /// Returns the height of the monitor showing `self`, minus the margins the
-    /// dialog keeps around itself.
-    fn screenHeight(self: *Self, child: *gtk.Widget) c_int {
-        const widget: *gtk.Widget = gobject.ext.as(gtk.Widget, self);
-        const native = gtk.Widget.getNative(widget) orelse return 0;
-        const surface = gtk.Native.getSurface(native) orelse return 0;
-        const display = gtk.Widget.getDisplay(child);
-        const monitor = gdk.Display.getMonitorAtSurface(display, surface) orelse return 0;
-        var geometry: gdk.Rectangle = undefined;
-        gdk.Monitor.getGeometry(monitor, &geometry);
-        // Leave the screen margins `AdwDialog` would otherwise clip into.
-        return geometry.f_height - 100;
+        adw.Dialog.setContentHeight(gobject.ext.as(adw.Dialog, self), -1);
     }
 
     /// Starts or stops sharing at the user's request. Bound to

@@ -4,7 +4,29 @@ import os
 from pathlib import Path
 from subprocess import Popen
 
-from desktop import COMPOSER, Desktop, press, transcript, wait_for
+from desktop import COMPOSER, Desktop, call, press, transcript, wait_for
+
+
+def activate(desktop: Desktop, name: str):
+    """Activate a window action the way the chrome menu does."""
+    endpoint = (
+        "io.github.leavers.dsh-adw",
+        "/io/github/leavers/dsh_adw/window/1",
+        "org.gtk.Actions",
+    )
+    call(desktop.session, endpoint, "Activate", "sava{sv}", name, [], {})
+
+
+def test_new_window_action_asks_for_a_connection(desktop: Desktop, app: Popen[bytes]):
+    """A second window ignores the startup choice and shows the connection page."""
+    root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
+    assert app.poll() is None
+    activate(desktop, "new-window")
+    wait_for(lambda: desktop.count(root, role="window") == 2, "a second window")
+    wait_for(
+        lambda: desktop.find(root, "Use the Built-in dsh web"),
+        "the connection page of the second window",
+    )
 
 
 def answered(desktop: Desktop, root):

@@ -34,6 +34,19 @@ case "${1:-}" in
   check)
     extract "$tmp/expected.pot"
     diff -u "$template" "$tmp/expected.pot"
+    # The English catalog exists only to satisfy gettext's LANGUAGE lookup, so
+    # every entry must be an identity translation; a written one silently
+    # replaces the source text at runtime.
+    msgen --no-location --no-wrap --sort-output -o "$tmp/source.po" "$tmp/expected.pot"
+    msgattrib --no-obsolete --no-location --no-wrap --sort-output -o "$tmp/english.po" "$catalog_dir/en.po"
+    # Compare the entries only: the two headers carry different metadata.
+    sed -e '1,/^$/d' "$tmp/source.po" >"$tmp/source.entries"
+    sed -e '1,/^$/d' "$tmp/english.po" >"$tmp/english.entries"
+    if ! cmp -s "$tmp/source.entries" "$tmp/english.entries"; then
+      diff -u "$tmp/source.entries" "$tmp/english.entries" >&2
+      echo "en.po must repeat every msgid as its msgstr" >&2
+      exit 1
+    fi
     for catalog in "$catalog_dir"/*.po; do
       msgfmt --check -o "$tmp/$(basename "$catalog" .po).mo" "$catalog"
       msgcmp --no-fuzzy-matching "$catalog" "$tmp/expected.pot"
