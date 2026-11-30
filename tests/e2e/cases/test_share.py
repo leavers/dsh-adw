@@ -52,14 +52,14 @@ def share_url(desktop: Desktop, root):
 
 
 def qr_bounds(desktop: Desktop, root):
-    """Return the position and size of the QR picture, or zeroes."""
+    """Return the size of the QR picture, or zeroes."""
     for _, node, role, _ in desktop.tree(root):
         if role != "image":
             continue
-        _, y, width, height = desktop.get(node, "Component.GetExtents", "u", 1)
+        _, _, width, height = desktop.get(node, "Component.GetExtents", "u", 1)
         if width > 100:
-            return y, width, height
-    return 0, 0, 0
+            return width, height
+    return 0, 0
 
 
 def exchange(port: int, path: str, headers: dict[str, str]):
@@ -105,10 +105,10 @@ def test_share_url_opens_dsh_web_through_the_relay(desktop: Desktop, app: Popen[
     port, token = int(match[1]), match[2]
     assert 13180 <= port <= 13279, f"Port {port} is outside the relay range"
 
-    y, width, height = wait_for(lambda: qr_bounds(desktop, root), "the QR picture")
-    assert width > 200, f"QR picture is {width}x{height}"
-    # The dialog grew to show the code: nothing is clipped or scrolled away.
-    assert y + height <= 768, f"QR code ends at {y + height}"
+    width, height = wait_for(lambda: qr_bounds(desktop, root), "the QR picture")
+    # The code keeps its rendered size, 41 modules plus the 4-module quiet zone at
+    # 6 px each; a short dialog scrolls instead of shrinking it.
+    assert width >= height >= 290, f"QR picture is {width}x{height}"
 
     # Two addresses mean a chooser; picking the other one repoints the link and
     # the code without restarting the relay.

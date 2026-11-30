@@ -25,6 +25,8 @@ const zoom_reset_accels = [_]?[*:0]const u8{ "<Control>0", "<Control>KP_0", null
 const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
 const close_accels = [_]?[*:0]const u8{ "<control>w", null };
 const about_accels = [_]?[*:0]const u8{ "F1", null };
+const new_window_accels = [_]?[*:0]const u8{ "<Control>n", null };
+const preferences_accels = [_]?[*:0]const u8{ "<Control>comma", null };
 
 /// Top-level `Adw.Application` managing resources, actions, and the main window.
 pub const Application = extern struct {
@@ -207,10 +209,11 @@ pub const Application = extern struct {
         });
     }
 
-    /// Creates an independent window with its own connection.
+    /// Creates an independent window that asks for its connection, so a second
+    /// window never inherits the startup choice of the first one.
     fn onNewWindow(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        self.showWindow(null, false, true);
+        self.showWindow(null, true, true);
     }
 
     /// Installs application-wide keyboard accelerators for window actions.
@@ -224,6 +227,8 @@ pub const Application = extern struct {
         gtk.Application.setAccelsForAction(app, "win.fullscreen", @ptrCast(&fullscreen_accels));
         gtk.Application.setAccelsForAction(app, "win.close", @ptrCast(&close_accels));
         gtk.Application.setAccelsForAction(app, "win.about", @ptrCast(&about_accels));
+        gtk.Application.setAccelsForAction(app, "win.new-window", @ptrCast(&new_window_accels));
+        gtk.Application.setAccelsForAction(app, "win.preferences", @ptrCast(&preferences_accels));
     }
 
     /// Applies the requested color scheme and updates the action state.

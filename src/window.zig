@@ -291,8 +291,9 @@ pub const Window = extern struct {
     /// place.
     fn onNewWindow(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const application = gtk.Window.getApplication(self.native()) orelse return;
-        gio.ActionGroup.activateAction(gobject.ext.as(gio.ActionGroup, application), "app.new-window", null);
+        // The in-process action group on GApplication uses unprefixed names; only
+        // the widget lookup resolves "app.new-window".
+        _ = gtk.Widget.activateAction(self.widget(), "app.new-window", null);
     }
 
     /// Asks whether to stop the dsh web this session started before closing.

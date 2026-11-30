@@ -31,6 +31,8 @@ pub const Chrome = extern struct {
     const Private = struct {
         /// Toolbar view laying out the header bar and the web view below it.
         toolbar: ?*adw.ToolbarView = null,
+        /// Header bar holding the reload, fullscreen, and menu buttons.
+        header: ?*adw.HeaderBar = null,
         /// Menu button showing the current zoom percentage; resets it.
         zoom_percent: c_uint = 100,
         /// Formatted `zoom_percent`, exposed as the `zoom-label` property.
@@ -65,7 +67,7 @@ pub const Chrome = extern struct {
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{"toolbar"};
+    const template_children = [_][:0]const u8{ "toolbar", "header" };
 
     /// GObject properties exposed by `Chrome` for Blueprint bindings.
     pub const properties = struct {
@@ -114,18 +116,40 @@ pub const Chrome = extern struct {
     /// Applies the stored header-bar mode and follows later changes to it.
     fn init(self: *Self, _: *Class) callconv(.c) void {
         C.initInstance(self);
+        _ = gobject.signalConnectData(@ptrCast(C.as(self, gobject.Object)), "notify::fullscreened", @ptrCast(&onFullscreened), self, null, .{});
         var store = settings.Store.open() catch return;
         defer store.deinit();
         if (!store.header_available) return;
         gio.Settings.bind(store.settings, settings.hide_header_bar, C.as(self, gobject.Object), "header-hidden", .{ .get = true });
     }
 
+    /// Auto-hides the header in fullscreen and moves the exit button into the
+    /// place the window controls leave, as Epiphany does.
+    fn onFullscreened(_: *gobject.Object, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const state = private(self);
+        const fullscreen = state.fullscreened;
+        if (state.header) |header| {
+            adw.HeaderBar.setShowStartTitleButtons(header, @intFromBool(!fullscreen));
+            adw.HeaderBar.setShowEndTitleButtons(header, @intFromBool(!fullscreen));
+        }
+        self.applyHeaderMode(state.header_hidden);
+    }
+
     /// Lays the web view below the header bar, or under it while it hides.
     fn applyHeaderMode(self: *Self, hidden: bool) void {
         const data = private(self);
         data.header_hidden = hidden;
-        if (data.toolbar) |toolbar| adw.ToolbarView.setExtendContentToTopEdge(toolbar, @intFromBool(hidden));
-        self.setHeaderRevealed(!hidden);
+        const auto_hide = self.autoHide();
+        if (data.toolbar) |toolbar| adw.ToolbarView.setExtendContentToTopEdge(toolbar, @intFromBool(auto_hide));
+        self.setHeaderRevealed(!auto_hide);
+    }
+
+    /// Whether the header hides until the pointer nears the top edge: always in
+    /// fullscreen, and by preference otherwise.
+    fn autoHide(self: *Self) bool {
+        const data = private(self);
+        return data.header_hidden or data.fullscreened;
     }
 
     /// Casts this instance to its `Gtk.Widget` base type.
@@ -200,11 +224,11 @@ pub const Chrome = extern struct {
         self.setHeaderRevealed(open);
     }
 
-    /// Reveals or conceals the header unless the popover keeps it open or the
+    /// Reveals or conceals the header unless the popover pins it open or the
     /// header bar is configured to stay visible.
     fn setHeaderRevealed(self: *Self, reveal: bool) void {
         const data = private(self);
-        const next = reveal or data.popover_open or !data.header_hidden;
+        const next = reveal or data.popover_open or !self.autoHide();
         if (data.revealed == next) return;
         data.revealed = next;
         if (data.toolbar) |toolbar| adw.ToolbarView.setRevealTopBars(toolbar, @intFromBool(next));
