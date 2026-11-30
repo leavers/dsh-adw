@@ -43,6 +43,31 @@ def wait_for(check, description, timeout=25):
     raise AssertionError(f"Timed out waiting for {description}") from last_error
 
 
+COMPOSER = "Describe what you want to build, / commands, @ files or sessions"
+
+
+def press(desktop, root, name, key=0xFF0D):
+    """Focus a named control with Tab and press a key."""
+    wait_for(lambda: desktop.find(root, name), name)
+    for _ in range(24):
+        if any(
+            desktop.get(node, "Accessible.GetState")[0] & (1 << 12)
+            for _, node, _, label in desktop.tree(root)
+            if label == name
+        ):
+            desktop.key(key)
+            return
+        desktop.key(0xFF09)
+    raise AssertionError(f"Could not focus {name}")
+
+
+def transcript(desktop, root):
+    """Yield the text of every multi-line accessible node."""
+    for _, node, _, _ in desktop.tree(root):
+        if "org.a11y.atspi.Text" in desktop.get(node, "Accessible.GetInterfaces"):
+            yield desktop.get(node, "Text.GetText", "ii", 0, -1)
+
+
 class Desktop:
     """Drive the private GNOME shell and inspect its AT-SPI tree."""
 
@@ -112,6 +137,14 @@ class Desktop:
             *args,
         )
 
+    def chord(self, keysym, modifier=0xFFE3):
+        """Press a key while holding Control, so app accelerators fire."""
+        self.notify("NotifyKeyboardKeysym", "ub", modifier, True)
+        try:
+            self.key(keysym)
+        finally:
+            self.notify("NotifyKeyboardKeysym", "ub", modifier, False)
+
     def key(self, keysym):
         """Press and release a keysym on the test desktop."""
         for pressed in (True, False):
@@ -169,6 +202,14 @@ class Desktop:
                 if self.name(node) == "dsh-adw"
             ),
             None,
+        )
+
+    def count(self, root, name=None, role=None):
+        """Count elements by exact accessible name, role, or both."""
+        return sum(
+            1
+            for _, _, kind, label in self.tree(root)
+            if (name is None or label == name) and (role is None or kind == role)
         )
 
     def find(self, root, name, role=None):
