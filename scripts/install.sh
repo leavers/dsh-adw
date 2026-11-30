@@ -13,6 +13,15 @@ die() {
   exit 1
 }
 
+# The desktop entry is rewritten with sed and $app_dir is used unquoted in
+# places, so a prefix with these characters would corrupt the install.
+case "$prefix" in
+  *" "*) die "DSH_ADW_PREFIX must not contain spaces: $prefix" ;;
+  *"|"*) die "DSH_ADW_PREFIX must not contain '|': $prefix" ;;
+  *"&"*) die "DSH_ADW_PREFIX must not contain '&': $prefix" ;;
+  *"\\"*) die "DSH_ADW_PREFIX must not contain '\\': $prefix" ;;
+esac
+
 # Maps a requirement to the package that provides it, for the detected manager.
 package_of() {
   case "$mgr/$1" in
@@ -63,12 +72,13 @@ esac
 case "$(uname -m)" in
   x86_64 | amd64) arch=x86_64 ;;
   aarch64 | arm64) arch=aarch64 ;;
+  i?86) die "dsh-adw does not publish 32-bit builds; use a 64-bit system." ;;
   *) die "unsupported architecture: $(uname -m)" ;;
 esac
 
 # Fail before downloading anything when the installer or the runtime is incomplete.
 missing=
-for tool in glib-compile-schemas tar gzip mktemp; do
+for tool in glib-compile-schemas sha256sum tar gzip mktemp; do
   command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
 if command -v curl >/dev/null 2>&1; then
@@ -99,25 +109,36 @@ case "$version" in
   *) release=download/$version ;;
 esac
 url=$base_url/$release/dsh-adw-linux-$arch.tar.gz
+archive=dsh-adw-linux-$arch.tar.gz
 
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 
+# Keep the release file names: the published .sha256 lists them verbatim.
 echo "Downloading $url"
 if [ "$downloader" = curl ]; then
-  curl -fsSL "$url" -o "$temp/dsh-adw.tar.gz" || die "download failed"
+  curl -fsSL "$url" -o "$temp/$archive" || die "download failed"
+  curl -fsSL "$url.sha256" -o "$temp/$archive.sha256" || die "download failed"
 else
-  wget -q "$url" -O "$temp/dsh-adw.tar.gz" || die "download failed"
+  wget -q "$url" -O "$temp/$archive" || die "download failed"
+  wget -q "$url.sha256" -O "$temp/$archive.sha256" || die "download failed"
 fi
+(cd "$temp" && sha256sum -c "$archive.sha256" >/dev/null) || die "checksum mismatch"
 
 staged=$prefix/.dsh-adw.new
+previous=$prefix/.dsh-adw.old
 rm -rf "$staged"
 mkdir -p "$staged"
-tar -xzf "$temp/dsh-adw.tar.gz" -C "$staged" || die "cannot extract the archive"
+tar -xzf "$temp/$archive" -C "$staged" || die "cannot extract the archive"
 
-# Replace the previous tree only after a complete extraction.
-rm -rf "$app_dir"
-mv "$staged" "$app_dir"
+# Move the old tree aside first, so an interrupted install leaves a usable copy.
+rm -rf "$previous"
+if [ -d "$app_dir" ]; then mv "$app_dir" "$previous"; fi
+if ! mv "$staged" "$app_dir"; then
+  if [ -d "$previous" ]; then mv "$previous" "$app_dir"; fi
+  die "cannot install into $app_dir"
+fi
+rm -rf "$previous"
 
 mkdir -p "$prefix/bin" "$prefix/share/applications" "$prefix/share/icons/hicolor/scalable/apps"
 ln -sfn "$app_dir/bin/dsh-adw" "$prefix/bin/dsh-adw"
