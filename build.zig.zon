@@ -1,6 +1,6 @@
 .{
     .name = .dsh_adw,
-    .version = "0.1.0",
+    .version = "0.0.1",
     .fingerprint = 0xd3ea00b4542934ce,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{

@@ -72,6 +72,8 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 - Release archives are built in the Fedora container from
   `.github/workflows/release.yml`, never on the release runner host, so the
   binary keeps the glibc floor it reports.
+- A release tag must match `.version` in `build.zig.zon`, and both change in
+  the same commit. The release workflow fails when they disagree.
 - Do not edit `README.md` without the user's permission; it is user-facing.
 - Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed.
 
