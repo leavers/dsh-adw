@@ -34,7 +34,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── .agents/
 │   ├── docs/standards/   # tracked rules for the team
 │   └── local/            # untracked local overrides; highest priority
-├── data/                 # desktop entry and app icon installed by the build
+├── data/                 # desktop entry, app icon, and GSettings schema installed by the build
 ├── .github/
 │   └── workflows/        # release on a version tag, runtime compatibility
 ├── po/
@@ -100,7 +100,7 @@ zig fmt --check src build.zig
 
 Enable the repository hooks once per clone with `git config core.hooksPath .githooks`.
 
-`just worktree-add`, `just worktree-switch`, and `just worktree-remove` manage worktrees under `../.worktrees/dsh-adw`.
+`just worktree-remove feat/my-change` queues a worktree and its local branch for deletion. Removal happens on a later run, so the current directory survives the command.
 
 ## Documentation maintenance
 

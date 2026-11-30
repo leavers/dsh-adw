@@ -30,6 +30,8 @@ e2e *args:
 clean:
     rm -rf .zig-cache zig-out zig-pkg
 
+# Worktree helpers below are interactive, for humans only; agents need worktree-remove.
+
 # Example: just worktree-add feat/my-change
 # Example: just worktree-add "修复登录页的布局问题"
 # Create a worktree from the current local branch without fetching, then start the agent in it.
@@ -52,7 +54,7 @@ worktree-switch:
     printf '%s\n' "$dir"
 
 # Example: just worktree-remove feat/my-change
-# Remove a worktree and its local branch after one y/N confirmation.
+# Mark a worktree and its local branch for deletion; removal happens later.
 [unix]
 worktree-remove *args:
     uv run --locked --project scripts/just -m just worktree-remove {{ forward }}
