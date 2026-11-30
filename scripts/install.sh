@@ -19,11 +19,14 @@ package_of() {
     apt/gtk4) echo libgtk-4-1 ;;
     apt/adw) echo libadwaita-1-0 ;;
     apt/webkit) echo libwebkitgtk-6.0-4 ;;
+    apt/glib-compile-schemas) echo libglib2.0-bin ;;
     dnf/adw | pacman/adw) echo libadwaita ;;
     dnf/webkit | pacman/webkit) echo webkitgtk-6.0 ;;
+    dnf/glib-compile-schemas | pacman/glib-compile-schemas) echo glib2 ;;
     zypper/gtk4) echo gtk4 ;;
     zypper/adw) echo libadwaita-1-0 ;;
     zypper/webkit) echo webkitgtk-6.0 ;;
+    zypper/glib-compile-schemas) echo glib2-tools ;;
     *) echo "$1" ;;
   esac
 }
@@ -65,7 +68,7 @@ esac
 
 # Fail before downloading anything when the installer or the runtime is incomplete.
 missing=
-for tool in tar gzip mktemp; do
+for tool in glib-compile-schemas tar gzip mktemp; do
   command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
 if command -v curl >/dev/null 2>&1; then
@@ -124,6 +127,13 @@ cp "$app_dir/share/applications/io.github.leavers.dsh-adw.desktop" "$desktop"
 sed -i "s|^Exec=dsh-adw|Exec=$app_dir/bin/dsh-adw|" "$desktop"
 cp "$app_dir/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg" \
   "$prefix/share/icons/hicolor/scalable/apps/"
+
+# Publish the schema under XDG_DATA_HOME so gsettings and dconf-editor see it;
+# the app itself loads it from $app_dir and never needed this file.
+schemas=$prefix/share/glib-2.0/schemas
+mkdir -p "$schemas"
+cp "$app_dir/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml" "$schemas/"
+glib-compile-schemas "$schemas"
 
 if command -v gtk4-update-icon-cache >/dev/null 2>&1; then
   gtk4-update-icon-cache -f -t "$prefix/share/icons/hicolor" >/dev/null 2>&1 || true
