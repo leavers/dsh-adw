@@ -50,13 +50,11 @@ template $dsh-adw-init-page: Adw.Bin {
           title: _("Address");
           description: _("Paste the URL that dsh web printed, including the token.");
 
-          Adw.EntryRow url_row {
+          $dsh-adw-url-entry-row url_row {
             title: _("dsh web URL");
-            show-apply-button: true;
             input-purpose: url;
             sensitive: bind template.idle;
-            apply => $on_url_applied();
-            entry-activated => $on_url_applied();
+            submitted => $on_url_submitted();
 
             [suffix]
             Adw.Spinner {

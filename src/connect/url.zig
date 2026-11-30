@@ -29,6 +29,23 @@ pub fn isHttp(value: []const u8) bool {
     return startsWithScheme(value, "http://") or startsWithScheme(value, "https://");
 }
 
+/// Returns whether a string parses as an absolute HTTP or HTTPS URL, using the
+/// same rules as `parse` without allocating.
+pub fn isValid(raw: []const u8) bool {
+    return uriOf(raw) != null;
+}
+
+/// Parses the absolute HTTP or HTTPS URL that `parse` and `isValid` accept.
+fn uriOf(raw: []const u8) ?std.Uri {
+    const text = std.mem.trim(u8, raw, " \t\r\n");
+    if (text.len == 0) return null;
+    const uri = std.Uri.parse(text) catch return null;
+    const secure = std.ascii.eqlIgnoreCase(uri.scheme, "https");
+    if (!secure and !std.ascii.eqlIgnoreCase(uri.scheme, "http")) return null;
+    if (uri.host == null or uri.host.?.isEmpty()) return null;
+    return uri;
+}
+
 /// Returns whether a string starts with a scheme, ignoring letter case.
 fn startsWithScheme(value: []const u8, scheme: []const u8) bool {
     if (value.len < scheme.len) return false;
@@ -82,10 +99,8 @@ fn formatClean(allocator: std.mem.Allocator, uri: std.Uri, secure: bool) ![:0]u8
 /// Parses a `dsh web` URL into the components the connection flow uses.
 pub fn parse(allocator: std.mem.Allocator, raw: []const u8) !Parsed {
     const text = std.mem.trim(u8, raw, " \t\r\n");
-    const uri = std.Uri.parse(text) catch return error.InvalidUrl;
+    const uri = uriOf(text) orelse return error.InvalidUrl;
     const secure = std.ascii.eqlIgnoreCase(uri.scheme, "https");
-    if (!secure and !std.ascii.eqlIgnoreCase(uri.scheme, "http")) return error.InvalidUrl;
-    if (uri.host == null or uri.host.?.isEmpty()) return error.InvalidUrl;
 
     const token = if (uri.query) |query| hasToken(query.percent_encoded) else false;
     const full = try std.fmt.allocPrintSentinel(allocator, "{s}", .{text}, 0);
@@ -107,6 +122,16 @@ test "isHttp accepts only http and https" {
     try std.testing.expect(isHttp("HTTPS://example.com"));
     try std.testing.expect(!isHttp("ftp://example.com"));
     try std.testing.expect(!isHttp("example.com"));
+}
+
+test "isValid matches what parse accepts" {
+    try std.testing.expect(isValid("http://127.0.0.1:3080/?token=abc"));
+    try std.testing.expect(isValid(" https://dsh.example.com/\n"));
+    try std.testing.expect(!isValid(""));
+    try std.testing.expect(!isValid("http://"));
+    try std.testing.expect(!isValid("http:///path"));
+    try std.testing.expect(!isValid("file:///etc/passwd"));
+    try std.testing.expect(!isValid("not a url"));
 }
 
 test "parse strips the launch token and port defaults" {

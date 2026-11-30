@@ -33,7 +33,7 @@ msgstr ""
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:224 src/init_page.zig:241
+#: src/connect/coordinator.zig:224 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
@@ -61,47 +61,43 @@ msgstr ""
 msgid "Not enough memory."
 msgstr ""
 
-#: src/init_page.zig:240
+#: src/connect/init_page.zig:242
 msgid "Install dsh to use this option."
 msgstr ""
 
-#: src/init_page.zig:250
+#: src/connect/init_page.zig:252
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr ""
 
-#: src/init_page.zig:373
+#: src/connect/init_page.zig:377
 msgid "Locating the Node.js release…"
 msgstr ""
 
-#: src/init_page.zig:374
+#: src/connect/init_page.zig:378
 msgid "Downloading Node.js…"
 msgstr ""
 
-#: src/init_page.zig:375
+#: src/connect/init_page.zig:379
 msgid "Unpacking Node.js…"
 msgstr ""
 
-#: src/init_page.zig:376
+#: src/connect/init_page.zig:380
 msgid "Installing dsh…"
 msgstr ""
 
-#: src/init_page.zig:377
+#: src/connect/init_page.zig:381
 msgid "Finishing the installation…"
 msgstr ""
 
-#: src/init_page.zig:387
+#: src/connect/init_page.zig:391
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
-#: src/preferences/dialog.zig:91
+#: src/preferences/dialog.zig:92
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences/dialog.zig:153 src/preferences/dialog.zig:172
-msgid "Enter and apply an HTTP or HTTPS address to use this option."
-msgstr ""
-
-#: src/preferences/dialog.zig:162 src/preferences/dialog.zig:177
+#: src/preferences/dialog.zig:155 src/preferences/dialog.zig:169
 msgid "Could not save the startup settings."
 msgstr ""
 
@@ -161,27 +157,27 @@ msgstr ""
 msgid "dsh web URL"
 msgstr ""
 
-#: src/ui/init-page.blp:70
+#: src/ui/init-page.blp:68
 msgid "This Computer"
 msgstr ""
 
-#: src/ui/init-page.blp:73 src/ui/preferences-dialog.blp:101
+#: src/ui/init-page.blp:71 src/ui/preferences-dialog.blp:99
 msgid "Open the Default dsh web"
 msgstr ""
 
-#: src/ui/init-page.blp:90 src/ui/preferences-dialog.blp:113
+#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:111
 msgid "Use the Built-in dsh web"
 msgstr ""
 
-#: src/ui/init-page.blp:91
+#: src/ui/init-page.blp:89
 msgid "Install a private copy of Node.js and dsh inside dsh-adw"
 msgstr ""
 
-#: src/ui/init-page.blp:120
+#: src/ui/init-page.blp:118
 msgid "Set as Default"
 msgstr ""
 
-#: src/ui/init-page.blp:121
+#: src/ui/init-page.blp:119
 msgid "Open this connection automatically next time"
 msgstr ""
 
@@ -217,7 +213,7 @@ msgstr ""
 msgid "Changes take effect the next time you open dsh-adw."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:67 src/ui/preferences-dialog.blp:81
+#: src/ui/preferences-dialog.blp:67 src/ui/preferences-dialog.blp:79
 msgid "Open a Fixed Address"
 msgstr ""
 
@@ -225,7 +221,7 @@ msgstr ""
 msgid "A saved address may need an existing session cookie."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:125
+#: src/ui/preferences-dialog.blp:123
 msgid "Ask Every Time"
 msgstr ""
 
@@ -239,6 +235,14 @@ msgstr ""
 
 #: src/ui/theme-selector.blp:86
 msgid "Dark"
+msgstr ""
+
+#: src/ui/url-entry-row.blp:18
+msgid "Connect"
+msgstr ""
+
+#: src/widgets/url_entry_row.zig:207
+msgid "Enter a valid URL"
 msgstr ""
 
 #: src/window.zig:249

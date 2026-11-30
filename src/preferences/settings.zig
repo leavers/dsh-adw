@@ -115,6 +115,11 @@ pub const Store = struct {
         return gio.Settings.setString(self.settings, key_mode, mode.name()) != 0;
     }
 
+    /// Stores the address as typed, valid or not.
+    pub fn writeManualUrl(self: *const Store, value: [*:0]const u8) bool {
+        return gio.Settings.setString(self.settings, key_manual_url, value) != 0;
+    }
+
     /// Returns the stored manual URL without its launch token, or an empty string.
     pub fn readManualUrl(self: *const Store) [:0]u8 {
         const value = gio.Settings.getString(self.settings, key_manual_url);

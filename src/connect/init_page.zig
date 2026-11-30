@@ -6,14 +6,15 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const actions = @import("actions.zig");
-const builtin_dsh = @import("connect/builtin_dsh.zig");
-const coordinator = @import("connect/coordinator.zig");
-const job = @import("connect/job.zig");
-const settings = @import("preferences/settings.zig");
-const user_dsh = @import("connect/user_dsh.zig");
-const i18n = @import("i18n.zig");
-const template = @import("host/template.zig");
+const actions = @import("../actions.zig");
+const builtin_dsh = @import("builtin_dsh.zig");
+const coordinator = @import("coordinator.zig");
+const job = @import("job.zig");
+const settings = @import("../preferences/settings.zig");
+const user_dsh = @import("user_dsh.zig");
+const UrlEntryRow = @import("../widgets/url_entry_row.zig").UrlEntryRow;
+const i18n = @import("../i18n.zig");
+const template = @import("../host/template.zig");
 
 const allocator = std.heap.page_allocator;
 
@@ -141,12 +142,13 @@ pub const InitPage = extern struct {
 
     /// Loads the template, binds children, registers properties, and installs callbacks.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
+        _ = UrlEntryRow.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/init-page.ui");
         inline for (template_children) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
-        class.bindTemplateCallback("on_url_applied", &onUrlApplied);
+        class.bindTemplateCallback("on_url_submitted", &onUrlSubmitted);
         class.bindTemplateCallback("on_default_activated", &onDefaultActivated);
         class.bindTemplateCallback("on_builtin_activated", &onBuiltinActivated);
         gobject.ext.registerProperties(class, &.{
@@ -251,12 +253,13 @@ pub const InitPage = extern struct {
         }
     }
 
-    /// Starts a URL probe after the user applies the entry.
-    fn onUrlApplied(row: *adw.EntryRow, data: ?*anyopaque) callconv(.c) void {
+    /// Starts a URL probe after the entry submitted a valid one.
+    fn onUrlSubmitted(row: *adw.EntryRow, text: [*:0]const u8, data: ?*anyopaque) callconv(.c) void {
+        _ = row;
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const text = std.mem.span(gtk.Editable.getText(gobject.ext.as(gtk.Editable, row)));
-        if (text.len == 0 or private(self).busy != .idle) return;
-        const copy = allocator.dupeSentinel(u8, text, 0) catch {
+        const value = std.mem.span(text);
+        if (value.len == 0 or private(self).busy != .idle) return;
+        const copy = allocator.dupeSentinel(u8, value, 0) catch {
             self.report(error.OutOfMemory, .manual);
             return;
         };
@@ -307,7 +310,6 @@ pub const InitPage = extern struct {
         const data = private(self);
         std.debug.assert(data.busy == .idle);
         self.setBusy(busy);
-        if (data.url_row) |row| gtk.Widget.removeCssClass(gobject.ext.as(gtk.Widget, row), "error");
         if (busy == .builtin) self.startPulse();
     }
 
@@ -350,7 +352,9 @@ pub const InitPage = extern struct {
     /// Shows why an attempt failed and marks the entry when it was manual.
     fn report(self: *Self, failure: coordinator.Failure, busy: Busy) void {
         if (busy == .manual) {
-            if (private(self).url_row) |row| gtk.Widget.addCssClass(gobject.ext.as(gtk.Widget, row), "error");
+            if (private(self).url_row) |row| {
+                _ = gtk.Widget.activateAction(gobject.ext.as(gtk.Widget, row), "url-entry.fail", null);
+            }
         }
         self.showError(coordinator.failureText(failure));
     }
