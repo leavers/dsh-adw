@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  # Dormant until 0.1.0 is ready: tagging does nothing until the trigger below
+  # is restored.
+  # push:
+  #   tags:
+  #     - "[0-9]*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Zig 0.17.1 archives, from the published sha256 digests.
+  ZIG_X86_64: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+  ZIG_AARCH64: a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    # Fedora 42 is the oldest release with the libadwaita 1.7 headers.
+    container: registry.fedoraproject.org/fedora:42
+    steps:
+      - name: Install build dependencies
+        run: >
+          dnf -y --setopt=install_weak_deps=False install
+          blueprint-compiler gettext git gtk4-devel libadwaita-devel
+          libsoup3-devel pkgconf-pkg-config tar webkitgtk6.0-devel xz
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install Zig
+        run: |
+          set -eu
+          case "${{ matrix.arch }}" in
+            aarch64) checksum=$ZIG_AARCH64 ;;
+            *) checksum=$ZIG_X86_64 ;;
+          esac
+          name="zig-${{ matrix.arch }}-linux-0.17.1"
+          curl -fsSL --retry 3 -o /tmp/zig.tar.xz \
+            "https://ziglang.org/download/0.17.1/$name.tar.xz"
+          echo "$checksum  /tmp/zig.tar.xz" | sha256sum -c -
+          mkdir -p /opt/zig
+          tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
+          echo /opt/zig >> "$GITHUB_PATH"
+      - name: Build
+        run: zig build --prefix stage
+      - name: Package
+        run: |
+          set -eu
+          archive="dsh-adw-linux-${{ matrix.arch }}.tar.gz"
+          tar czf "$archive" -C stage .
+          sha256sum "$archive" > "$archive.sha256"
+      # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dsh-adw-linux-${{ matrix.arch }}
+          path: dsh-adw-linux-${{ matrix.arch }}.tar.gz*
+          if-no-files-found: error
+
+  release:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes \
+            dsh-adw-linux-*.tar.gz dsh-adw-linux-*.tar.gz.sha256
