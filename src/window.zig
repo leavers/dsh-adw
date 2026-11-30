@@ -43,6 +43,8 @@ pub const Window = extern struct {
         close_confirmed: bool = false,
         /// Guard preventing duplicate cleanup during GObject disposal.
         disposed: bool = false,
+        /// Whether this window counted itself as a user of the shared servers.
+        retained: bool = false,
 
         /// Byte offset populated by GObject for private instance data lookup.
         pub var offset: c_int = 0;
@@ -87,6 +89,8 @@ pub const Window = extern struct {
     /// Initializes the template, registers actions, and watches for close.
     fn init(self: *Self, _: *Class) callconv(.c) void {
         C.initInstance(self);
+        coordinator.retain();
+        private(self).retained = true;
         self.registerActions();
         _ = gtk.Window.signals.close_request.connect(self.native(), *Self, &onCloseRequest, self, .{});
     }
@@ -114,6 +118,7 @@ pub const Window = extern struct {
             .callback = &onChooseConnection,
         });
         actions.add(Self, self, map, .{ .name = "start-connection", .callback = &onStart });
+        actions.add(Self, self, map, .{ .name = "new-window", .callback = &onNewWindow });
         actions.add(Self, self, map, .{ .name = "preferences", .callback = &onPreferences });
         actions.add(Self, self, map, .{ .name = "share", .callback = &onShare });
         actions.add(Self, self, map, .{ .name = "about", .callback = &onAbout });
@@ -282,11 +287,24 @@ pub const Window = extern struct {
         gtk.Window.close(self.native());
     }
 
+    /// Asks the application for another window, so the window count stays in one
+    /// place.
+    fn onNewWindow(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const application = gtk.Window.getApplication(self.native()) orelse return;
+        gio.ActionGroup.activateAction(gobject.ext.as(gio.ActionGroup, application), "app.new-window", null);
+    }
+
     /// Asks whether to stop the dsh web this session started before closing.
     fn onCloseRequest(window: *gtk.Window, data: *Self) callconv(.c) c_int {
         if (private(data).close_confirmed) return 0;
+        // Another window still uses the servers: only drop this window's claim.
+        if (coordinator.holderCount() > 1) {
+            releaseClaim(data);
+            return 0;
+        }
         if (coordinator.daemonPid() == null) {
-            coordinator.release();
+            releaseClaim(data);
             return 0;
         }
         const dialog = adw.AlertDialog.new(
@@ -311,9 +329,17 @@ pub const Window = extern struct {
             result,
         ));
         if (std.mem.eql(u8, response, "stop")) coordinator.stopDaemon();
-        coordinator.release();
+        releaseClaim(self);
         private(self).close_confirmed = true;
         gtk.Window.close(self.native());
+    }
+
+    /// Drops this window's claim on the shared servers, once.
+    fn releaseClaim(self: *Self) void {
+        const data = private(self);
+        if (!data.retained) return;
+        data.retained = false;
+        coordinator.release();
     }
 
     /// Synchronizes the window title with the web view title.
