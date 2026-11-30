@@ -86,7 +86,7 @@ format-toml:
 
 # Format shell scripts and Git hooks.
 format-sh:
-    shfmt -w -i 2 -ci scripts/i18n.sh .githooks/pre-commit .githooks/pre-push
+    shfmt -w -i 2 -ci scripts/install.sh scripts/i18n.sh .githooks/pre-commit .githooks/pre-push
 
 # Format the E2E Dockerfile.
 format-dockerfile:
@@ -104,7 +104,7 @@ format-check:
     uv run --locked --directory scripts/just ruff format --check || failed=1
     uv run --project scripts/code-health --frozen ruff format --check scripts/code-health/src scripts/code-health/tests || failed=1
     tombi format --check --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
-    shfmt -d -i 2 -ci scripts/i18n.sh .githooks/pre-commit .githooks/pre-push || failed=1
+    shfmt -d -i 2 -ci scripts/install.sh scripts/i18n.sh .githooks/pre-commit .githooks/pre-push || failed=1
     dockerfmt --diff tests/e2e/Dockerfile || failed=1
     if [ "$failed" -ne 0 ]; then
         echo "Formatting check failed. Run 'just format' to format the files." >&2
