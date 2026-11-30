@@ -146,6 +146,7 @@ pub const WebView = extern struct {
         self.watchFonts();
 
         _ = gobject.signalConnectData(object, "create", @ptrCast(&onCreate), self, null, .{});
+        _ = gobject.signalConnectData(object, "context-menu", @ptrCast(&onContextMenu), self, null, .{});
         _ = gobject.signalConnectData(object, "notify::title", @ptrCast(&onTitle), self, null, .{});
         _ = gobject.signalConnectObject(@ptrCast(object), "notify::zoom-level", @ptrCast(&onZoomLevel), C.as(self, gobject.Object), .{});
 
@@ -357,6 +358,16 @@ pub const WebView = extern struct {
         const uri = webkit.webkit_uri_request_get_uri(request);
         _ = gio.AppInfo.launchDefaultForUri(uri, null, null);
         return null;
+    }
+
+    /// Suppresses WebKit's built-in context menu; returning TRUE stops the default handler.
+    fn onContextMenu(
+        _: *webkit.WebView,
+        _: ?*anyopaque,
+        _: ?*anyopaque,
+        _: ?*anyopaque,
+    ) callconv(.c) c_int {
+        return 1;
     }
 
     /// Emits title-changed with the current document title.
