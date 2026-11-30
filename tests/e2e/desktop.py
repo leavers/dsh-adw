@@ -1,5 +1,6 @@
 """Talk to the test compositor and its accessibility bus, never the host's."""
 
+import json
 from time import monotonic, sleep
 
 from jeepney import DBusAddress, new_method_call
@@ -13,6 +14,8 @@ SHELL = "org.gnome.Shell"
 SHELL_PROPERTIES = (SHELL, "/org/gnome/Shell", "org.freedesktop.DBus.Properties")
 DISPLAY = "org.gnome.Mutter.DisplayConfig"
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
+SCREEN_CAST = "org.gnome.Mutter.ScreenCast"
+SHELL_EVAL = (SHELL, "/org/gnome/Shell", SHELL)
 SCREENSHOT = (
     f"{SHELL}.Screenshot",
     "/org/gnome/Shell/Screenshot",
@@ -96,9 +99,46 @@ class Desktop:
             (REMOTE, "/org/gnome/Mutter/RemoteDesktop", REMOTE),
             "CreateSession",
         )
+        # Absolute pointer motion is only accepted against a screen cast stream.
+        (session,) = call(
+            self.session,
+            (REMOTE, self.remote, "org.freedesktop.DBus.Properties"),
+            "Get",
+            "ss",
+            f"{REMOTE}.Session",
+            "SessionId",
+        )
+        (cast,) = call(
+            self.session,
+            (SCREEN_CAST, "/org/gnome/Mutter/ScreenCast", SCREEN_CAST),
+            "CreateSession",
+            "a{sv}",
+            {"remote-desktop-session-id": session},
+        )
+        (self.stream,) = call(
+            self.session,
+            (SCREEN_CAST, cast, f"{SCREEN_CAST}.Session"),
+            "RecordMonitor",
+            "sa{sv}",
+            "",
+            {},
+        )
         self.notify("Start")
         stack.callback(self.notify, "Stop")
         self.key(0xFF1B)  # Dismiss the startup overview before launching the app.
+        # The headless Shell waits for a background frame that never loads, so
+        # its startup animation never finishes and leaves a full-screen cover
+        # pane above the windows that swallows every pointer press. Keyboard
+        # input ignores it, which is why only pointer tests saw it.
+        # Shell.Eval answers with JSON, so the statement has to end in a value.
+        self.eval(
+            "(Main.layoutManager._coverPane"
+            " && Main.layoutManager._startupAnimationComplete(), true)"
+        )
+        # Spend the compositor's one bad motion on the middle of the screen: a
+        # stale axis would otherwise land in the top-left hot corner and open
+        # the overview, which swallows the next press.
+        self.point(*self.eval("[global.stage.width / 2, global.stage.height / 2]"))
         (address,) = wait_for(
             lambda: call(
                 self.session,
@@ -149,6 +189,45 @@ class Desktop:
         """Press and release a keysym on the test desktop."""
         for pressed in (True, False):
             self.notify("NotifyKeyboardKeysym", "ub", keysym, pressed)
+
+    def eval(self, script):
+        """Run a statement in the Shell and return its JSON result."""
+        return json.loads(call(self.session, SHELL_EVAL, "Eval", "s", script)[1])
+
+    def point(self, x, y):
+        """Move the pointer to a point on the desktop."""
+        # The compositor drops the first axis of a jump, so ask twice.
+        for _ in range(2):
+            self.notify(
+                "NotifyPointerMotionAbsolute", "sdd", self.stream, float(x), float(y)
+            )
+            sleep(0.1)
+
+    def button(self, pressed):
+        """Press or release the left pointer button."""
+        self.notify("NotifyPointerButton", "ib", 272, pressed)
+
+    def click(self, node):
+        """Click the centre of an accessible object with the real pointer."""
+        left, top = self.origin()
+        x, y, width, height = self.get(node, "Component.GetExtents", "u", 1)
+        self.point(left + x + width // 2, top + y + height // 2)
+        sleep(0.2)  # Let the window take pointer focus before the press.
+        self.button(True)
+        self.button(False)
+
+    def origin(self):
+        """Return the top-left corner of the focused window on the desktop."""
+        # The accessibility tree only knows window-relative positions.
+        return wait_for(
+            lambda: self.eval(
+                "[global.display.get_focus_window()"
+                " .get_frame_rect().x,"
+                " global.display.get_focus_window()"
+                " .get_frame_rect().y]"
+            ),
+            "a focused window",
+        )
 
     def screenshot(self, path):
         """Save the test desktop to `path` through the Shell interface."""
