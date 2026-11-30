@@ -11,9 +11,9 @@ const job = @import("connect/job.zig");
 const names = @import("names.zig");
 const settings = @import("preferences/settings.zig");
 const i18n = @import("i18n.zig");
-const InitPage = @import("init_page.zig").InitPage;
+const InitPage = @import("connect/init_page.zig").InitPage;
 const PreferencesDialog = @import("preferences/dialog.zig").PreferencesDialog;
-const Chrome = @import("chrome.zig").Chrome;
+const Chrome = @import("web/chrome.zig").Chrome;
 const WebView = @import("web/web_view.zig").WebView;
 const template = @import("host/template.zig");
 

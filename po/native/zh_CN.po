@@ -32,7 +32,7 @@ msgstr "无法连接到该地址。"
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:224 src/init_page.zig:241
+#: src/connect/coordinator.zig:224 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
@@ -60,47 +60,43 @@ msgstr "无法读取 ~/.dsh 中的凭据。"
 msgid "Not enough memory."
 msgstr "内存不足。"
 
-#: src/init_page.zig:240
+#: src/connect/init_page.zig:242
 msgid "Install dsh to use this option."
 msgstr "安装 dsh 后才能使用该选项。"
 
-#: src/init_page.zig:250
+#: src/connect/init_page.zig:252
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr "接入使用 ~/.dsh 的 dsh web"
 
-#: src/init_page.zig:373
+#: src/connect/init_page.zig:377
 msgid "Locating the Node.js release…"
 msgstr "正在查找 Node.js 版本…"
 
-#: src/init_page.zig:374
+#: src/connect/init_page.zig:378
 msgid "Downloading Node.js…"
 msgstr "正在下载 Node.js…"
 
-#: src/init_page.zig:375
+#: src/connect/init_page.zig:379
 msgid "Unpacking Node.js…"
 msgstr "正在解压 Node.js…"
 
-#: src/init_page.zig:376
+#: src/connect/init_page.zig:380
 msgid "Installing dsh…"
 msgstr "正在安装 dsh…"
 
-#: src/init_page.zig:377
+#: src/connect/init_page.zig:381
 msgid "Finishing the installation…"
 msgstr "正在完成安装…"
 
-#: src/init_page.zig:387
+#: src/connect/init_page.zig:391
 msgid "Preparing the built-in dsh web…"
 msgstr "正在准备内置 dsh web…"
 
-#: src/preferences/dialog.zig:91
+#: src/preferences/dialog.zig:92
 msgid "Settings are unavailable."
 msgstr "无法读取设置。"
 
-#: src/preferences/dialog.zig:153 src/preferences/dialog.zig:172
-msgid "Enter and apply an HTTP or HTTPS address to use this option."
-msgstr "要使用此选项，请输入并应用 HTTP 或 HTTPS 地址。"
-
-#: src/preferences/dialog.zig:162 src/preferences/dialog.zig:177
+#: src/preferences/dialog.zig:155 src/preferences/dialog.zig:169
 msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 
@@ -160,27 +156,27 @@ msgstr "粘贴 dsh web 输出的链接，包含 token。"
 msgid "dsh web URL"
 msgstr "dsh web 链接"
 
-#: src/ui/init-page.blp:70
+#: src/ui/init-page.blp:68
 msgid "This Computer"
 msgstr "本机"
 
-#: src/ui/init-page.blp:73 src/ui/preferences-dialog.blp:101
+#: src/ui/init-page.blp:71 src/ui/preferences-dialog.blp:99
 msgid "Open the Default dsh web"
 msgstr "打开默认 dsh web"
 
-#: src/ui/init-page.blp:90 src/ui/preferences-dialog.blp:113
+#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:111
 msgid "Use the Built-in dsh web"
 msgstr "使用内置 dsh web"
 
-#: src/ui/init-page.blp:91
+#: src/ui/init-page.blp:89
 msgid "Install a private copy of Node.js and dsh inside dsh-adw"
 msgstr "在 dsh-adw 中安装一份独立的 Node.js 和 dsh"
 
-#: src/ui/init-page.blp:120
+#: src/ui/init-page.blp:118
 msgid "Set as Default"
 msgstr "设为默认"
 
-#: src/ui/init-page.blp:121
+#: src/ui/init-page.blp:119
 msgid "Open this connection automatically next time"
 msgstr "下次自动使用此连接"
 
@@ -216,7 +212,7 @@ msgstr "启动方式"
 msgid "Changes take effect the next time you open dsh-adw."
 msgstr "更改将在下次启动 dsh-adw 时生效。"
 
-#: src/ui/preferences-dialog.blp:67 src/ui/preferences-dialog.blp:81
+#: src/ui/preferences-dialog.blp:67 src/ui/preferences-dialog.blp:79
 msgid "Open a Fixed Address"
 msgstr "打开固定地址"
 
@@ -224,7 +220,7 @@ msgstr "打开固定地址"
 msgid "A saved address may need an existing session cookie."
 msgstr "使用已保存的地址可能需要现有的会话 Cookie。"
 
-#: src/ui/preferences-dialog.blp:125
+#: src/ui/preferences-dialog.blp:123
 msgid "Ask Every Time"
 msgstr "每次启动时选择"
 
@@ -239,6 +235,14 @@ msgstr "浅色"
 #: src/ui/theme-selector.blp:86
 msgid "Dark"
 msgstr "深色"
+
+#: src/ui/url-entry-row.blp:18
+msgid "Connect"
+msgstr "连接"
+
+#: src/widgets/url_entry_row.zig:207
+msgid "Enter a valid URL"
+msgstr "请输入有效的 URL"
 
 #: src/window.zig:249
 msgid "DeepSeek Harness wrapped with libadwaita."
@@ -264,6 +268,9 @@ msgstr "保持运行(_K)"
 #: src/window.zig:285
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
+
+#~ msgid "Enter and apply an HTTP or HTTPS address to use this option."
+#~ msgstr "要使用此选项，请输入并应用 HTTP 或 HTTPS 地址。"
 
 #~ msgid "Address without a launch token"
 #~ msgstr "不带启动令牌的地址"

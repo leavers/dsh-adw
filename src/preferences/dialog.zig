@@ -8,7 +8,7 @@ const pango = @import("pango");
 const i18n = @import("../i18n.zig");
 const settings = @import("settings.zig");
 const template = @import("../host/template.zig");
-const url = @import("../connect/url.zig");
+const UrlEntryRow = @import("../widgets/url_entry_row.zig").UrlEntryRow;
 
 const allocator = std.heap.page_allocator;
 
@@ -71,13 +71,14 @@ pub const PreferencesDialog = extern struct {
 
     /// Loads the template, binds child controls, and installs the callbacks.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
+        _ = UrlEntryRow.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/preferences-dialog.ui");
         inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "startup", "manual", "user_dsh", "builtin_dsh", "ask", "manual_url", "status" }) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
-        class.bindTemplateCallback("on_url_applied", &onUrlApplied);
+        class.bindTemplateCallback("on_url_changed", &onUrlChanged);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
@@ -103,7 +104,10 @@ pub const PreferencesDialog = extern struct {
 
         const saved = store.readManualUrl();
         defer allocator.free(saved);
+        // The fill must not count as a user edit, which would select the mode.
+        data.syncing = true;
         gtk.Editable.setText(gobject.ext.as(gtk.Editable, data.manual_url), saved);
+        data.syncing = false;
         self.selectMode(store.readMode());
     }
 
@@ -139,46 +143,30 @@ pub const PreferencesDialog = extern struct {
         data.syncing = false;
     }
 
-    /// Persists the chosen startup mode, reverting when it cannot be used.
+    /// Persists the chosen startup mode.
     fn onModeToggled(button: *gtk.CheckButton, self: *Self) callconv(.c) void {
         const data = private(self);
         if (data.syncing or gtk.CheckButton.getActive(button) == 0) return;
         const store = if (data.store) |*store| store else return;
         self.showStatus(null);
         const mode: settings.Mode = if (button == data.manual) .manual else if (button == data.user_dsh) .user_dsh else if (button == data.builtin_dsh) .builtin_dsh else .none;
-        if (mode == .manual) {
-            const saved = store.readManualUrl();
-            defer allocator.free(saved);
-            const parsed = url.parse(allocator, saved) catch {
-                self.showStatus(i18n._("Enter and apply an HTTP or HTTPS address to use this option."));
-                // The radio is already on; put it back so the page matches storage.
-                self.selectMode(store.readMode());
-                return;
-            };
-            defer url.deinit(allocator, parsed);
-        }
         if (!store.writeMode(mode)) {
             self.selectMode(store.readMode());
             self.showStatus(i18n._("Could not save the startup settings."));
         }
     }
 
-    /// Validates and saves the fixed address typed into the entry row.
-    fn onUrlApplied(row: *adw.EntryRow, self: *Self) callconv(.c) void {
+    /// Stores the address exactly as typed; a broken one only fails on the next
+    /// start, which lands on the setup page where it can be corrected. Typing an
+    /// address is also how the row selects its own mode, so the radio inside the
+    /// entry row never has to be reached on its own.
+    fn onUrlChanged(editable: *gtk.Editable, self: *Self) callconv(.c) void {
         const data = private(self);
-        if (data.syncing or gtk.CheckButton.getActive(data.manual) == 0) return;
-        const editable = gobject.ext.as(gtk.Editable, row);
-        const parsed = url.parse(allocator, std.mem.span(gtk.Editable.getText(editable))) catch {
-            self.showStatus(i18n._("Enter and apply an HTTP or HTTPS address to use this option."));
-            return;
-        };
-        defer url.deinit(allocator, parsed);
-        if (!settings.Store.saveManual(parsed.clean)) {
-            self.showStatus(i18n._("Could not save the startup settings."));
-            return;
-        }
-        gtk.Editable.setText(editable, parsed.clean);
-        self.showStatus(null);
+        const text = std.mem.span(gtk.Editable.getText(editable));
+        if (data.syncing) return;
+        const store = if (data.store) |*store| store else return;
+        if (text.len > 0) gtk.CheckButton.setActive(data.manual, 1);
+        self.showStatus(if (store.writeManualUrl(text)) null else i18n._("Could not save the startup settings."));
     }
 
     /// Shows or hides the inline failure message.

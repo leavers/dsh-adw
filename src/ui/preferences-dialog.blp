@@ -63,14 +63,12 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
         title: _("Startup");
         description: _("Changes take effect the next time you open dsh-adw.");
 
-        Adw.EntryRow manual_url {
+        $dsh-adw-url-entry-row manual_url {
           title: _("Open a Fixed Address");
           tooltip-text: _("A saved address may need an existing session cookie.");
-          show-apply-button: true;
           input-purpose: url;
-          editable: bind manual.active;
-          apply => $on_url_applied();
-          entry-activated => $on_url_applied();
+          indicator-only: true;
+          changed => $on_url_changed();
 
           [prefix]
           CheckButton manual {

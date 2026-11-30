@@ -1,0 +1,39 @@
+using Gtk 4.0;
+using Adw 1;
+translation-domain "dsh-adw";
+
+template $dsh-adw-url-entry-row: Adw.EntryRow {
+  show-apply-button: false;
+  changed => $on_changed();
+  entry-activated => $on_activated();
+
+  Gtk.EventControllerFocus {
+    enter => $on_focus_enter();
+    leave => $on_focus_leave();
+  }
+
+  [suffix]
+  Button submit_button {
+    icon-name: "go-next-symbolic";
+    tooltip-text: _("Connect");
+    valign: center;
+    visible: false;
+    clicked => $on_submit();
+
+    styles [
+      "suggested-action",
+      "circular",
+    ]
+  }
+
+  [suffix]
+  Image status_icon {
+    icon-name: "dialog-warning-symbolic";
+    valign: center;
+    visible: false;
+
+    styles [
+      "status-icon",
+    ]
+  }
+}

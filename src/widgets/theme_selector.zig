@@ -3,7 +3,7 @@ const adw = @import("adw");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const template = @import("host/template.zig");
+const template = @import("../host/template.zig");
 
 /// Popover theme switcher bound to `Adw.StyleManager` color schemes.
 pub const ThemeSelector = extern struct {

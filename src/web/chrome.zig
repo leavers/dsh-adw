@@ -2,8 +2,8 @@ const std = @import("std");
 const adw = @import("adw");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const ThemeSelector = @import("theme_selector.zig").ThemeSelector;
-const template = @import("host/template.zig");
+const ThemeSelector = @import("../widgets/theme_selector.zig").ThemeSelector;
+const template = @import("../host/template.zig");
 
 const hot_zone: f64 = 8;
 const leave_margin: f64 = 12;

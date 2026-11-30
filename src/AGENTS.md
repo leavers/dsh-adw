@@ -12,6 +12,7 @@ src/
 │   ├── builtin_dsh.zig    # private Node.js + dsh runtime, installer, server
 │   ├── cookie.zig         # mints a dsh-auth cookie from the shared secret
 │   ├── coordinator.zig    # resolves the three connection modes into a link
+│   ├── init_page.zig      # connection page; page.show-error action, linked signal
 │   ├── job.zig            # runs a connection attempt off the main loop
 │   ├── probe.zig          # classifies a URL as dsh web, plain web, or offline
 │   ├── url.zig            # http(s) URL validation and its unit test
@@ -29,22 +30,32 @@ src/
 │   ├── preferences-dialog.blp # one modal page for fonts and startup
 │   ├── style.css          # theme swatch styles
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
+│   ├── url-entry-row.blp  # address row with its connect button and status icon
 │   └── window.blp         # AdwViewStack: spinner page and web view page
 ├── web/
+│   ├── chrome.zig         # overlay chrome, header auto-hide, popover visibility
 │   ├── web_fonts.zig      # applies font preferences to WebKitGTK
 │   ├── web_view.zig       # WebKitGTK wrapper, view.* actions, title-changed signal
 │   └── zoom.zig           # Chromium-compatible page zoom steps
+├── widgets/
+│   ├── theme_selector.zig # theme popover content; activates app.color-scheme
+│   └── url_entry_row.zig  # address entry with validation, connect, and status icons
 ├── AGENTS.md              # this file
 ├── actions.zig            # small helper for registering GSimpleActions
 ├── application.zig        # Adw.Application, resources, command line, accels
-├── chrome.zig             # overlay chrome, header auto-hide, popover visibility
 ├── i18n.zig               # gettext catalog binding and translation helper
-├── init_page.zig          # connection page; page.show-error action, linked signal
 ├── main.zig               # process entry point
 ├── names.zig              # app id, resource paths, gettext domain
-├── theme_selector.zig     # theme popover content; activates app.color-scheme
 └── window.zig             # window state, win.* actions, connection flow
 ```
+
+### 2.1 Where a file goes
+
+- The `src/` top level holds only `application.zig`, `window.zig`, `main.zig`, and global declarations shared across features: `actions.zig`, `i18n.zig`, and `names.zig`. Anything that belongs to one scenario goes into the subdirectory for it, not into the top level.
+- Add a new subdirectory for a new scenario; do not grow an existing one past its own concern. `connect/` owns every way of reaching a `dsh web` and the page that drives them, `web/` owns the browser surface and its chrome, `preferences/` owns settings and their dialog, `widgets/` owns reusable custom widgets that two or more scenarios embed.
+- A widget belongs in `widgets/` only once a second scenario embeds it. A widget that a single scenario owns stays next to that scenario.
+- Keep Blueprint files together in `ui/` and name them after the class they build (`src/widgets/theme_selector.zig` ↔ `src/ui/theme-selector.blp`). Register a new template in `blueprint_names` in `build.zig`.
+- When a file moves, update every `@import` (they are relative), the `src/` tree in this file, and any line reference in `po/native/*.po` that `just i18n-update` reports.
 
 ## 3. GTK/GObject Coding Standards
 
