@@ -93,11 +93,11 @@ msgstr ""
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
-#: src/preferences/dialog.zig:92
+#: src/preferences/dialog.zig:95
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences/dialog.zig:155 src/preferences/dialog.zig:169
+#: src/preferences/dialog.zig:163 src/preferences/dialog.zig:177
 msgid "Could not save the startup settings."
 msgstr ""
 
@@ -117,27 +117,27 @@ msgstr ""
 msgid "About dsh-adw"
 msgstr ""
 
-#: src/ui/chrome.blp:75
+#: src/ui/chrome.blp:71
 msgid "Reload (F5)"
 msgstr ""
 
-#: src/ui/chrome.blp:83
+#: src/ui/chrome.blp:79
 msgid "Exit Fullscreen"
 msgstr ""
 
-#: src/ui/chrome.blp:90 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:86 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:107
+#: src/ui/chrome.blp:103
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:119 src/ui/chrome.blp:127
+#: src/ui/chrome.blp:116 src/ui/chrome.blp:124
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:133
+#: src/ui/chrome.blp:130
 msgid "Zoom In"
 msgstr ""
 
@@ -161,11 +161,11 @@ msgstr ""
 msgid "This Computer"
 msgstr ""
 
-#: src/ui/init-page.blp:71 src/ui/preferences-dialog.blp:99
+#: src/ui/init-page.blp:71 src/ui/preferences-dialog.blp:108
 msgid "Open the Default dsh web"
 msgstr ""
 
-#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:111
+#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:120
 msgid "Use the Built-in dsh web"
 msgstr ""
 
@@ -206,22 +206,34 @@ msgid "Monospace"
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:63
+msgid "Window"
+msgstr ""
+
+#: src/ui/preferences-dialog.blp:66
+msgid "Hide the Header Bar"
+msgstr ""
+
+#: src/ui/preferences-dialog.blp:67
+msgid "Show it only while the pointer is at the top edge."
+msgstr ""
+
+#: src/ui/preferences-dialog.blp:72
 msgid "Startup"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:64
+#: src/ui/preferences-dialog.blp:73
 msgid "Changes take effect the next time you open dsh-adw."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:67 src/ui/preferences-dialog.blp:79
+#: src/ui/preferences-dialog.blp:76 src/ui/preferences-dialog.blp:88
 msgid "Open a Fixed Address"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:68
+#: src/ui/preferences-dialog.blp:77
 msgid "A saved address may need an existing session cookie."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:123
+#: src/ui/preferences-dialog.blp:132
 msgid "Ask Every Time"
 msgstr ""
 
