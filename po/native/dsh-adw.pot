@@ -16,48 +16,48 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:315
+#: src/connect/coordinator.zig:336
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 
-#: src/connect/coordinator.zig:316
+#: src/connect/coordinator.zig:337
 msgid "That address is not a dsh web server."
 msgstr ""
 
-#: src/connect/coordinator.zig:317
+#: src/connect/coordinator.zig:338
 msgid "That address could not be reached."
 msgstr ""
 
-#: src/connect/coordinator.zig:318
+#: src/connect/coordinator.zig:339
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:319 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:340 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:320
+#: src/connect/coordinator.zig:341
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:321
+#: src/connect/coordinator.zig:342
 msgid "There is no free port between 13080 and 13179."
 msgstr ""
 
-#: src/connect/coordinator.zig:322
+#: src/connect/coordinator.zig:343
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:323
+#: src/connect/coordinator.zig:344
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:324
+#: src/connect/coordinator.zig:345
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:325 src/share/dialog.zig:112
+#: src/connect/coordinator.zig:346 src/share/dialog.zig:112
 #: src/share/dialog.zig:272
 msgid "Not enough memory."
 msgstr ""
@@ -126,43 +126,47 @@ msgstr ""
 msgid "Fullscreen"
 msgstr ""
 
-#: src/ui/chrome.blp:27 src/ui/preferences-dialog.blp:10
+#: src/ui/chrome.blp:25
+msgid "New Window"
+msgstr ""
+
+#: src/ui/chrome.blp:32 src/ui/preferences-dialog.blp:10
 msgid "Preferences"
 msgstr ""
 
-#: src/ui/chrome.blp:32
+#: src/ui/chrome.blp:37
 msgid "Switch Connection…"
 msgstr ""
 
-#: src/ui/chrome.blp:37
+#: src/ui/chrome.blp:42
 msgid "Share via QR Code…"
 msgstr ""
 
-#: src/ui/chrome.blp:44 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:49 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr ""
 
-#: src/ui/chrome.blp:76
+#: src/ui/chrome.blp:81
 msgid "Reload (F5)"
 msgstr ""
 
-#: src/ui/chrome.blp:84
+#: src/ui/chrome.blp:89
 msgid "Exit Fullscreen"
 msgstr ""
 
-#: src/ui/chrome.blp:91 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:96 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:108
+#: src/ui/chrome.blp:113
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:121 src/ui/chrome.blp:129
+#: src/ui/chrome.blp:126 src/ui/chrome.blp:134
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:135
+#: src/ui/chrome.blp:140
 msgid "Zoom In"
 msgstr ""
 
@@ -308,27 +312,27 @@ msgstr ""
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:262
+#: src/window.zig:267
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:269
+#: src/window.zig:274
 msgid "Zig GObject bindings"
 msgstr ""
 
-#: src/window.zig:293
+#: src/window.zig:311
 msgid "Stop the dsh web you started?"
 msgstr ""
 
-#: src/window.zig:294
+#: src/window.zig:312
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 
-#: src/window.zig:297
+#: src/window.zig:315
 msgid "_Keep Running"
 msgstr ""
 
-#: src/window.zig:298
+#: src/window.zig:316
 msgid "_Stop Server"
 msgstr ""
