@@ -29,6 +29,15 @@
         so the connection relies on the session cookie that dsh-adw keeps.
       </description>
     </key>
+    <key name="hide-header-bar" type="b">
+      <default>false</default>
+      <summary>Hide the browser header bar</summary>
+      <description>
+        When enabled, the header bar only appears while the pointer is near the
+        top edge. When disabled, it stays visible and the web page is laid out
+        below it.
+      </description>
+    </key>
     <key name="use-custom-fonts" type="b">
       <default>false</default>
       <summary>Use custom fonts for web pages</summary>

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from code_health.analysis.metrics import Unit, language_of, measure_file
 from code_health.checks.gtk_rules.blp import analyze_blueprints
+from code_health.checks.gtk_rules.gir import gir_repository, inherited_property
 from code_health.checks.gtk_rules.report import (
     Occurrence,
     ScanState,
@@ -619,33 +620,43 @@ def _check_bound_property(
     binding: tuple[str, str],
     props: tuple[dict[str, ZigProperty], set[str]],
     paths: tuple[str, str],
-    cls_name: str,
+    owner: tuple[str, str | None],
 ) -> Finding | None:
     """Validate one Blueprint template property binding against Zig properties."""
     prop_name, flags = binding
     by_name, registered = props
     zig_path, blp_path = paths
+    cls_name, parent_type = owner
     prop = by_name.get(prop_name)
-    if prop is None or prop.zig_name not in registered:
-        return Finding(
-            name=prop_name,
-            line=1,
-            rule_id="missing-template-property",
-            unit=blp_path,
-            canonical=(
-                f"Declare `{prop_name}` in `{cls_name}.properties` and "
-                f"register it in `{zig_path}`."
-            ),
-        )
-    if "bidirectional" in flags.split("|") and not prop.writable:
+    if prop is not None and prop.zig_name in registered:
+        writable = prop.writable
+        source = f"{cls_name}.properties.{prop.zig_name}"
+    else:
+        # `bind template.<prop>` also reaches properties GTK declares on the
+        # parent GType, which the class inherits without any Zig declaration.
+        inherited = inherited_property(parent_type, prop_name)
+        if inherited is None:
+            return Finding(
+                name=prop_name,
+                line=1,
+                rule_id="missing-template-property",
+                unit=blp_path,
+                canonical=(
+                    f"Declare `{prop_name}` in `{cls_name}.properties` and "
+                    f"register it in `{zig_path}`."
+                ),
+            )
+        writable = inherited.writable
+        source = f"{inherited.owner}.{prop_name}"
+    if "bidirectional" in flags.split("|") and not writable:
         return Finding(
             name=prop_name,
             line=1,
             rule_id="readonly-property-bidirectional-bind",
             unit=blp_path,
             canonical=(
-                f"Add a setter to `{cls_name}.properties.{prop.zig_name}` "
-                "or drop `bidirectional` in Blueprint."
+                f"`{source}` is read-only; add a setter or drop "
+                "`bidirectional` in Blueprint."
             ),
         )
     return None
@@ -667,7 +678,10 @@ def _sync_properties(
         for prop_name, flags in tpl.bound_properties
         if (
             finding := _check_bound_property(
-                (prop_name, flags), props, (zig_path, tpl.blp_path), cls.name
+                (prop_name, flags),
+                props,
+                (zig_path, tpl.blp_path),
+                (cls.name, cls.parent_type),
             )
         )
         is not None
@@ -733,6 +747,10 @@ def _check_blueprints(runner: _Runner, infos: list[ZigFileInfo]) -> list[BlpTemp
         return []
     _check_translation_domains(runner, templates)
     _sync_zig_classes(runner, infos, templates)
+    if gir_repository() is None:
+        runner.state.notes.append(
+            "GIR files not found; inherited Blueprint bindings were not resolved"
+        )
     return templates
 
 

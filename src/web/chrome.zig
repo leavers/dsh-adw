@@ -1,14 +1,17 @@
 const std = @import("std");
 const adw = @import("adw");
+const gdk = @import("gdk");
+const gio = @import("gio");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const ThemeSelector = @import("theme_selector.zig").ThemeSelector;
-const template = @import("host/template.zig");
+const settings = @import("../preferences/settings.zig");
+const ThemeSelector = @import("../widgets/theme_selector.zig").ThemeSelector;
+const template = @import("../host/template.zig");
 
 const hot_zone: f64 = 8;
 const leave_margin: f64 = 12;
 
-/// Overlay chrome container hosting the auto-hiding header bar and theme popover.
+/// Toolbar view hosting the auto-hiding header bar above the web view.
 pub const Chrome = extern struct {
     /// Embedded parent instance required at offset 0 for GObject subclassing.
     parent_instance: Parent,
@@ -26,16 +29,21 @@ pub const Chrome = extern struct {
 
     /// Per-instance private state registered with GType.
     const Private = struct {
-        /// Overlay hosting the main content and floating header revealer.
-        overlay: ?*gtk.Overlay = null,
-        /// Header bar revealed when the pointer nears the top edge.
-        header: ?*adw.HeaderBar = null,
+        /// Toolbar view laying out the header bar and the web view below it.
+        toolbar: ?*adw.ToolbarView = null,
         /// Menu button showing the current zoom percentage; resets it.
-        zoom_reset: ?*gtk.Button = null,
+        zoom_percent: c_uint = 100,
+        /// Formatted `zoom_percent`, exposed as the `zoom-label` property.
+        zoom_label: [12]u8 = undefined,
         /// Whether the theme popover is currently open, pinning the header open.
         popover_open: bool = false,
-        /// Whether the header bar revealer is currently shown.
-        header_revealed: bool = false,
+        /// Whether the header bar hides until the pointer nears the top edge.
+        header_hidden: bool = false,
+        /// Whether the top bars are currently revealed; starts at the
+        /// `Adw.ToolbarView` default.
+        revealed: bool = true,
+        /// Mirrors the window fullscreen state for the header and menu.
+        fullscreened: bool = false,
         /// Guard preventing duplicate `disposeTemplate` cleanup.
         disposed: bool = false,
 
@@ -49,7 +57,7 @@ pub const Chrome = extern struct {
     const private = C.private;
 
     /// Registers and returns the `dsh-adw-chrome` GType.
-    pub const getGObjectType = C.defineClass("dsh-adw-chrome", C.instanceInit, &.{
+    pub const getGObjectType = C.defineClass("dsh-adw-chrome", &init, &.{
         gobject.ext.implement(gtk.Buildable, .{ .init = &buildableInit }),
     });
 
@@ -57,22 +65,28 @@ pub const Chrome = extern struct {
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{
-        "overlay",
-        "header",
-        "zoom_reset",
-    };
+    const template_children = [_][:0]const u8{"toolbar"};
 
     /// GObject properties exposed by `Chrome` for Blueprint bindings.
     pub const properties = struct {
-        /// Whether the overlay header bar is currently revealed.
-        pub const @"header-revealed" = C.boolProperty("header-revealed", "header_revealed");
+        /// Whether the window is fullscreen.
+        pub const fullscreened = C.boolProperty("fullscreened", "fullscreened");
         /// Mirrors the WebView percentage on the menu's reset button.
         pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
             .minimum = 0,
             .maximum = 500,
             .default = 100,
             .accessor = gobject.ext.typedAccessor(Self, c_uint, .{ .setter = &setZoomPercent }),
+        });
+        /// Whether the header bar hides until the pointer nears the top edge.
+        pub const @"header-hidden" = gobject.ext.defineProperty("header-hidden", Self, bool, .{
+            .default = false,
+            .accessor = gobject.ext.typedAccessor(Self, bool, .{ .setter = &applyHeaderMode }),
+        });
+        /// Percentage text bound to the menu's reset button label.
+        pub const @"zoom-label" = gobject.ext.defineProperty("zoom-label", Self, ?[:0]const u8, .{
+            .default = "100%",
+            .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getZoomLabel }),
         });
     };
 
@@ -88,20 +102,42 @@ pub const Chrome = extern struct {
         class.bindTemplateCallback("on_enter", &onEnter);
         class.bindTemplateCallback("on_leave", &onLeave);
         class.bindTemplateCallback("on_popover_visible", &onPopoverVisible);
-        gobject.ext.registerProperties(class, &.{ properties.@"header-revealed".impl, properties.@"zoom-percent" });
+        gobject.ext.registerProperties(class, &.{
+            properties.@"zoom-percent",
+            properties.@"zoom-label",
+            properties.@"header-hidden",
+            properties.fullscreened.impl,
+        });
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
+    }
+
+    /// Applies the stored header-bar mode and follows later changes to it.
+    fn init(self: *Self, _: *Class) callconv(.c) void {
+        C.initInstance(self);
+        var store = settings.Store.open() catch return;
+        defer store.deinit();
+        if (!store.header_available) return;
+        gio.Settings.bind(store.settings, settings.hide_header_bar, C.as(self, gobject.Object), "header-hidden", .{ .get = true });
+    }
+
+    /// Lays the web view below the header bar, or under it while it hides.
+    fn applyHeaderMode(self: *Self, hidden: bool) void {
+        const data = private(self);
+        data.header_hidden = hidden;
+        if (data.toolbar) |toolbar| adw.ToolbarView.setExtendContentToTopEdge(toolbar, @intFromBool(hidden));
+        self.setHeaderRevealed(!hidden);
     }
 
     /// Casts this instance to its `Gtk.Widget` base type.
     pub const widget = C.widget;
 
-    /// Overrides GtkBuildable.add_child so template children populate the inner overlay.
+    /// Overrides GtkBuildable.add_child so template children become the toolbar content.
     fn buildableInit(iface: *gtk.BuildableIface) callconv(.c) void {
         parent_buildable = @ptrCast(@alignCast(gobject.TypeInterface.peekParent(@ptrCast(@alignCast(iface))).?));
         iface.f_add_child = @ptrCast(&addChild);
     }
 
-    /// Routes widget children declared on dsh-adw-chrome into its inner overlay.
+    /// Routes widget children declared on dsh-adw-chrome into the toolbar content.
     fn addChild(
         buildable: *gtk.Buildable,
         builder: *gtk.Builder,
@@ -111,8 +147,8 @@ pub const Chrome = extern struct {
         const self: *Self = @ptrCast(@alignCast(buildable));
         if (child_type == null) {
             if (gobject.ext.cast(gtk.Widget, child)) |child_widget| {
-                if (private(self).overlay) |overlay| {
-                    gtk.Overlay.setChild(overlay, child_widget);
+                if (private(self).toolbar) |toolbar| {
+                    adw.ToolbarView.setContent(toolbar, child_widget);
                     return;
                 }
             }
@@ -125,7 +161,7 @@ pub const Chrome = extern struct {
         const self: *Self = @ptrCast(@alignCast(data.?));
         if (y <= hot_zone) {
             self.setHeaderRevealed(true);
-        } else if (y > self.headerBottom() + leave_margin) {
+        } else if (y > self.headerBottom() + leave_margin and !pointerButtonHeld(self)) {
             self.setHeaderRevealed(false);
         }
     }
@@ -139,7 +175,21 @@ pub const Chrome = extern struct {
     /// Conceals the header when the pointer leaves the overlay.
     fn onLeave(_: *gtk.EventControllerMotion, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
+        if (pointerButtonHeld(self)) return;
         self.setHeaderRevealed(false);
+    }
+
+    /// Reports whether a pointer button is down. Dragging the window moves it
+    /// under a held pointer, which GTK reports as motion past the header and as
+    /// a leave; the header must not hide until the drag ends.
+    fn pointerButtonHeld(self: *Self) bool {
+        const native = gtk.Widget.getNative(C.widget(self)) orelse return false;
+        const surface = gtk.Native.getSurface(native) orelse return false;
+        const seat = gdk.Display.getDefaultSeat(gdk.Surface.getDisplay(surface)) orelse return false;
+        const pointer = gdk.Seat.getPointer(seat) orelse return false;
+        var mask: gdk.ModifierType = @bitCast(@as(c_uint, 0));
+        _ = gdk.Surface.getDevicePosition(surface, pointer, null, null, &mask);
+        return mask.button1_mask;
     }
 
     /// Keeps the header visible while the theme popover is open.
@@ -150,26 +200,32 @@ pub const Chrome = extern struct {
         self.setHeaderRevealed(open);
     }
 
-    /// Reveals or conceals the header unless the popover keeps it open.
+    /// Reveals or conceals the header unless the popover keeps it open or the
+    /// header bar is configured to stay visible.
     fn setHeaderRevealed(self: *Self, reveal: bool) void {
         const data = private(self);
-        const next = reveal or data.popover_open;
-        if (data.header_revealed == next) return;
-        data.header_revealed = next;
-        C.as(self, gobject.Object).notifyByPspec(properties.@"header-revealed".impl.param_spec);
+        const next = reveal or data.popover_open or !data.header_hidden;
+        if (data.revealed == next) return;
+        data.revealed = next;
+        if (data.toolbar) |toolbar| adw.ToolbarView.setRevealTopBars(toolbar, @intFromBool(next));
     }
 
-    /// Mirrors a zoom percentage onto the menu's reset button.
+    /// Stores a zoom percentage and republishes its formatted text.
     fn setZoomPercent(self: *Self, percent: c_uint) void {
-        const button = private(self).zoom_reset orelse return;
-        var buffer: [12]u8 = undefined;
-        gtk.Button.setLabel(button, std.mem.printSentinel(&buffer, "{d}%", .{percent}, 0) catch unreachable);
+        private(self).zoom_percent = percent;
+        C.as(self, gobject.Object).notify("zoom-label");
+    }
+
+    /// Formats the stored zoom percentage for the menu's reset button.
+    fn getZoomLabel(self: *Self) ?[:0]const u8 {
+        const data = private(self);
+        return std.mem.printSentinel(&data.zoom_label, "{d}%", .{data.zoom_percent}, 0) catch unreachable;
     }
 
     /// Returns the header height in pixels.
     fn headerBottom(self: *Self) f64 {
-        const header = private(self).header orelse return 0;
-        return @floatFromInt(gtk.Widget.getHeight(gobject.ext.as(gtk.Widget, header)));
+        const toolbar = private(self).toolbar orelse return 0;
+        return @floatFromInt(adw.ToolbarView.getTopBarHeight(toolbar));
     }
 
     /// Disposes template children and chains to the parent.

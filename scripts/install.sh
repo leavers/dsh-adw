@@ -1,0 +1,139 @@
+#!/bin/sh
+# Install dsh-adw from a GitHub release into ~/.local, for the current user.
+set -eu
+
+repo=leavers/dsh-adw
+version=${DSH_ADW_VERSION:-latest}
+base_url=${DSH_ADW_BASE_URL:-https://github.com/$repo/releases}
+prefix=${DSH_ADW_PREFIX:-$HOME/.local}
+app_dir=$prefix/dsh-adw
+
+die() {
+  echo "dsh-adw: $*" >&2
+  exit 1
+}
+
+# Maps a requirement to the package that provides it, for the detected manager.
+package_of() {
+  case "$mgr/$1" in
+    apt/gtk4) echo libgtk-4-1 ;;
+    apt/adw) echo libadwaita-1-0 ;;
+    apt/webkit) echo libwebkitgtk-6.0-4 ;;
+    dnf/adw | pacman/adw) echo libadwaita ;;
+    dnf/webkit | pacman/webkit) echo webkitgtk-6.0 ;;
+    zypper/gtk4) echo gtk4 ;;
+    zypper/adw) echo libadwaita-1-0 ;;
+    zypper/webkit) echo webkitgtk-6.0 ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# Prints one install command for the missing requirements, when the manager is known.
+suggest() {
+  if [ -z "$mgr" ]; then
+    echo "install the packages that provide:$missing"
+    return
+  fi
+  packages=
+  for need in $missing; do
+    packages="$packages $(package_of "$need")"
+  done
+  case "$mgr" in
+    pacman) echo "sudo pacman -S$packages" ;;
+    *) echo "sudo $mgr install$packages" ;;
+  esac
+}
+
+mgr=
+for candidate in apt dnf pacman zypper; do
+  if command -v "$candidate" >/dev/null 2>&1; then
+    mgr=$candidate
+    break
+  fi
+done
+
+case "$(uname -s)" in
+  Linux) ;;
+  *) die "dsh-adw runs on Linux only." ;;
+esac
+
+case "$(uname -m)" in
+  x86_64 | amd64) arch=x86_64 ;;
+  aarch64 | arm64) arch=aarch64 ;;
+  *) die "unsupported architecture: $(uname -m)" ;;
+esac
+
+# Fail before downloading anything when the installer or the runtime is incomplete.
+missing=
+for tool in tar gzip mktemp; do
+  command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+done
+if command -v curl >/dev/null 2>&1; then
+  downloader=curl
+elif command -v wget >/dev/null 2>&1; then
+  downloader=wget
+else
+  missing="$missing curl"
+fi
+# ldconfig is often absent from a regular user's PATH; the loader error covers that case.
+if command -v ldconfig >/dev/null 2>&1; then
+  libraries=$(ldconfig -p 2>/dev/null || true)
+  for library in libgtk-4.so.1:gtk4 libadwaita-1.so.0:adw libwebkitgtk-6.0.so.4:webkit; do
+    case "$libraries" in
+      *"${library%%:*} "*) ;;
+      *) missing="$missing ${library#*:}" ;;
+    esac
+  done
+fi
+if [ -n "$missing" ]; then
+  echo "dsh-adw: missing:$missing" >&2
+  echo "dsh-adw: $(suggest)" >&2
+  exit 1
+fi
+
+case "$version" in
+  latest) release=latest/download ;;
+  *) release=download/$version ;;
+esac
+url=$base_url/$release/dsh-adw-linux-$arch.tar.gz
+
+temp=$(mktemp -d)
+trap 'rm -rf "$temp"' EXIT
+
+echo "Downloading $url"
+if [ "$downloader" = curl ]; then
+  curl -fsSL "$url" -o "$temp/dsh-adw.tar.gz" || die "download failed"
+else
+  wget -q "$url" -O "$temp/dsh-adw.tar.gz" || die "download failed"
+fi
+
+staged=$prefix/.dsh-adw.new
+rm -rf "$staged"
+mkdir -p "$staged"
+tar -xzf "$temp/dsh-adw.tar.gz" -C "$staged" || die "cannot extract the archive"
+
+# Replace the previous tree only after a complete extraction.
+rm -rf "$app_dir"
+mv "$staged" "$app_dir"
+
+mkdir -p "$prefix/bin" "$prefix/share/applications" "$prefix/share/icons/hicolor/scalable/apps"
+ln -sfn "$app_dir/bin/dsh-adw" "$prefix/bin/dsh-adw"
+
+desktop=$prefix/share/applications/io.github.leavers.dsh-adw.desktop
+cp "$app_dir/share/applications/io.github.leavers.dsh-adw.desktop" "$desktop"
+sed -i "s|^Exec=dsh-adw|Exec=$app_dir/bin/dsh-adw|" "$desktop"
+cp "$app_dir/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg" \
+  "$prefix/share/icons/hicolor/scalable/apps/"
+
+if command -v gtk4-update-icon-cache >/dev/null 2>&1; then
+  gtk4-update-icon-cache -f -t "$prefix/share/icons/hicolor" >/dev/null 2>&1 || true
+fi
+
+echo "Installed dsh-adw to $app_dir"
+case ":$PATH:" in
+  *":$prefix/bin:"*) echo "Run it with: dsh-adw" ;;
+  *)
+    echo "Add $prefix/bin to PATH to run dsh-adw, for example:"
+    echo "  export PATH=\"$prefix/bin:\$PATH\""
+    ;;
+esac

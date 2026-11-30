@@ -10,6 +10,7 @@ const key_mode = "default-mode";
 const key_manual_url = "manual-url";
 const key_remember = "remember-connection";
 
+pub const hide_header_bar = "hide-header-bar";
 pub const custom_fonts = "use-custom-fonts";
 pub const serif_font = "serif-font";
 pub const sans_font = "sans-serif-font";
@@ -61,6 +62,8 @@ pub const Store = struct {
     fonts_available: bool,
     /// Whether the schema carries the saved-connection key.
     remember_available: bool,
+    /// Whether the schema carries the header-bar key.
+    header_available: bool,
 
     /// Prefers the matching install-prefix schema over an older system schema.
     pub fn open() !Store {
@@ -94,6 +97,7 @@ pub const Store = struct {
             .settings = gio.Settings.newFull(schema, null, null),
             .fonts_available = schemaHasFonts(schema),
             .remember_available = gio.SettingsSchema.hasKey(schema, key_remember) != 0,
+            .header_available = gio.SettingsSchema.hasKey(schema, hide_header_bar) != 0,
         };
     }
 
@@ -113,6 +117,11 @@ pub const Store = struct {
     /// Stores the startup mode.
     pub fn writeMode(self: *const Store, mode: Mode) bool {
         return gio.Settings.setString(self.settings, key_mode, mode.name()) != 0;
+    }
+
+    /// Stores the address as typed, valid or not.
+    pub fn writeManualUrl(self: *const Store, value: [*:0]const u8) bool {
+        return gio.Settings.setString(self.settings, key_manual_url, value) != 0;
     }
 
     /// Returns the stored manual URL without its launch token, or an empty string.
@@ -143,6 +152,11 @@ pub const Store = struct {
     /// Stores whether the chosen connection is saved for the next start.
     pub fn writeRemember(self: *const Store, enabled: bool) void {
         if (self.remember_available) _ = gio.Settings.setBoolean(self.settings, key_remember, @intFromBool(enabled));
+    }
+
+    /// Returns whether the header bar should hide until the pointer reaches the top.
+    pub fn readHideHeader(self: *const Store) bool {
+        return self.header_available and gio.Settings.getBoolean(self.settings, hide_header_bar) != 0;
     }
 };
 

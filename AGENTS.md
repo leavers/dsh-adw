@@ -35,12 +35,15 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   ├── docs/standards/   # tracked rules for the team
 │   └── local/            # untracked local overrides; highest priority
 ├── data/                 # desktop entry and app icon installed by the build
+├── .github/
+│   └── workflows/        # release on a version tag, runtime compatibility
 ├── po/
 │   └── native/           # gettext template and Chinese catalog
 ├── scripts/
 │   ├── code-health/      # vendored repository structure checker
 │   ├── just/             # Python worktree helper used by the justfile
-│   └── i18n.sh           # extract and check native catalogs
+│   ├── i18n.sh           # extract and check native catalogs
+│   └── install.sh        # install a release archive into ~/.local
 ├── src/                  # Zig sources and Blueprint templates
 ├── tests/                # Python end-to-end tests
 ├── .gitignore
@@ -48,6 +51,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── .worktreeinclude      # local files copied into a new worktree
 ├── AGENTS.md
 ├── README.md
+├── LICENSE
 ├── build.zig
 ├── build.zig.zon
 ├── code-health.toml      # repository-specific code-health thresholds
@@ -62,7 +66,14 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 - Data lives in `$XDG_DATA_HOME/dsh-adw/data` and cache in `$XDG_CACHE_HOME/dsh-adw`.
 - The tray is out of scope. The planned GTK4 StatusNotifierItem work is tracked in the task database.
 - Keep the gobject dependency pinned to the version in `build.zig.zon`.
+- The released binary supports libadwaita 1.7 and later. Do not use newer
+  Adwaita or GTK symbols without raising the floor in `README.md` and
+  `.github/workflows/compat.yml`.
+- Release archives are built in the Fedora container from
+  `.github/workflows/release.yml`, never on the release runner host, so the
+  binary keeps the glibc floor it reports.
 - Do not edit `README.md` without the user's permission; it is user-facing.
+- Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed.
 
 ## Workflow
 

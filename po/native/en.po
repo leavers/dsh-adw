@@ -3,8 +3,7 @@
 # This file is distributed under the same license as the dsh-adw package.
 #
 msgid ""
-msgstr ""
-"Project-Id-Version: dsh-adw\n"
+msgstr """Project-Id-Version: dsh-adw\n"
 "Report-Msgid-Bugs-To: \n"
 "PO-Revision-Date: 2026-11-24 00:00+0000\n"
 "Last-Translator: dsh-adw contributors\n"
@@ -20,6 +19,7 @@ msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
+"This dsh web needs a token. Copy the URL with ?token= and paste it here."
 
 #: src/connect/coordinator.zig:316
 msgid "That address is not a dsh web server."
@@ -33,7 +33,7 @@ msgstr "That address could not be reached."
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
-#: src/connect/coordinator.zig:319 src/init_page.zig:241
+#: src/connect/coordinator.zig:319 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr "There is no ~/.dsh directory yet."
 
@@ -62,103 +62,101 @@ msgstr "The credentials in ~/.dsh could not be read."
 msgid "Not enough memory."
 msgstr "Not enough memory."
 
-#: src/init_page.zig:240
+#: src/connect/init_page.zig:242
 msgid "Install dsh to use this option."
 msgstr "Install dsh to use this option."
 
-#: src/init_page.zig:250
+#: src/connect/init_page.zig:252
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr "Attach to the dsh web that uses ~/.dsh"
 
-#: src/init_page.zig:373
+#: src/connect/init_page.zig:377
 msgid "Locating the Node.js release…"
 msgstr "Locating the Node.js release…"
 
-#: src/init_page.zig:374
+#: src/connect/init_page.zig:378
 msgid "Downloading Node.js…"
 msgstr "Downloading Node.js…"
 
-#: src/init_page.zig:375
+#: src/connect/init_page.zig:379
 msgid "Unpacking Node.js…"
 msgstr "Unpacking Node.js…"
 
-#: src/init_page.zig:376
+#: src/connect/init_page.zig:380
 msgid "Installing dsh…"
 msgstr "Installing dsh…"
 
-#: src/init_page.zig:377
+#: src/connect/init_page.zig:381
 msgid "Finishing the installation…"
 msgstr "Finishing the installation…"
 
-#: src/init_page.zig:387
+#: src/connect/init_page.zig:391
 msgid "Preparing the built-in dsh web…"
 msgstr "Preparing the built-in dsh web…"
 
-#: src/preferences/dialog.zig:91
+#: src/preferences/dialog.zig:95
 msgid "Settings are unavailable."
 msgstr "Settings are unavailable."
 
-#: src/preferences/dialog.zig:153 src/preferences/dialog.zig:172
-msgid "Enter and apply an HTTP or HTTPS address to use this option."
-msgstr "Enter and apply an HTTP or HTTPS address to use this option."
-
-#: src/preferences/dialog.zig:162 src/preferences/dialog.zig:177
+#: src/preferences/dialog.zig:163 src/preferences/dialog.zig:177
 msgid "Could not save the startup settings."
 msgstr "Could not save the startup settings."
 
 #: src/share/dialog.zig:267
 msgid "The credentials of the local dsh web could not be read."
 msgstr "The credentials of the local dsh web could not be read."
-
 #: src/share/dialog.zig:268
 msgid "There is no free port between 13180 and 13279."
 msgstr "There is no free port between 13180 and 13279."
-
 #: src/share/dialog.zig:269
 msgid "Only a local dsh web can be shared."
 msgstr "Only a local dsh web can be shared."
-
 #: src/share/dialog.zig:270
 msgid "This computer is not connected to a network."
 msgstr "This computer is not connected to a network."
-
 #: src/share/dialog.zig:271
 msgid "Sharing could not be started."
 msgstr "Sharing could not be started."
+#: src/ui/chrome.blp:20
+msgid "Fullscreen"
+msgstr "Fullscreen"
 
-#: src/ui/chrome.blp:20 src/ui/preferences-dialog.blp:10
+#: src/ui/chrome.blp:27 src/ui/preferences-dialog.blp:10
 msgid "Preferences"
 msgstr "Preferences"
 
-#: src/ui/chrome.blp:25
+#: src/ui/chrome.blp:32
 msgid "Switch Connection…"
 msgstr "Switch Connection…"
 
-#: src/ui/chrome.blp:30
+#: src/ui/chrome.blp:37
 msgid "Share via QR Code…"
 msgstr "Share via QR Code…"
-
-#: src/ui/chrome.blp:37 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:44 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr "About dsh-adw"
 
-#: src/ui/chrome.blp:71
+#: src/ui/chrome.blp:76
 msgid "Reload (F5)"
 msgstr "Reload (F5)"
 
-#: src/ui/chrome.blp:78 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:84
+msgid "Exit Fullscreen"
+msgstr "Exit Fullscreen"
+
+#: src/ui/chrome.blp:91 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr "View Menu"
 
-#: src/ui/chrome.blp:95
+#: src/ui/chrome.blp:108
 msgid "Zoom Out"
 msgstr "Zoom Out"
 
-#: src/ui/chrome.blp:107 src/ui/chrome.blp:115
+#: src/ui/chrome.blp:121 src/ui/chrome.blp:129
 msgid "Reset Zoom"
 msgstr "Reset Zoom"
 
-#: src/ui/chrome.blp:121
+#: src/ui/chrome.blp:135
 msgid "Zoom In"
 msgstr "Zoom In"
 
@@ -178,27 +176,27 @@ msgstr "Paste the URL that dsh web printed, including the token."
 msgid "dsh web URL"
 msgstr "dsh web URL"
 
-#: src/ui/init-page.blp:70
+#: src/ui/init-page.blp:68
 msgid "This Computer"
 msgstr "This Computer"
 
-#: src/ui/init-page.blp:73 src/ui/preferences-dialog.blp:101
+#: src/ui/init-page.blp:71 src/ui/preferences-dialog.blp:108
 msgid "Open the Default dsh web"
 msgstr "Open the Default dsh web"
 
-#: src/ui/init-page.blp:90 src/ui/preferences-dialog.blp:113
+#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:120
 msgid "Use the Built-in dsh web"
 msgstr "Use the Built-in dsh web"
 
-#: src/ui/init-page.blp:91
+#: src/ui/init-page.blp:89
 msgid "Install a private copy of Node.js and dsh inside dsh-adw"
 msgstr "Install a private copy of Node.js and dsh inside dsh-adw"
 
-#: src/ui/init-page.blp:120
+#: src/ui/init-page.blp:118
 msgid "Set as Default"
 msgstr "Set as Default"
 
-#: src/ui/init-page.blp:121
+#: src/ui/init-page.blp:119
 msgid "Open this connection automatically next time"
 msgstr "Open this connection automatically next time"
 
@@ -227,53 +225,58 @@ msgid "Monospace"
 msgstr "Monospace"
 
 #: src/ui/preferences-dialog.blp:63
+msgid "Window"
+msgstr "Window"
+
+#: src/ui/preferences-dialog.blp:66
+msgid "Hide the Header Bar"
+msgstr "Hide the Header Bar"
+
+#: src/ui/preferences-dialog.blp:67
+msgid "Show it only while the pointer is at the top edge."
+msgstr "Show it only while the pointer is at the top edge."
+
+#: src/ui/preferences-dialog.blp:72
 msgid "Startup"
 msgstr "Startup"
 
-#: src/ui/preferences-dialog.blp:64
+#: src/ui/preferences-dialog.blp:73
 msgid "Changes take effect the next time you open dsh-adw."
 msgstr "Changes take effect the next time you open dsh-adw."
 
-#: src/ui/preferences-dialog.blp:67 src/ui/preferences-dialog.blp:81
+#: src/ui/preferences-dialog.blp:76 src/ui/preferences-dialog.blp:88
 msgid "Open a Fixed Address"
 msgstr "Open a Fixed Address"
 
-#: src/ui/preferences-dialog.blp:68
+#: src/ui/preferences-dialog.blp:77
 msgid "A saved address may need an existing session cookie."
 msgstr "A saved address may need an existing session cookie."
 
-#: src/ui/preferences-dialog.blp:125
+#: src/ui/preferences-dialog.blp:132
 msgid "Ask Every Time"
 msgstr "Ask Every Time"
 
 #: src/ui/share-dialog.blp:6
 msgid "Share via QR Code"
 msgstr "Share via QR Code"
-
 #: src/ui/share-dialog.blp:16
 msgid "Start Sharing"
 msgstr "Start Sharing"
-
 #: src/ui/share-dialog.blp:17
 msgid ""
 "Anyone with the link or QR code can open dsh. Only start sharing on a "
 "network you trust."
-msgstr ""
-"Anyone with the link or QR code can open dsh. Only start sharing on a "
-"network you trust."
+msgstr "Share via QR Code"
 
 #: src/ui/share-dialog.blp:38
 msgid "Share Link"
 msgstr "Share Link"
-
 #: src/ui/share-dialog.blp:41
 msgid "Network"
 msgstr "Network"
-
 #: src/ui/share-dialog.blp:55
 msgid "Copy Link"
 msgstr "Copy Link"
-
 #: src/ui/theme-selector.blp:26
 msgid "Automatic"
 msgstr "Automatic"
@@ -285,6 +288,14 @@ msgstr "Light"
 #: src/ui/theme-selector.blp:86
 msgid "Dark"
 msgstr "Dark"
+
+#: src/ui/url-entry-row.blp:18
+msgid "Connect"
+msgstr "Connect"
+
+#: src/widgets/url_entry_row.zig:207
+msgid "Enter a valid URL"
+msgstr "Enter a valid URL"
 
 #: src/window.zig:262
 msgid "DeepSeek Harness wrapped with libadwaita."
@@ -303,6 +314,7 @@ msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 "This session started a dsh web server. Closing it also stops the server."
+"This session started a dsh web server. Closing it also stops the server."
 
 #: src/window.zig:297
 msgid "_Keep Running"
@@ -311,6 +323,9 @@ msgstr "_Keep Running"
 #: src/window.zig:298
 msgid "_Stop Server"
 msgstr "_Stop Server"
+
+#~ msgid "Enter and apply an HTTP or HTTPS address to use this option."
+#~ msgstr "Enter and apply an HTTP or HTTPS address to use this option."
 
 #~ msgid "Address without a launch token"
 #~ msgstr "Address without a launch token"

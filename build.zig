@@ -6,6 +6,7 @@ const blueprint_names = [_][]const u8{
     "chrome",
     "theme-selector",
     "init-page",
+    "url-entry-row",
     "preferences-dialog",
     "share-dialog",
 };

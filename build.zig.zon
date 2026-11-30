@@ -21,5 +21,6 @@
         "code-health.toml",
         "README.md",
         "AGENTS.md",
+        "LICENSE",
     },
 }

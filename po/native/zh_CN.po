@@ -32,7 +32,7 @@ msgstr "无法连接到该地址。"
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:319 src/init_page.zig:241
+#: src/connect/coordinator.zig:319 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
@@ -61,53 +61,49 @@ msgstr "无法读取 ~/.dsh 中的凭据。"
 msgid "Not enough memory."
 msgstr "内存不足。"
 
-#: src/init_page.zig:240
+#: src/connect/init_page.zig:242
 msgid "Install dsh to use this option."
 msgstr "安装 dsh 后才能使用该选项。"
 
-#: src/init_page.zig:250
+#: src/connect/init_page.zig:252
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr "接入使用 ~/.dsh 的 dsh web"
 
-#: src/init_page.zig:373
+#: src/connect/init_page.zig:377
 msgid "Locating the Node.js release…"
 msgstr "正在查找 Node.js 版本…"
 
-#: src/init_page.zig:374
+#: src/connect/init_page.zig:378
 msgid "Downloading Node.js…"
 msgstr "正在下载 Node.js…"
 
-#: src/init_page.zig:375
+#: src/connect/init_page.zig:379
 msgid "Unpacking Node.js…"
 msgstr "正在解压 Node.js…"
 
-#: src/init_page.zig:376
+#: src/connect/init_page.zig:380
 msgid "Installing dsh…"
 msgstr "正在安装 dsh…"
 
-#: src/init_page.zig:377
+#: src/connect/init_page.zig:381
 msgid "Finishing the installation…"
 msgstr "正在完成安装…"
 
-#: src/init_page.zig:387
+#: src/connect/init_page.zig:391
 msgid "Preparing the built-in dsh web…"
 msgstr "正在准备内置 dsh web…"
 
-#: src/preferences/dialog.zig:91
+#: src/preferences/dialog.zig:95
 msgid "Settings are unavailable."
 msgstr "无法读取设置。"
 
-#: src/preferences/dialog.zig:153 src/preferences/dialog.zig:172
-msgid "Enter and apply an HTTP or HTTPS address to use this option."
-msgstr "要使用此选项，请输入并应用 HTTP 或 HTTPS 地址。"
-
-#: src/preferences/dialog.zig:162 src/preferences/dialog.zig:177
+#: src/preferences/dialog.zig:163 src/preferences/dialog.zig:177
 msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 
 #: src/share/dialog.zig:267
 msgid "The credentials of the local dsh web could not be read."
-msgstr "无法读取本地 dsh web 的凭据。"
+msgstr "无法读取本机 dsh web 的凭据。"
 
 #: src/share/dialog.zig:268
 msgid "There is no free port between 13180 and 13279."
@@ -125,39 +121,47 @@ msgstr "本机未连接到网络。"
 msgid "Sharing could not be started."
 msgstr "无法启动分享。"
 
-#: src/ui/chrome.blp:20 src/ui/preferences-dialog.blp:10
+#: src/ui/chrome.blp:20
+msgid "Fullscreen"
+msgstr "全屏"
+
+#: src/ui/chrome.blp:27 src/ui/preferences-dialog.blp:10
 msgid "Preferences"
 msgstr "首选项"
 
-#: src/ui/chrome.blp:25
+#: src/ui/chrome.blp:32
 msgid "Switch Connection…"
 msgstr "切换连接…"
 
-#: src/ui/chrome.blp:30
+#: src/ui/chrome.blp:37
 msgid "Share via QR Code…"
 msgstr "通过二维码分享…"
 
-#: src/ui/chrome.blp:37 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:44 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
-#: src/ui/chrome.blp:71
+#: src/ui/chrome.blp:76
 msgid "Reload (F5)"
 msgstr "重新加载 (F5)"
 
-#: src/ui/chrome.blp:78 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:84
+msgid "Exit Fullscreen"
+msgstr "退出全屏"
+
+#: src/ui/chrome.blp:91 src/ui/init-page.blp:37
 msgid "View Menu"
 msgstr "视图菜单"
 
-#: src/ui/chrome.blp:95
+#: src/ui/chrome.blp:108
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:107 src/ui/chrome.blp:115
+#: src/ui/chrome.blp:121 src/ui/chrome.blp:129
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:121
+#: src/ui/chrome.blp:135
 msgid "Zoom In"
 msgstr "放大"
 
@@ -177,27 +181,27 @@ msgstr "粘贴 dsh web 输出的链接，包含 token。"
 msgid "dsh web URL"
 msgstr "dsh web 链接"
 
-#: src/ui/init-page.blp:70
+#: src/ui/init-page.blp:68
 msgid "This Computer"
 msgstr "本机"
 
-#: src/ui/init-page.blp:73 src/ui/preferences-dialog.blp:101
+#: src/ui/init-page.blp:71 src/ui/preferences-dialog.blp:108
 msgid "Open the Default dsh web"
 msgstr "打开默认 dsh web"
 
-#: src/ui/init-page.blp:90 src/ui/preferences-dialog.blp:113
+#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:120
 msgid "Use the Built-in dsh web"
 msgstr "使用内置 dsh web"
 
-#: src/ui/init-page.blp:91
+#: src/ui/init-page.blp:89
 msgid "Install a private copy of Node.js and dsh inside dsh-adw"
 msgstr "在 dsh-adw 中安装一份独立的 Node.js 和 dsh"
 
-#: src/ui/init-page.blp:120
+#: src/ui/init-page.blp:118
 msgid "Set as Default"
 msgstr "设为默认"
 
-#: src/ui/init-page.blp:121
+#: src/ui/init-page.blp:119
 msgid "Open this connection automatically next time"
 msgstr "下次自动使用此连接"
 
@@ -226,22 +230,34 @@ msgid "Monospace"
 msgstr "等宽字体"
 
 #: src/ui/preferences-dialog.blp:63
+msgid "Window"
+msgstr "窗口"
+
+#: src/ui/preferences-dialog.blp:66
+msgid "Hide the Header Bar"
+msgstr "隐藏标题栏"
+
+#: src/ui/preferences-dialog.blp:67
+msgid "Show it only while the pointer is at the top edge."
+msgstr "仅在指针移到顶部边缘时显示。"
+
+#: src/ui/preferences-dialog.blp:72
 msgid "Startup"
 msgstr "启动方式"
 
-#: src/ui/preferences-dialog.blp:64
+#: src/ui/preferences-dialog.blp:73
 msgid "Changes take effect the next time you open dsh-adw."
 msgstr "更改将在下次启动 dsh-adw 时生效。"
 
-#: src/ui/preferences-dialog.blp:67 src/ui/preferences-dialog.blp:81
+#: src/ui/preferences-dialog.blp:76 src/ui/preferences-dialog.blp:88
 msgid "Open a Fixed Address"
 msgstr "打开固定地址"
 
-#: src/ui/preferences-dialog.blp:68
+#: src/ui/preferences-dialog.blp:77
 msgid "A saved address may need an existing session cookie."
 msgstr "使用已保存的地址可能需要现有的会话 Cookie。"
 
-#: src/ui/preferences-dialog.blp:125
+#: src/ui/preferences-dialog.blp:132
 msgid "Ask Every Time"
 msgstr "每次启动时选择"
 
@@ -283,6 +299,14 @@ msgstr "浅色"
 msgid "Dark"
 msgstr "深色"
 
+#: src/ui/url-entry-row.blp:18
+msgid "Connect"
+msgstr "连接"
+
+#: src/widgets/url_entry_row.zig:207
+msgid "Enter a valid URL"
+msgstr "请输入有效的 URL"
+
 #: src/window.zig:262
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
@@ -307,6 +331,9 @@ msgstr "保持运行(_K)"
 #: src/window.zig:298
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
+
+#~ msgid "Enter and apply an HTTP or HTTPS address to use this option."
+#~ msgstr "要使用此选项，请输入并应用 HTTP 或 HTTPS 地址。"
 
 #~ msgid "Address without a launch token"
 #~ msgstr "不带启动令牌的地址"

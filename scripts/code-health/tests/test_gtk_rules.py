@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from code_health.checks.gtk_rules import invoke
+from code_health.checks.gtk_rules.gir import gir_repository
 from code_health.core.config import Config, parse_config
 from code_health.core.context import load_scan_context
 
@@ -525,6 +526,64 @@ def test_property_binding_sync_errors(tmp_path: Path) -> None:
     assert "missing-template-property (missing)" in details
 
 
+def _scan_inherited_case(tmp_path: Path, bindings: str):
+    """Scan a window template that binds properties it only inherits from GTK."""
+    (tmp_path / "src" / "ui").mkdir(parents=True)
+    (tmp_path / "src" / "ui" / "good.blp").write_text(
+        "using Gtk 4.0;\n"
+        "using Adw 1;\n"
+        "template $DshGood: Adw.ApplicationWindow {\n"
+        "  child: Adw.Bin box {\n"
+        f"    {bindings}\n"
+        "  };\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "good.zig").write_text(
+        "pub const Good = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.ApplicationWindow;\n"
+        "    const Private = struct { pub var offset: c_int = 0; };\n"
+        "    const C = template.Common(Self, Private);\n"
+        "    pub const getGObjectType = C.defineClass(\n"
+        '        "DshGood", C.instanceInit, &.{}\n'
+        "    );\n"
+        "    pub const properties = struct {};\n"
+        "    fn classInit(c: *Class) void {\n"
+        '        c.setTemplate("/ui/good.ui");\n'
+        "        gobject.ext.registerProperties(c, &.{});\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+    return _scan(tmp_path, _config(**{"ui-scope": ["src/ui/*.blp"]}))
+
+
+@pytest.mark.skipif(
+    shutil.which("blueprint-compiler") is None or gir_repository() is None,
+    reason="blueprint-compiler and GIR files required for Blueprint sync tests",
+)
+def test_inherited_parent_property_is_accepted(tmp_path: Path) -> None:
+    result = _scan_inherited_case(tmp_path, "visible: bind template.fullscreened;")
+    assert result.blockers == []
+
+
+@pytest.mark.skipif(
+    shutil.which("blueprint-compiler") is None or gir_repository() is None,
+    reason="blueprint-compiler and GIR files required for Blueprint sync tests",
+)
+def test_inherited_parent_property_errors(tmp_path: Path) -> None:
+    result = _scan_inherited_case(
+        tmp_path,
+        "visible: bind template.totally-bogus;\n"
+        "    sensitive: bind template.has-default bidirectional;",
+    )
+    details = "\n".join(item.detail for item in result.blockers)
+    assert "missing-template-property (totally-bogus)" in details
+    assert "readonly-property-bidirectional-bind (has-default)" in details
+
+
 def test_unused_template_child_is_flagged(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "dead.zig").write_text(
@@ -554,6 +613,117 @@ def test_unused_template_child_is_flagged(tmp_path: Path) -> None:
 
     assert "unused-template-child (Dead.Private.dead_label)" in details
     assert "live_box" not in details
+
+
+def _write_mirror_case(tmp_path: Path, fields: str, children: str, bodies: str) -> None:
+    """Write a component class declaring handle fields and their uses."""
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "src" / "mirror.zig").write_text(
+        "pub const Mirror = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    const Private = struct {\n"
+        f"{fields}"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshMirror", &init, &.{});\n'
+        f"    const template_children = [_][:0]const u8{{ {children} }};\n"
+        "    fn classInit(c: *Class) void {\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        f"{bodies}"
+        "};\n",
+        encoding="utf-8",
+    )
+
+
+def _mirror_candidates(tmp_path: Path) -> str:
+    """Scan one mirror case and return its warning details as text."""
+    result = _scan(tmp_path, _config())
+    assert result.blockers == []
+    return "\n".join(item.detail for item in result.candidates)
+
+
+def test_mirrored_child_field_is_flagged(tmp_path: Path) -> None:
+    _write_mirror_case(
+        tmp_path,
+        "        zoom_reset: ?*gtk.Button = null,\n"
+        "        icon: ?*gtk.Button = null,\n",
+        '"zoom_reset", "icon"',
+        "    fn setZoom(self: *Self, percent: u32) void {\n"
+        "        const button = C.private(self).zoom_reset orelse return;\n"
+        '        gtk.Button.setLabel(button, "{d}%", .{percent});\n'
+        "    }\n"
+        "    fn setIcon(self: *Self) void {\n"
+        "        if (C.private(self).icon) |button| {\n"
+        '            gtk.Button.setText(button, "x");\n'
+        "        }\n"
+        "    }\n",
+    )
+
+    details = _mirror_candidates(tmp_path)
+
+    assert "mirrored-child-field (Mirror.Private.zoom_reset)" in details
+    assert "mirrored-child-field (Mirror.Private.icon)" in details
+    assert "`setLabel`" in details
+    assert "`setText`" in details
+
+
+def test_mirrored_child_field_allows_repeated_same_setter(tmp_path: Path) -> None:
+    _write_mirror_case(
+        tmp_path,
+        "        title: ?*gtk.Label = null,\n",
+        '"title"',
+        "    fn showName(self: *Self) void {\n"
+        '        gtk.Label.setText(C.private(self).title orelse return, "a");\n'
+        "    }\n"
+        "    fn showError(self: *Self) void {\n"
+        '        gtk.Label.setText(C.private(self).title orelse return, "b");\n'
+        "    }\n",
+    )
+
+    _mirror_candidates(tmp_path)
+
+
+def test_mirrored_child_field_ignores_other_usage(tmp_path: Path) -> None:
+    _write_mirror_case(
+        tmp_path,
+        "        two_setters: ?*adw.ActionRow = null,\n"
+        "        read_back: ?*adw.ToggleGroup = null,\n"
+        "        passed_on: ?*gtk.Widget = null,\n"
+        "        compared: ?*gtk.CheckButton = null,\n"
+        "        structural: ?*gtk.Overlay = null,\n"
+        "        unregistered: ?*gtk.Label = null,\n"
+        "        method_call: ?*adw.ActionRow = null,\n"
+        "        setter_then_call: ?*gtk.Button = null,\n",
+        '"two_setters", "read_back", "passed_on", "compared", "structural", '
+        '"method_call", "setter_then_call"',
+        "    fn mixed(self: *Self, button: *gtk.CheckButton) void {\n"
+        "        if (C.private(self).two_setters) |row| {\n"
+        "            gtk.Widget.setSensitive(row, 1);\n"
+        '            adw.ActionRow.setSubtitle(row, "s");\n'
+        "        }\n"
+        "        if (C.private(self).read_back) |group| {\n"
+        '            adw.ToggleGroup.setActiveName(group, "a");\n'
+        "            _ = adw.ToggleGroup.getActiveName(group);\n"
+        "        }\n"
+        "        if (C.private(self).passed_on) |view| fonts.apply(view, 12);\n"
+        "        if (button == (C.private(self).compared orelse return)) return;\n"
+        "        if (C.private(self).structural) |overlay| {\n"
+        "            gtk.Overlay.setChild(overlay, null);\n"
+        "        }\n"
+        '        gtk.Label.setText(C.private(self).unregistered.?, "x");\n'
+        "        C.private(self).method_call.?.grabFocus();\n"
+        "        const button = C.private(self).setter_then_call orelse return;\n"
+        '        gtk.Button.setLabel(button, "x");\n'
+        "        button.grabFocus();\n"
+        "    }\n",
+    )
+
+    details = _mirror_candidates(tmp_path)
+
+    assert "mirrored-child-field" not in details
 
 
 def _write_component(
