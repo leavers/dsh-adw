@@ -121,11 +121,11 @@ msgstr "本机未连接到网络。"
 msgid "Sharing could not be started."
 msgstr "无法启动分享。"
 
-#: src/tray.zig:385 src/ui/chrome.blp:51
+#: src/tray.zig:422 src/ui/chrome.blp:51
 msgid "Quit"
 msgstr "退出"
 
-#: src/tray.zig:385
+#: src/tray.zig:422
 msgid "Show Window"
 msgstr "显示窗口"
 

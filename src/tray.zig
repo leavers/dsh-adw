@@ -152,15 +152,24 @@ pub const Tray = struct {
     item_registration: c_uint = 0,
     /// Registration of the DBusMenu object, 0 until exported.
     menu_registration: c_uint = 0,
+    /// Watch on `org.kde.StatusNotifierWatcher`, 0 until started.
+    watcher_watch: c_uint = 0,
 
     /// Registers the item and its menu on the session bus.
     pub fn start(handlers: Handlers) !*Tray {
         const self = allocator.create(Tray) catch return error.OutOfMemory;
         errdefer allocator.destroy(self);
 
+        // A private connection is what lets `stop` release the bus address, so
+        // the host drops the icon at once instead of waiting for the process.
         var err: ?*glib.Error = null;
-        const connection = gio.busGetSync(.session, null, &err) orelse {
+        const address = gio.dbusAddressGetForBusSync(.session, null, &err) orelse {
             report("Cannot reach the session bus", err);
+            return error.NoSessionBus;
+        };
+        defer glib.free(address);
+        const connection = gio.DBusConnection.newForAddressSync(address, .{ .authentication_client = true, .message_bus_connection = true }, null, null, &err) orelse {
+            report("Cannot connect to the session bus", err);
             return error.NoSessionBus;
         };
         self.* = .{ .connection = connection, .handlers = handlers };
@@ -168,15 +177,22 @@ pub const Tray = struct {
 
         self.item_registration = try self.register(item_path, item_xml);
         self.menu_registration = try self.register(menu_path, menu_xml);
-        // A missing watcher only means no panel applet is listening yet.
-        self.announce() catch |failure| std.debug.print("Tray is not announced: {s}\n", .{@errorName(failure)});
+        // The host may start after the app; announce quietly now and again when
+        // it shows up, so the icon appears either way.
+        self.announce() catch {};
+        self.watcher_watch = gio.busWatchNameOnConnection(self.connection, watcher_name, .{}, &onWatcherAppeared, null, self, null);
         return self;
     }
 
     /// Unregisters both objects and drops the bus connection.
     pub fn stop(self: *Tray) void {
+        if (self.watcher_watch != 0) gio.busUnwatchName(self.watcher_watch);
         if (self.item_registration != 0) _ = gio.DBusConnection.unregisterObject(self.connection, self.item_registration);
         if (self.menu_registration != 0) _ = gio.DBusConnection.unregisterObject(self.connection, self.menu_registration);
+        // Flush queued replies first, then close: closing releases our bus name,
+        // which is what makes the host remove the icon.
+        _ = gio.DBusConnection.flushSync(self.connection, null, null);
+        if (gio.DBusConnection.isClosed(self.connection) == 0) _ = gio.DBusConnection.closeSync(self.connection, null, null);
         gobject.Object.unref(@ptrCast(@alignCast(self.connection)));
         allocator.destroy(self);
     }
@@ -208,6 +224,7 @@ pub const Tray = struct {
         const unique = gio.DBusConnection.getUniqueName(self.connection) orelse return error.NoBusName;
         const address = try std.fmt.allocPrintSentinel(allocator, "{s}{s}", .{ std.mem.span(unique), item_path }, 0);
         defer allocator.free(address);
+        var err: ?*glib.Error = null;
         const reply = gio.DBusConnection.callSync(
             self.connection,
             watcher_name,
@@ -219,8 +236,11 @@ pub const Tray = struct {
             .{},
             -1,
             null,
-            null,
-        ) orelse return error.NotRegistered;
+            &err,
+        ) orelse {
+            report("Tray is not announced", err);
+            return error.NotRegistered;
+        };
         reply.unref();
     }
 };
@@ -234,12 +254,21 @@ fn report(message: []const u8, err: ?*glib.Error) void {
     std.debug.print("{s}: {s}\n", .{ message, if (err) |detail| detail.f_message orelse "unknown error" else "unknown error" });
 }
 
+/// Registers with the watcher once it appears, or again after a restart.
+fn onWatcherAppeared(_: *gio.DBusConnection, _: [*:0]const u8, _: [*:0]const u8, data: ?*anyopaque) callconv(.c) void {
+    const self: *Tray = @ptrCast(@alignCast(data.?));
+    self.announce() catch {};
+}
+
 /// Answers the StatusNotifierItem methods.
 fn onItemCall(_: *gio.DBusConnection, _: ?[*:0]const u8, _: [*:0]const u8, _: ?[*:0]const u8, method: [*:0]const u8, _: *glib.Variant, invocation: *gio.DBusMethodInvocation, data: ?*anyopaque) callconv(.c) void {
     const self: *Tray = @ptrCast(@alignCast(data.?));
     const name = std.mem.span(method);
     if (std.mem.eql(u8, name, "Activate")) {
+        // Reply first, so the caller never sees a dropped connection.
+        gio.DBusMethodInvocation.returnValue(invocation, null);
         self.handlers.show(self.handlers.context);
+        return;
     } else if (std.mem.eql(u8, name, "ContextMenu") or std.mem.eql(u8, name, "SecondaryActivate") or std.mem.eql(u8, name, "Scroll")) {
         // The menu is already exported; these only need a reply.
     } else {
@@ -273,19 +302,27 @@ fn onMenuCall(_: *gio.DBusConnection, _: ?[*:0]const u8, _: [*:0]const u8, _: ?[
     const self: *Tray = @ptrCast(@alignCast(data.?));
     const name = std.mem.span(method);
     if (std.mem.eql(u8, name, "GetLayout")) return gio.DBusMethodInvocation.returnValue(invocation, layout(childInt(parameters, 0)));
-    if (std.mem.eql(u8, name, "GetGroupProperties")) return gio.DBusMethodInvocation.returnValue(invocation, groupLayout(parameters));
+    if (std.mem.eql(u8, name, "GetGroupProperties")) return gio.DBusMethodInvocation.returnValue(invocation, tuple(&.{groupLayout(parameters)}));
     if (std.mem.eql(u8, name, "Event")) {
+        // Reply first: Quit tears the connection down mid-call otherwise.
+        gio.DBusMethodInvocation.returnValue(invocation, null);
         handle(self, parameters, false);
-        return gio.DBusMethodInvocation.returnValue(invocation, null);
+        return;
     }
     if (std.mem.eql(u8, name, "EventGroup")) {
+        gio.DBusMethodInvocation.returnValue(invocation, glib.Variant.new("(ai)", @as(usize, 0)));
         handle(self, parameters, true);
-        return gio.DBusMethodInvocation.returnValue(invocation, glib.Variant.new("(ai)", @as(usize, 0)));
+        return;
     }
-    if (std.mem.eql(u8, name, "GetProperty")) return gio.DBusMethodInvocation.returnValue(invocation, propertyReply(parameters));
+    if (std.mem.eql(u8, name, "GetProperty")) return gio.DBusMethodInvocation.returnValue(invocation, tuple(&.{propertyReply(parameters)}));
     if (std.mem.eql(u8, name, "AboutToShow")) return gio.DBusMethodInvocation.returnValue(invocation, glib.Variant.new("(b)", @as(c_int, 0)));
     if (std.mem.eql(u8, name, "AboutToShowGroup")) return gio.DBusMethodInvocation.returnValue(invocation, glib.Variant.new("(aiai)", @as(usize, 0), @as(usize, 0)));
     gio.DBusMethodInvocation.returnDbusError(invocation, "org.freedesktop.DBus.Error.UnknownMethod", "Unknown method");
+}
+
+/// Wraps a single-value reply, which GDBus only accepts as a tuple.
+fn tuple(children: []const *glib.Variant) *glib.Variant {
+    return glib.Variant.newTuple(@ptrCast(children.ptr), children.len);
 }
 
 /// Builds the `a(ia{sv})` reply listing the properties of the requested IDs.

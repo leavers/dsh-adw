@@ -68,12 +68,11 @@ def click(desktop: Desktop, id: int):
     )
 
 
-def enable(desktop: Desktop, root):
-    """Turn the tray switch on from the preferences dialog."""
+def toggle(desktop: Desktop, root):
+    """Flip the tray switch from the preferences dialog."""
     desktop.chord(0x2C)  # Ctrl+comma
     row = wait_for(lambda: desktop.find(root, "Show in the System Tray"), "the switch")
     desktop.click(row)
-    tray(desktop)
     desktop.key(0xFF1B)  # Escape
     wait_for(lambda: not desktop.find(root, "Fonts"), "the preferences dialog to close")
 
@@ -91,8 +90,15 @@ def test_the_switch_hides_restores_and_quits(desktop: Desktop, app):
     """Turning the tray on hides the last window and keeps the app reachable."""
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
-    enable(desktop, root)
+    toggle(desktop, root)
+    tray(desktop)
     assert labels(desktop) == ["Show Window", "Quit"]
+
+    toggle(desktop, root)
+    wait_for(lambda: item(desktop) is None, "the tray to disappear")
+
+    toggle(desktop, root)
+    tray(desktop)
 
     wait_for(desktop.app_active, "the window to regain focus")
     desktop.chord(ord("w"))
@@ -110,7 +116,8 @@ def test_a_second_window_still_closes_for_real(desktop: Desktop, app):
     """The tray only hides the last window; another one closes as before."""
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
-    enable(desktop, root)
+    toggle(desktop, root)
+    tray(desktop)
 
     desktop.chord(0x6E)  # Ctrl+N
     wait_for(lambda: desktop.count(root, role="window") == 2, "a second window")
