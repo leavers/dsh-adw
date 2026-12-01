@@ -62,7 +62,13 @@ def _range_label(report: Report) -> str:
 def _line_for(candidate: Candidate) -> str:
     """Format one candidate line."""
     unit = f" {candidate.unit}" if candidate.unit else ""
-    state = "warning" if candidate.severity == "warning" else candidate.state
+    state = (
+        "blocker"
+        if candidate.blocking
+        else "warning"
+        if candidate.severity == "warning"
+        else candidate.state
+    )
     prefix = f"  [{state}] {candidate.category} {candidate.path}{unit}: "
     return f"{prefix}{candidate.detail}"
 
@@ -135,6 +141,9 @@ def exit_code(report: Report) -> int:
     for result in report.dimensions.values():
         if result.blockers:
             return 1
-        if any(candidate.state != "existing" for candidate in result.candidates):
+        if any(
+            candidate.blocking or candidate.state != "existing"
+            for candidate in result.candidates
+        ):
             return 1
     return 0

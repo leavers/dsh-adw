@@ -40,7 +40,7 @@ Options:
   -h, --help            show this help
 
 Exit codes:
-  0  no new or worsened findings
+  0  no findings that require action
   1  findings or blockers require action
   2  usage, configuration, Git revision or worker error
   4  parse coverage is incomplete

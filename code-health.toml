@@ -1,5 +1,8 @@
 # Repository-specific code-health configuration.
 
+[parameter-sanity]
+includes = ["src/**/*.zig"]
+
 [comment-coverage]
 # Test fixtures are intentionally repetitive and undocumented.
 excludes = [
@@ -19,8 +22,7 @@ excludes = [
 ignore-cycles = []
 
 [gtk-rules]
-scope = ["src/**/*.zig"]
-ui-scope = ["src/ui/*.blp"]
+includes = ["src/**/*.zig", "src/ui/*.blp"]
 forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
 severity = "blocker"
 canonical = "Create a GObject subclass with template.Common or gobject.ext.defineClass; put static layout in src/ui/*.blp."

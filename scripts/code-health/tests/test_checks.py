@@ -8,6 +8,7 @@ from code_health.checks.comment_coverage import invoke as comment_coverage
 from code_health.checks.dependency_direction import invoke as dependency_direction
 from code_health.checks.directory_structure import invoke as directory_structure
 from code_health.checks.duplication import invoke as duplication
+from code_health.checks.parameter_sanity import invoke as parameter_sanity
 from code_health.checks.readability import invoke as readability
 from code_health.core.config import parse_config
 from code_health.core.context import load_scan_context
@@ -16,6 +17,134 @@ from code_health.core.context import load_scan_context
 def _context(repo: Path):
     """Load a full scan context with default limits."""
     return load_scan_context(repo, parse_config({}))
+
+
+def _parameter_context(repo: Path):
+    """Load a context covering the language fixtures."""
+    return load_scan_context(
+        repo,
+        parse_config(
+            {
+                "parameter-sanity": {
+                    "includes": ["src/**/*.py", "src/**/*.ts", "src/**/*.zig"]
+                }
+            }
+        ),
+    )
+
+
+def test_parameter_sanity_reports_python_named_destinations(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "sample.py").write_text(
+        "def build(width: int, height: int, depth: int):\n"
+        '    return {"width": width, "height": height, "depth": depth}\n',
+        encoding="utf-8",
+    )
+
+    candidates = parameter_sanity(_parameter_context(tmp_path)).candidates
+
+    assert len(candidates) == 1
+    assert candidates[0].blocking
+    assert "keyword-only" in candidates[0].detail
+
+
+def test_parameter_sanity_reports_typescript_object_destinations(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "sample.ts").write_text(
+        "function build(width: number, height: number, depth: number) {\n"
+        "    return { width, height, depth };\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    candidates = parameter_sanity(_parameter_context(tmp_path)).candidates
+
+    assert len(candidates) == 1
+    assert "options object" in candidates[0].detail
+
+
+def test_parameter_sanity_reports_zig_struct_destinations(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "sample.zig").write_text(
+        "fn build(width: i32, height: i32, depth: i32) void {\n"
+        "    const options = .{ .width = width, .height = height, .depth = depth };\n"
+        "    _ = options;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    candidates = parameter_sanity(_parameter_context(tmp_path)).candidates
+
+    assert len(candidates) == 1
+    assert "options struct" in candidates[0].detail
+
+
+def test_parameter_sanity_skips_symmetric_and_ambiguous_groups(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "sample.py").write_text(
+        "def matches(left: int, middle: int, right: int):\n"
+        "    return left == middle == right\n\n"
+        "def arithmetic(a: int, b: int, c: int):\n"
+        "    return a + b + c\n",
+        encoding="utf-8",
+    )
+
+    assert parameter_sanity(_parameter_context(tmp_path)).candidates == []
+
+
+def test_parameter_sanity_requires_three_parameters(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "sample.py").write_text(
+        "def connect(read_ms: int, write_ms: int):\n"
+        '    return {"read_ms": read_ms, "write_ms": write_ms}\n',
+        encoding="utf-8",
+    )
+
+    assert parameter_sanity(_parameter_context(tmp_path)).candidates == []
+
+
+def _write_default_fixture(tmp_path: Path, calls: str) -> None:
+    """Write a render function and its call-site fixture."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "sample.py").write_text(
+        "def render(text: str, extreme: bool):\n"
+        "    result = text\n"
+        "    if extreme:\n"
+        "        result = result.upper()\n"
+        "    return result\n\n"
+        f"{calls}",
+        encoding="utf-8",
+    )
+
+
+def test_parameter_sanity_reports_repeated_default_value(tmp_path: Path) -> None:
+    _write_default_fixture(tmp_path, 'render("a", False)\nrender("b", False)\n')
+
+    candidates = parameter_sanity(_parameter_context(tmp_path)).candidates
+
+    assert len(candidates) == 1
+    assert "extreme" in candidates[0].detail
+
+
+def test_parameter_sanity_accepts_python_keyword_literals(tmp_path: Path) -> None:
+    _write_default_fixture(
+        tmp_path,
+        'render(text="a", extreme=False)\nrender(text="b", extreme=False)\n',
+    )
+
+    candidates = parameter_sanity(_parameter_context(tmp_path)).candidates
+
+    assert len(candidates) == 1
+
+
+def test_parameter_sanity_skips_mixed_default_calls(tmp_path: Path) -> None:
+    _write_default_fixture(tmp_path, 'render("a", False)\nrender("b", True)\n')
+
+    assert parameter_sanity(_parameter_context(tmp_path)).candidates == []
 
 
 def test_readability_reports_long_function(tmp_path: Path) -> None:
