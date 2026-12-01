@@ -17,8 +17,14 @@ def test_defaults_are_loaded_without_a_file(tmp_path: Path) -> None:
 
     assert config.readability.max_function_lines == 80
     assert config.duplication.min_lines == 6
-    assert config.gtk_rules.scope == []
-    assert config.gtk_rules.ui_scope == []
+    assert config.gtk_rules.includes == []
+    assert config.parameter_sanity.includes == []
+
+
+def test_parameter_sanity_includes_parses() -> None:
+    config = parse_config({"parameter-sanity": {"includes": ["src/**/*.zig"]}})
+
+    assert config.parameter_sanity.includes == ["src/**/*.zig"]
 
 
 def test_gtk_parameters_parse_and_normalize_hyphens() -> None:
@@ -26,7 +32,7 @@ def test_gtk_parameters_parse_and_normalize_hyphens() -> None:
         {
             "gtk-rules": gtk(
                 **{
-                    "ui-scope": ["src/ui/*.blp"],
+                    "includes": ["src/ui/*.blp"],
                     "lint-rules": ["use_adw_bin"],
                     "ignore-rules": ["missing-dispose"],
                 }
@@ -35,7 +41,7 @@ def test_gtk_parameters_parse_and_normalize_hyphens() -> None:
     )
 
     parsed = config.gtk_rules
-    assert parsed.ui_scope == ["src/ui/*.blp"]
+    assert parsed.includes == ["src/ui/*.blp"]
     assert parsed.lint_rules == ["use_adw_bin"]
     assert parsed.ignore_rules == ["missing-dispose"]
     assert parsed.exclude == []

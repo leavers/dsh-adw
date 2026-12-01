@@ -82,25 +82,25 @@ class _Runner:
 
 
 def scoped_paths(context: ScanContext, config: GtkRulesLimits) -> list[str]:
-    """Return Zig files selected by the configured exclusions and scope."""
+    """Return included Zig files selected by the configured exclusions."""
     return [
         path
         for path in context.head_paths
         if not ignored_by_patterns(path, config.exclude)
-        and ignored_by_patterns(path, config.scope)
+        and ignored_by_patterns(path, config.includes)
         and language_of(path) == LANGUAGE
     ]
 
 
 def ui_paths(context: ScanContext, config: GtkRulesLimits) -> list[str]:
-    """Return Blueprint files selected by ui_scope and exclusions."""
-    if not config.ui_scope:
+    """Return included Blueprint files selected by their extension."""
+    if not config.includes:
         return []
     return [
         path
         for path in context.head_paths
         if not ignored_by_patterns(path, config.exclude)
-        and ignored_by_patterns(path, config.ui_scope)
+        and ignored_by_patterns(path, config.includes)
         and path.endswith(".blp")
     ]
 
@@ -109,7 +109,7 @@ def _scan_zig_files(runner: _Runner) -> list[ZigFileInfo]:
     """Phase 1: parse each scoped Zig file once and record local findings."""
     paths = scoped_paths(runner.context, runner.config)
     if not paths:
-        runner.state.notes.append("scope matched no files")
+        runner.state.notes.append("includes matched no Zig files")
     contents = read_files_at(runner.context.repo, runner.context.head_revision, paths)
     infos: list[ZigFileInfo] = []
 
@@ -712,7 +712,7 @@ def _sync_zig_classes(
                             unit=cls.name,
                             canonical=(
                                 "Add Blueprint template matching "
-                                f"`{cls.template_resource}` to `ui-scope`."
+                                f"`{cls.template_resource}` to `includes`."
                             ),
                         )
                     ],
@@ -724,7 +724,7 @@ def _sync_zig_classes(
 
 
 def _check_blueprints(runner: _Runner, infos: list[ZigFileInfo]) -> list[BlpTemplate]:
-    """Compile Blueprint files in ui_scope and cross-check against Zig classes."""
+    """Compile included Blueprint files and cross-check against Zig classes."""
     paths = ui_paths(runner.context, runner.config)
     if not paths:
         return []

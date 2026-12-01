@@ -62,7 +62,7 @@ def test_json_report_contains_every_dimension(
     assert main(["--format", "json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["command"] == "check"
-    assert len(report["dimensions"]) == 8
+    assert len(report["dimensions"]) == 9
     assert report["status"] == "complete"
 
 
@@ -100,7 +100,11 @@ def test_metrics_deduplicates_and_rejects_unknown(capsys) -> None:
 def test_dimensions_are_discovered_in_order() -> None:
     from code_health.dimensions import DIMENSION_DESCRIPTIONS, DIMENSIONS
 
-    assert DIMENSIONS[:3] == ("readability", "code-growth", "comment-coverage")
+    assert DIMENSIONS[:3] == (
+        "readability",
+        "parameter-sanity",
+        "code-growth",
+    )
     assert "gtk-rules" in DIMENSIONS
     assert set(DIMENSIONS) <= set(DIMENSION_DESCRIPTIONS)
 
@@ -181,6 +185,20 @@ def test_introduced_candidate_fails() -> None:
 def test_blocker_fails() -> None:
     blocker = Blocker(id="b", kind="gtk-rules", detail="detail")
     assert exit_code(_report(CheckResult(blockers=[blocker]))) == 1
+
+
+def test_blocking_existing_candidate_fails() -> None:
+    candidate = Candidate(
+        id="c",
+        category="parameter-sanity",
+        path="a.py",
+        value=3,
+        limit=2,
+        state="existing",
+        detail="detail",
+        blocking=True,
+    )
+    assert exit_code(_report(CheckResult(candidates=[candidate]))) == 1
 
 
 def test_incomplete_coverage_exits_four() -> None:

@@ -87,7 +87,7 @@ def test_non_empty_exclude_skips_matching_files(tmp_path: Path) -> None:
     assert result.blockers == []
 
 
-def test_scope_limits_files(tmp_path: Path) -> None:
+def test_includes_limits_files(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     for name in ("a.zig", "b.zig"):
         (tmp_path / "src" / name).write_text(
@@ -95,7 +95,7 @@ def test_scope_limits_files(tmp_path: Path) -> None:
             encoding="utf-8",
         )
 
-    result = _scan(tmp_path, _config(scope=["src/a.zig"]))
+    result = _scan(tmp_path, _config(includes=["src/a.zig"]))
 
     assert len(result.blockers) == 1
     assert "src/a.zig" in result.blockers[0].detail
@@ -129,17 +129,17 @@ def test_top_level_call_uses_a_placeholder_unit(tmp_path: Path) -> None:
     assert "<top-level>" in result.blockers[0].detail
 
 
-def test_empty_scope_reports_a_note(tmp_path: Path) -> None:
+def test_empty_includes_reports_a_note(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "a.zig").write_text(
         "pub fn build() void {\n    _ = gtk.Button.new();\n}\n",
         encoding="utf-8",
     )
 
-    result = _scan(tmp_path, _config(scope=[]))
+    result = _scan(tmp_path, _config(includes=[]))
 
     assert result.blockers == []
-    assert result.notes == ["scope matched no files"]
+    assert result.notes == ["includes matched no Zig files"]
 
 
 def test_class_shape_and_window_pointer_rules(tmp_path: Path) -> None:
@@ -315,7 +315,7 @@ def test_blueprint_template_two_way_sync_and_lint(tmp_path: Path) -> None:
         tmp_path,
         _config(
             **{
-                "ui-scope": ["src/ui/*.blp"],
+                "includes": ["src/**/*.zig", "src/ui/*.blp"],
                 "lint-rules": ["use_adw_bin"],
             }
         ),
@@ -371,7 +371,10 @@ def test_common_private_template_sync(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    result = _scan(tmp_path, _config(**{"ui-scope": ["src/ui/*.blp"]}))
+    result = _scan(
+        tmp_path,
+        _config(**{"includes": ["src/**/*.zig", "src/ui/*.blp"]}),
+    )
     assert result.blockers == []
 
 
@@ -490,7 +493,10 @@ def _scan_prop_case(
         _good_prop_zig(props_body, reg_items),
         encoding="utf-8",
     )
-    return _scan(tmp_path, _config(**{"ui-scope": ["src/ui/*.blp"]}))
+    return _scan(
+        tmp_path,
+        _config(**{"includes": ["src/**/*.zig", "src/ui/*.blp"]}),
+    )
 
 
 @pytest.mark.skipif(
@@ -557,7 +563,10 @@ def _scan_inherited_case(tmp_path: Path, bindings: str):
         "};\n",
         encoding="utf-8",
     )
-    return _scan(tmp_path, _config(**{"ui-scope": ["src/ui/*.blp"]}))
+    return _scan(
+        tmp_path,
+        _config(**{"includes": ["src/**/*.zig", "src/ui/*.blp"]}),
+    )
 
 
 @pytest.mark.skipif(

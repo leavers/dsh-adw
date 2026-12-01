@@ -8,13 +8,13 @@ Run it directly or as part of `code-health check`:
 just code-health gtk-rules
 ```
 
-Configure `scope`, `ui-scope`, `forbid`, `exclude`, `lint-rules`, `ignore-rules`, and `severity` under `[gtk-rules]` in [code-health.toml](../../../code-health.toml) (see [configuration.md](configuration.md)).
+Configure `includes`, `forbid`, `exclude`, `lint-rules`, `ignore-rules`, and `severity` under `[gtk-rules]` in [code-health.toml](../../../code-health.toml) (see [configuration.md](configuration.md)).
 
 ---
 
 ## 1. Forbidden Widget Construction (`forbid-call`)
 
-**What it checks:** Exact Zig callee names listed in `[gtk-rules].forbid` (such as `gtk.Button.new` and `gtk.ListBoxRow.new`) across every file in `scope`.
+**What it checks:** Exact Zig callee names listed in `[gtk-rules].forbid` (such as `gtk.Button.new` and `gtk.ListBoxRow.new`) across every included Zig file.
 
 **How to fix:** Move static widget trees into a `.blp` template under `src/ui/` instead of imperatively building widgets in Zig. Use `gobject.Object.new` only when a widget requires construct-only properties or runtime parameters (such as `WebKit.NetworkSession`).
 
@@ -197,7 +197,7 @@ fn reload(self: *Self) void {
 
 **What it checks:**
 
-- Every `setTemplate` resource matches a `.blp` file in `ui-scope` with matching `$ClassName` and parent GType.
+- Every `setTemplate` resource matches a `.blp` file in `includes` with matching `$ClassName` and parent GType.
 - Every name in `template_children` / `bindTemplateChildPrivate` exists as an object `id` in `.blp`, has a matching field in `Private`, and is actually referenced in at least one method (`unused-template-child`).
 - No widget handle is a pure mirror of a property (`mirrored-child-field`, warnings only; see below).
 - Every `bindTemplateCallback` matches a `$handler()` signal in `.blp` (two-way check).

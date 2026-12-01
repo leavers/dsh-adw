@@ -30,6 +30,14 @@ class ReadabilityLimits:
 
 
 @dataclass(slots=True)
+class ParameterSanityLimits:
+    """Internal declarations eligible for parameter checks."""
+
+    includes: list[str] = field(default_factory=list)
+    excludes: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
 class HistoryLimits:
     """Thresholds and ratios for historical function growth."""
 
@@ -83,8 +91,7 @@ class DependencyDirectionLimits:
 class GtkRulesLimits:
     """Parameters for the GTK/GObject rules check."""
 
-    scope: list[str] = field(default_factory=list)
-    ui_scope: list[str] = field(default_factory=list)
+    includes: list[str] = field(default_factory=list)
     forbid: list[str] = field(default_factory=list)
     exclude: list[str] = field(default_factory=list)
     lint_rules: list[str] = field(default_factory=list)
@@ -137,6 +144,9 @@ class Config:
     """Complete code-health configuration."""
 
     readability: ReadabilityLimits = field(default_factory=ReadabilityLimits)
+    parameter_sanity: ParameterSanityLimits = field(
+        default_factory=ParameterSanityLimits
+    )
     code_growth: HistoryLimits = field(default_factory=HistoryLimits)
     comment_coverage: CommentCoverageLimits = field(
         default_factory=CommentCoverageLimits
@@ -220,6 +230,11 @@ def _validate_config(config: Config) -> None:
         config.document_quality.max_readme_units,
         "document-quality.max_readme_units",
     )
+
+    for name in ("includes", "excludes"):
+        patterns = getattr(config.parameter_sanity, name)
+        if any(not pattern.strip() for pattern in patterns):
+            raise ConfigError(f"parameter-sanity.{name} entries must be non-empty")
 
     gtk = config.gtk_rules
     if not gtk.canonical.strip():

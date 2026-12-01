@@ -16,6 +16,7 @@ uv sync --project scripts/code-health --frozen
 | ------------------------- | --------------------------------------------------------------------- |
 | `check`                   | All checks, or the checks selected by `--metrics`                     |
 | `readability`             | Function/file/scope size, cognitive complexity, nesting, parameters   |
+| `parameter-sanity`        | Confusing same-type positions and narrow required option values      |
 | `code-growth`             | Function growth over Git history; skipped without a Git range         |
 | `comment-coverage`        | Documentation comments on changed declarations                        |
 | `duplication`             | Duplicate code blocks compared across the whole tree                  |
@@ -67,8 +68,8 @@ Exit codes:
 
 | Code | Meaning                                                              |
 | ---- | -------------------------------------------------------------------- |
-| `0`  | Completed; no newly introduced or worsened issue                     |
-| `1`  | An issue or blocker was found; existing issues are listed but do not fail |
+| `0`  | Completed with no findings that require action                       |
+| `1`  | An issue or blocking candidate was found                              |
 | `2`  | Usage, configuration, Git revision, I/O, or worker error             |
 | `4`  | Parse coverage is incomplete                                        |
 
@@ -80,13 +81,23 @@ See [docs/configuration.md](docs/configuration.md) for a full example and the se
 
 ## Checks
 
+### parameter-sanity
+
+Checks declarations in `[parameter-sanity].includes` across the complete current tree. It reports at least three fixed positional parameters with the same explicit type when each value flows directly into a different named object, dictionary, or struct field. It skips variadic, keyword-only, defaulted, symmetric, arithmetic, indexing, forwarding, externally constrained, and ambiguous cases. Python findings should use keyword-only parameters. TypeScript findings should use an options object. Zig findings should use an options struct.
+
+It also reports a typed `bool`, integer, or string parameter when one small `if` guard is its only use and every one of at least two statically resolved direct calls passes the same literal. Calls with variables, expressions, omitted arguments, inconsistent literals, unresolved bindings, or public API declarations are skipped. Findings are blocking candidates, including existing findings in a Git-range scan.
+
+```toml
+[parameter-sanity]
+includes = ["src/**/*.zig"]
+excludes = ["src/generated/**"]
+```
+
 ### readability
 
 In range mode only changed files are measured; in full mode every code file is measured. Thresholds live in `[readability]`. Cognitive complexity is a tree-sitter approximation, not Biome's original metric.
 
-Scope sizes are checked against four thresholds (comparison uses `>`): `max-if-branch-lines` (the if consequence, default 25), `max-switch-branch-lines` (case/arm, default 15), `max-loop-lines` (loop body, default 25), and `max-handler-lines` (try body/finalizer/handler, default 25). Only non-empty, non-comment lines inside the branch are counted.
-
-The current Python implementation covers if consequences, loop bodies, switch/match cases, and try handlers that the syntax tree can identify. `else`, Zig `catch`, and `defer` branches are not modeled separately yet. Nested scopes are checked independently; when a scope exceeds a threshold it is matched to base by path, function, kind, and ordinal. A scope absent from base is `introduced`; a larger scope is `worsened`.
+Scope sizes use `max-if-branch-lines`, `max-switch-branch-lines`, `max-loop-lines`, and `max-handler-lines`. The comparison uses `>`, and only non-empty, non-comment lines count. Nested scopes are checked independently. New or larger violations are reported in range mode.
 
 Add a comment on the scope's first line or the line immediately above it:
 
@@ -95,11 +106,11 @@ if (condition) { // code-health:scope-off
 ```
 
 - `code-health:scope-off` skips scope-size checks for this scope and its nested scopes.
-- `code-health:scope-on` restores checking inside an inherited ignore range. It only affects scope size; file-level `[readability].excludes` still wins.
+- `code-health:scope-on` restores checking inside an inherited ignore range.
 
 ### code-growth
 
-Uses the `[code-growth]` thresholds and Git history to count function growth events. Without `--base` or `--head` there is no range to check, so it passes silently and returns 0. `--base` alone compares to the working tree; `--head` alone compares to that commit's parent.
+Uses `[code-growth]` thresholds and Git history to count function growth events. Without a range it passes silently. `--base` compares to the working tree, while `--head` compares to that commit's parent.
 
 ### comment-coverage
 
@@ -125,8 +136,8 @@ Builds a file-level import graph for the checked tree and compares only strongly
 
 Checks GTK/GObject component rules, Blueprint templates, boundaries, and ownership/lifecycle rules. The config section is `[gtk-rules]`; the command is `code-health gtk-rules [PATH]`, and `check` includes it automatically. See [docs/gtk-rules.md](docs/gtk-rules.md) for rule definitions and refactoring examples.
 
-- `scope` and `exclude` select Zig source files; `ui-scope` selects `.blp` files compiled once with `blueprint-compiler batch-compile` (skipped with a note if missing).
-- `forbid` is an exact Zig callee-name list enforced across every file in `scope` (no file-wide bypass).
+- `includes` selects the files handled by this check. The file extension chooses the rule set for Zig and `.blp` files. Blueprint files are compiled once with `blueprint-compiler batch-compile` and skipped with a note if the compiler is missing.
+- `forbid` is an exact Zig callee-name list enforced across every included Zig file (no file-wide bypass).
 - `lint-rules` runs allowlisted `blueprint-compiler lint -r <rule>` checks; `ignore-rules` suppresses specific `rule_id` or `rule_id:path` findings.
 - `severity = "warning"` prints `[warning]` and does not fail the command; the default `blocker` exits 1.
 - The implementation lives in `src/code_health/checks/gtk_rules/`. For a new check, create a directory with the same name as the command; its `check.py` exposes `invoke(context) -> CheckResult`, and its `__init__.py` re-exports it with `from . import check` and `invoke = check.invoke`. `dimensions.py` only scans subdirectories that also contain `__init__.py`.

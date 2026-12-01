@@ -22,6 +22,7 @@ Category = Literal[
     "broken-link",
     "duplication",
     "gtk-rules",
+    "parameter-sanity",
 ]
 State = Literal["introduced", "worsened", "existing"]
 BlockerKind = Literal["dependency-cycle", "broken-link", "gtk-rules"]
@@ -40,6 +41,7 @@ class Candidate:
     detail: str
     unit: str | None = None
     severity: Literal["warning"] | None = None
+    blocking: bool = False
 
     def to_dict(self) -> dict[str, object]:
         """Return the JSON-compatible form."""
@@ -56,6 +58,8 @@ class Candidate:
             result["unit"] = self.unit
         if self.severity is not None:
             result["severity"] = self.severity
+        if self.blocking:
+            result["blocking"] = True
         return result
 
 

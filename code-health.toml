@@ -1,5 +1,8 @@
 # Repository-specific code-health configuration.
 
+[parameter-sanity]
+includes = ["src/**/*.zig"]
+
 [comment-coverage]
 # Test fixtures are intentionally repetitive and undocumented.
 excludes = [
@@ -20,8 +23,7 @@ excludes = [
 ignore-cycles = []
 
 [gtk-rules]
-scope = ["src/**/*.zig"]
-ui-scope = ["src/ui/*.blp"]
+includes = ["src/**/*.zig", "src/ui/*.blp"]
 forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
 # Widgets that can reach a screen reader must carry the text it reads out.
 lint-rules = ["missing_descriptive_text"]
