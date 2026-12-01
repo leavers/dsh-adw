@@ -42,7 +42,7 @@ jobs:
       - name: Build
         # baseline: the runner's native CPU leaks AVX-512 into the binary, and
         # every runtime job below would then die with SIGILL.
-        run: zig build --prefix stage -Dcpu=baseline
+        run: zig build --prefix stage -Dcpu=baseline -Doptimize=ReleaseSafe
       # v7.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

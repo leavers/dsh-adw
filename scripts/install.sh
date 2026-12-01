@@ -6,15 +6,26 @@ repo=leavers/dsh-adw
 version=${DSH_ADW_VERSION:-latest}
 base_url=${DSH_ADW_BASE_URL:-https://github.com/$repo/releases}
 prefix=${DSH_ADW_PREFIX:-$HOME/.local}
-app_dir=$prefix/dsh-adw
+layout=${DSH_ADW_LAYOUT:-tree}
 
 die() {
   echo "dsh-adw: $*" >&2
   exit 1
 }
 
-# The desktop entry is rewritten with sed and $app_dir is used unquoted in
-# places, so a prefix with these characters would corrupt the install.
+# tree keeps the whole install in one directory; xdg spreads it over the
+# standard prefix directories so other tools see the files where they expect.
+case "$layout" in
+  tree)
+    app_dir=$prefix/opt/dsh-adw
+    mkdir -p "$prefix/opt"
+    ;;
+  xdg) app_dir= ;;
+  *) die "DSH_ADW_LAYOUT must be 'tree' or 'xdg', not '$layout'" ;;
+esac
+
+# The desktop entry is rewritten with sed, so a prefix with these characters
+# would corrupt the install.
 case "$prefix" in
   *" "*) die "DSH_ADW_PREFIX must not contain spaces: $prefix" ;;
   *"|"*) die "DSH_ADW_PREFIX must not contain '|': $prefix" ;;
@@ -126,41 +137,47 @@ fi
 (cd "$temp" && sha256sum -c "$archive.sha256" >/dev/null) || die "checksum mismatch"
 
 staged=$prefix/.dsh-adw.new
-previous=$prefix/.dsh-adw.old
 rm -rf "$staged"
 mkdir -p "$staged"
 tar -xzf "$temp/$archive" -C "$staged" || die "cannot extract the archive"
 
-# Move the old tree aside first, so an interrupted install leaves a usable copy.
-rm -rf "$previous"
-if [ -d "$app_dir" ]; then mv "$app_dir" "$previous"; fi
-if ! mv "$staged" "$app_dir"; then
-  if [ -d "$previous" ]; then mv "$previous" "$app_dir"; fi
-  die "cannot install into $app_dir"
-fi
-rm -rf "$previous"
-
-mkdir -p "$prefix/bin" "$prefix/share/applications" "$prefix/share/icons/hicolor/scalable/apps"
-ln -sfn "$app_dir/bin/dsh-adw" "$prefix/bin/dsh-adw"
-
 desktop=$prefix/share/applications/io.github.leavers.dsh-adw.desktop
-cp "$app_dir/share/applications/io.github.leavers.dsh-adw.desktop" "$desktop"
-sed -i "s|^Exec=dsh-adw|Exec=$app_dir/bin/dsh-adw|" "$desktop"
-cp "$app_dir/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg" \
-  "$prefix/share/icons/hicolor/scalable/apps/"
-
-# Publish the schema under XDG_DATA_HOME so gsettings and dconf-editor see it;
-# the app itself loads it from $app_dir and never needed this file.
 schemas=$prefix/share/glib-2.0/schemas
-mkdir -p "$schemas"
-cp "$app_dir/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml" "$schemas/"
+mkdir -p "$prefix/bin" "$prefix/share/applications" "$prefix/share/icons/hicolor/scalable/apps" "$schemas"
+
+if [ "$layout" = tree ]; then
+  # Move the old tree aside first, so an interrupted install leaves a usable copy.
+  previous=$prefix/.dsh-adw.old
+  rm -rf "$previous"
+  if [ -d "$app_dir" ]; then mv "$app_dir" "$previous"; fi
+  if ! mv "$staged" "$app_dir"; then
+    if [ -d "$previous" ]; then mv "$previous" "$app_dir"; fi
+    die "cannot install into $app_dir"
+  fi
+  rm -rf "$previous"
+  ln -sfn "$app_dir/bin/dsh-adw" "$prefix/bin/dsh-adw"
+  cp "$app_dir/share/applications/io.github.leavers.dsh-adw.desktop" "$desktop"
+  cp "$app_dir/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg" \
+    "$prefix/share/icons/hicolor/scalable/apps/"
+  cp "$app_dir/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml" "$schemas/"
+else
+  # The archive already uses the prefix layout, so it lands in place. The
+  # binary must be a real file, not a symlink: it finds its catalogs and
+  # schemas relative to /proc/self/exe.
+  cp -a "$staged/share/." "$prefix/share/"
+  mv -f "$staged/bin/dsh-adw" "$prefix/bin/dsh-adw"
+fi
+rm -rf "$staged"
+
+sed -i "s|^Exec=dsh-adw|Exec=$prefix/bin/dsh-adw|" "$desktop"
+# Publish the schema under XDG_DATA_HOME so gsettings and dconf-editor see it.
 glib-compile-schemas "$schemas"
 
 if command -v gtk4-update-icon-cache >/dev/null 2>&1; then
   gtk4-update-icon-cache -f -t "$prefix/share/icons/hicolor" >/dev/null 2>&1 || true
 fi
 
-echo "Installed dsh-adw to $app_dir"
+echo "Installed dsh-adw to $prefix/bin/dsh-adw"
 case ":$PATH:" in
   *":$prefix/bin:"*) echo "Run it with: dsh-adw" ;;
   *)
