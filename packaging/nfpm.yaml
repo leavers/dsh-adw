@@ -1,0 +1,53 @@
+# One manifest for deb, rpm, and Arch Linux. `just package` fills the two
+# variables and runs nfpm once per format; see the recipe for why Arch gets a
+# different version string.
+name: dsh-adw
+arch: ${DSH_ADW_PKG_ARCH}
+platform: linux
+version: ${DSH_ADW_VERSION}
+release: "1"
+section: net
+priority: optional
+maintainer: Leavers <leavers@users.noreply.github.com>
+description: DeepSeek Harness wrapped with libadwaita
+vendor: Leavers
+homepage: https://github.com/leavers/dsh-adw
+license: MIT
+# Every cache this package feeds (GSettings, desktop database, icon theme) is
+# rebuilt by the distribution's own triggers. Those triggers ship with the
+# packages listed here, so no maintainer script is needed.
+depends:
+  - libgtk-4-1
+  - libadwaita-1-0 (>= 1.7)
+  - libwebkitgtk-6.0-4
+  - libsoup-3.0-0
+  - hicolor-icon-theme
+  - desktop-file-utils
+contents:
+  - src: zig-out/package/bin/dsh-adw
+    dst: /usr/bin/dsh-adw
+  # zig-out/package is a staging copy without gschemas.compiled: that file is
+  # unowned by any package and covers every schema on the system, so including
+  # ours would drop the rest. The staging copy also keeps `just run` working.
+  - src: zig-out/package/share
+    dst: /usr/share
+    type: tree
+overrides:
+  rpm:
+    depends:
+      - gtk4
+      - libadwaita >= 1.7
+      - webkitgtk6.0
+      - libsoup3
+      - hicolor-icon-theme
+      - desktop-file-utils
+  archlinux:
+    depends:
+      - gtk4
+      - libadwaita>=1.7
+      - webkitgtk-6.0
+      - libsoup3
+      - hicolor-icon-theme
+      - desktop-file-utils
+archlinux:
+  packager: Leavers <leavers@users.noreply.github.com>

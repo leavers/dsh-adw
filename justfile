@@ -18,6 +18,74 @@ build:
 run: build
     zig-out/bin/dsh-adw
 
+# Build deb, rpm, and Arch Linux packages into zig-out/dist. Needs nfpm.
+[linux]
+package:
+    #!/bin/sh
+    set -eu
+    version=$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' build.zig.zon)
+    # Every version scheme marks a pre-release below the release and a post
+    # release above it, with its own separator: `~rc.1` / `+post1` for deb and
+    # rpm, `rc.1` / `.post1` for pacman. nfpm only rewrites the leading hyphen
+    # to `~`, which inverts `-post1`, and drops a pre-release from .PKGINFO.
+    deb_version=$(printf '%s\n' "$version" | sed 's/-post/+post/')
+    arch_version=$(printf '%s\n' "$version" | sed -e 's/-\(alpha\|beta\|rc\)/\1/' -e 's/-post/.post/')
+    zig build -Dcpu=baseline -Doptimize=ReleaseSafe
+    # Stage a copy so the compiled schema can be dropped without breaking
+    # `just run`, which resolves its schema next to the executable. It is
+    # unowned by every distribution and covers every schema on the system, so
+    # shipping ours would replace the rest; the triggers rebuild it instead.
+    rm -rf zig-out/package zig-out/dist
+    mkdir -p zig-out/package zig-out/dist
+    cp -a zig-out/bin zig-out/share zig-out/package/
+    rm -f zig-out/package/share/glib-2.0/schemas/gschemas.compiled
+    for format in deb rpm archlinux; do
+        case $format in
+            archlinux) package_version=$arch_version ;;
+            *) package_version=$deb_version ;;
+        esac
+        DSH_ADW_VERSION=$package_version \
+            DSH_ADW_PKG_ARCH=${DSH_ADW_PKG_ARCH:-$(uname -m)} \
+            nfpm package -p $format -t zig-out/dist -f packaging/nfpm.yaml
+    done
+
+# Verify the staged payload without installing the packages.
+[linux]
+package-check: package
+    #!/bin/sh
+    set -eu
+    cd zig-out
+    deb=$(set -- dist/*.deb && echo "$1")
+    rpm=$(set -- dist/*.rpm && echo "$1")
+    arch=$(set -- dist/*.pkg.tar.zst && echo "$1")
+    for package in "$deb" "$rpm" "$arch"; do
+        [ -s "$package" ] || { echo "$package is missing or empty" >&2; exit 1; }
+    done
+    # The payload is shared, so asserting it once covers all three archives.
+    for path in \
+        package/bin/dsh-adw \
+        package/share/applications/io.github.leavers.dsh-adw.desktop \
+        package/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml \
+        package/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg \
+        package/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg \
+        package/share/locale/en/LC_MESSAGES/dsh-adw.mo \
+        package/share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo; do
+        [ -f "$path" ] || { echo "staged $path is missing" >&2; exit 1; }
+    done
+    test ! -e package/share/glib-2.0/schemas/gschemas.compiled || {
+        echo "the compiled schema must not be packaged" >&2
+        exit 1
+    }
+    echo "$deb"
+    echo "$rpm"
+    echo "$arch"
+
+# Install each package in its distribution's container and start it headless.
+# Slow, so packaging.yml runs it on dispatch only.
+[linux]
+package-smoke:
+    sh packaging/smoke.sh
+
 # Prepare offline GNOME E2E dependencies; pass --host for the local toolchain.
 e2e-prepare *args:
     uv run --locked pytest --e2e-prepare {{ forward }}
@@ -88,7 +156,7 @@ format-toml:
 
 # Format shell scripts and Git hooks.
 format-sh:
-    shfmt -w -i 2 -ci scripts/install.sh scripts/i18n.sh .githooks/pre-commit .githooks/pre-push
+    shfmt -w -i 2 -ci scripts/install.sh scripts/i18n.sh packaging/smoke.sh .githooks/pre-commit .githooks/pre-push
 
 # Format the E2E Dockerfile.
 format-dockerfile:
@@ -106,7 +174,7 @@ format-check:
     uv run --locked --directory scripts/just ruff format --check || failed=1
     uv run --project scripts/code-health --frozen ruff format --check scripts/code-health/src scripts/code-health/tests || failed=1
     tombi format --check --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
-    shfmt -d -i 2 -ci scripts/install.sh scripts/i18n.sh .githooks/pre-commit .githooks/pre-push || failed=1
+    shfmt -d -i 2 -ci scripts/install.sh scripts/i18n.sh packaging/smoke.sh .githooks/pre-commit .githooks/pre-push || failed=1
     dockerfmt --diff tests/e2e/Dockerfile || failed=1
     if [ "$failed" -ne 0 ]; then
         echo "Formatting check failed. Run 'just format' to format the files." >&2

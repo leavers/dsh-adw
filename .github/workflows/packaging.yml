@@ -1,0 +1,107 @@
+name: Packaging
+
+on:
+  # Packaging changes rarely and building it takes minutes, while Compatibility
+  # already builds the binary on every push. So this runs only when something
+  # the package is made of changes, or on demand.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/packaging.yml
+      - justfile
+      - packaging/**
+      - build.zig
+      - build.zig.zon
+      - data/**
+      - po/**
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/packaging.yml
+      - justfile
+      - packaging/**
+      - build.zig
+      - build.zig.zon
+      - data/**
+      - po/**
+  # Also runs the three-distribution smoke, which the path filters never do.
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: Install and start the packages on their distributions
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  ZIG_X86_64: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+  NFPM_X86_64: 9e64d826a1bb78ae422a6ca7473f39534e52e6b16e4f527a3ee757407fcb1b4a
+
+jobs:
+  package:
+    name: Build and inspect the packages
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:42
+    steps:
+      - name: Install build dependencies
+        run: >
+          dnf -y --setopt=install_weak_deps=False install
+          blueprint-compiler gettext git gtk4-devel just libadwaita-devel
+          libsoup3-devel pkgconf-pkg-config webkitgtk6.0-devel xz
+      # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install Zig and nfpm
+        run: |
+          set -eu
+          url=https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          curl -fsSL --retry 3 -o /tmp/zig.tar.xz "$url"
+          echo "$ZIG_X86_64  /tmp/zig.tar.xz" | sha256sum -c -
+          mkdir -p /opt/zig
+          tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
+          echo /opt/zig >> "$GITHUB_PATH"
+          # Fedora does not package nfpm; the project ships a signed rpm.
+          url=https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm-2.49.0-1.x86_64.rpm
+          curl -fsSL --retry 3 -o /tmp/nfpm.rpm "$url"
+          echo "$NFPM_X86_64  /tmp/nfpm.rpm" | sha256sum -c -
+          dnf -y --setopt=install_weak_deps=False install /tmp/nfpm.rpm
+      - name: Build the packages
+        # baseline matches the release build, so the packaged binary is the one
+        # users get.
+        run: just package
+      - name: Check the payload
+        run: just package-check
+      # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: packages
+          path: zig-out/dist
+          if-no-files-found: error
+
+  smoke:
+    name: Install and start on ${{ matrix.image }}
+    needs: package
+    # Minutes per image, so it stays a manual run; the payload check above
+    # already catches a package that lost a file.
+    if: github.event_name == 'workflow_dispatch' && inputs.smoke
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:13
+          - registry.fedoraproject.org/fedora:42
+          - archlinux:base
+    steps:
+      # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: packages
+          path: /pkg
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # The script installs the matching package and starts the application on a
+      # headless Weston. `just` is not available inside every image.
+      - name: Install and start headless
+        run: sh packaging/smoke.sh '${{ matrix.image }}'
