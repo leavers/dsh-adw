@@ -150,19 +150,19 @@ msgstr ""
 msgid "Exit Fullscreen"
 msgstr ""
 
-#: src/ui/chrome.blp:93 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:93 src/ui/chrome.blp:96 src/ui/init-page.blp:37
 msgid "Main Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:110
+#: src/ui/chrome.blp:114
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:123 src/ui/chrome.blp:131
+#: src/ui/chrome.blp:127 src/ui/chrome.blp:135
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:137
+#: src/ui/chrome.blp:141
 msgid "Zoom In"
 msgstr ""
 
@@ -190,19 +190,19 @@ msgstr ""
 msgid "Open the Default dsh web"
 msgstr ""
 
-#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:119
+#: src/ui/init-page.blp:89 src/ui/preferences-dialog.blp:119
 msgid "Use the Built-in dsh web"
 msgstr ""
 
-#: src/ui/init-page.blp:89
+#: src/ui/init-page.blp:90
 msgid "Install a private copy of Node.js and dsh inside dsh-adw"
 msgstr ""
 
-#: src/ui/init-page.blp:118
+#: src/ui/init-page.blp:120
 msgid "Set as Default"
 msgstr ""
 
-#: src/ui/init-page.blp:119
+#: src/ui/init-page.blp:121
 msgid "Open this connection automatically next time"
 msgstr ""
 
@@ -288,15 +288,19 @@ msgstr ""
 msgid "Copy Link"
 msgstr ""
 
+#: src/ui/share-dialog.blp:66
+msgid "QR code holding the share link"
+msgstr ""
+
 #: src/ui/theme-selector.blp:26
 msgid "Automatic"
 msgstr ""
 
-#: src/ui/theme-selector.blp:56
+#: src/ui/theme-selector.blp:58
 msgid "Light"
 msgstr ""
 
-#: src/ui/theme-selector.blp:86
+#: src/ui/theme-selector.blp:90
 msgid "Dark"
 msgstr ""
 

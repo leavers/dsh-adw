@@ -149,19 +149,19 @@ msgstr "重新加载 (F5)"
 msgid "Exit Fullscreen"
 msgstr "退出全屏"
 
-#: src/ui/chrome.blp:93 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:93 src/ui/chrome.blp:96 src/ui/init-page.blp:37
 msgid "Main Menu"
 msgstr "主菜单"
 
-#: src/ui/chrome.blp:110
+#: src/ui/chrome.blp:114
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:123 src/ui/chrome.blp:131
+#: src/ui/chrome.blp:127 src/ui/chrome.blp:135
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:137
+#: src/ui/chrome.blp:141
 msgid "Zoom In"
 msgstr "放大"
 
@@ -189,19 +189,19 @@ msgstr "本机"
 msgid "Open the Default dsh web"
 msgstr "打开默认 dsh web"
 
-#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:119
+#: src/ui/init-page.blp:89 src/ui/preferences-dialog.blp:119
 msgid "Use the Built-in dsh web"
 msgstr "使用内置 dsh web"
 
-#: src/ui/init-page.blp:89
+#: src/ui/init-page.blp:90
 msgid "Install a private copy of Node.js and dsh inside dsh-adw"
 msgstr "在 dsh-adw 中安装一份独立的 Node.js 和 dsh"
 
-#: src/ui/init-page.blp:118
+#: src/ui/init-page.blp:120
 msgid "Set as Default"
 msgstr "设为默认"
 
-#: src/ui/init-page.blp:119
+#: src/ui/init-page.blp:121
 msgid "Open this connection automatically next time"
 msgstr "下次自动使用此连接"
 
@@ -287,15 +287,19 @@ msgstr "网络"
 msgid "Copy Link"
 msgstr "复制链接"
 
+#: src/ui/share-dialog.blp:66
+msgid "QR code holding the share link"
+msgstr "包含分享链接的二维码"
+
 #: src/ui/theme-selector.blp:26
 msgid "Automatic"
 msgstr "自动"
 
-#: src/ui/theme-selector.blp:56
+#: src/ui/theme-selector.blp:58
 msgid "Light"
 msgstr "浅色"
 
-#: src/ui/theme-selector.blp:86
+#: src/ui/theme-selector.blp:90
 msgid "Dark"
 msgstr "深色"
 

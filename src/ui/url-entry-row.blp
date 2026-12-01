@@ -29,6 +29,8 @@ template $dsh-adw-url-entry-row: Adw.EntryRow {
   [suffix]
   Image status_icon {
     icon-name: "dialog-warning-symbolic";
+    // The row reports an invalid address through its own accessible state.
+    accessible-role: presentation;
     valign: center;
     visible: false;
 
