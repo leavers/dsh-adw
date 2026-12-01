@@ -1,6 +1,6 @@
 # GTK coding rules (`gtk-rules`)
 
-`gtk-rules` checks Zig GObject subclasses and Blueprint (`.blp`) templates for structural correctness, component encapsulation, and GObject lifetime safety.
+`gtk-rules` checks Zig GObject subclasses and Blueprint (`.blp`) templates for structural correctness, component encapsulation, GObject lifetime safety, and accessible names.
 
 Run it directly or as part of `code-health check`:
 
@@ -204,6 +204,7 @@ fn reload(self: *Self) void {
 - Every `pub const` property in `properties` is registered with `gobject.ext.registerProperties`, every `bind template.<prop>` exists on the Zig class or on a GType of its parent class chain, and `bidirectional` bindings target a writable property (with a setter or `privateFieldAccessor`).
 - Inherited properties are resolved from the GObject introspection files (`*.gir`, located through `pkg-config --variable=girdir gobject-introspection-1.0`); when no GIR files are installed the check falls back to Zig-declared properties only.
 - Blueprint files compile cleanly and pass configured `lint-rules`.
+- A `blueprint-compiler` older than 0.20 has no `lint` subcommand, so it fails without a diagnostic location; that produces a note instead of passing silently. A misspelled name in `lint-rules` cannot be detected: `blueprint-compiler lint -r no_such_rule` exits 0, so it silently checks nothing.
 
 **How to fix:** Keep `Private`, `template_children`, `properties`, `classInit`, and the `.blp` file synchronized. Remove any `template_children` entry and `Private` field that can be replaced by a `bind template.<prop>` binding or is no longer read in Zig. When a child component needs the window state, bind the inherited parent property in `.blp` instead of writing the binding in Zig.
 
@@ -409,7 +410,50 @@ _ = gtk.Widget.activateAction(self.widget(), "win.reload", null);
 
 ---
 
-## 8. Ownership and Lifecycle Safety
+## 8. Control Accessibility Names (`blp-a11y-name`)
+
+**Rule IDs:** `blp-a11y-name` (plus `blp-lint` when `lint-rules` includes `missing_descriptive_text`)
+
+**What it checks:** After `batch-compile`, every `GtkToggleButton`, `GtkCheckButton`, `GtkDropDown`, `GtkEditableLabel`, `GtkEntry`, `GtkFontDialogButton`, `GtkLinkButton`, `GtkMenuButton`, `GtkPasswordEntry`, `GtkScale`, `GtkSearchEntry`, `GtkSpinButton`, and `GtkSwitch` must carry a name an assistive technology reads. A name is set by any of: an `accessibility { label | labelled-by }` block, a `label` / `text` / `tooltip-text` / `tooltip` / `placeholder-text` property (a bound value counts), a `GtkLabel`, `GtkInscription`, or `AdwButtonContent` with text inside the control, an enclosing `Adw*Row` with `title` / `subtitle`, or an enclosing `GtkExpander` with `label`.
+
+Skipped, because the check cannot judge them: controls with an explicit `accessible-role`, controls the template hides (`visible: false`) for code to fill in, and anything inside a `menu-model` popover. `GtkModelButton` builds those rows and lost its accessible name in GTK 4.12; the label is restored in GTK 4.24.2, so a `.blp` change cannot fix them and the check must not demand one.
+
+`GtkButton`, `GtkImage`, and `GtkPicture` are left to the upstream `missing_descriptive_text` lint rule, so the two checks never report the same widget.
+
+**How to fix:** Give the control a name a screen reader reads. Prefer the visible label through `labelled-by` when one exists, `accessibility { label: _("…"); }` when the control has no text, and `accessible-role: presentation;` when the widget is decoration. Use `presentation` rather than `none`: GTK documents them as synonyms, but the upstream lint rule only accepts `presentation`.
+
+**Bad**
+
+```blueprint
+template $dsh-adw-example: Adw.Bin {
+  child: MenuButton {
+    icon-name: "open-menu-symbolic";
+
+    popover: PopoverMenu { };
+  };
+}
+```
+
+**Good**
+
+```blueprint
+template $dsh-adw-example: Adw.Bin {
+  child: MenuButton menu_button {
+    icon-name: "open-menu-symbolic";
+    tooltip-text: _("Main Menu");
+
+    accessibility {
+      label: _("Main Menu");
+    }
+
+    popover: PopoverMenu { };
+  };
+}
+```
+
+---
+
+## 9. Ownership and Lifecycle Safety
 
 **Rule IDs:** `consumed-variant-unref`, `singleton-signal-leak`, `startup-resource-order`
 
@@ -455,7 +499,7 @@ fn startup(self: *Self) callconv(.c) void {
 
 ---
 
-## 9. Wayland-only UI Verification
+## 10. Wayland-only UI Verification
 
 **Rule:** No `gtk-rules` check enforces this; reviewers and the [tests standard](../../../tests/AGENTS.md) do. Verify GTK behaviour on Wayland only, inside the private session that `just e2e --host` / `just e2e` starts. Do not add Xvfb, Xwayland, `xdotool`, `xwd`, `import`, `wmctrl`, or any other X11 tool to the repository, and never point a test at the session you are sitting in.
 

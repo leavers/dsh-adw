@@ -9,6 +9,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from code_health.checks.gtk_rules.a11y import analyze_a11y
 from code_health.checks.gtk_rules.types import BlpTemplate, Finding, Severity
 
 _ANSI_RE = re.compile(r"\x1b(?:\][^\x1b\x07]*(?:\x07|\x1b\\)|\[[0-9;]*[mK])")
@@ -91,20 +92,28 @@ def _run_lint(
     in_root: Path,
     lint_rules: list[str],
     severity: Severity,
-) -> list[Finding]:
+) -> tuple[list[Finding], str | None]:
     """Run allowlisted `blueprint-compiler lint` rules and convert to findings."""
     if not lint_rules:
-        return []
+        return [], None
     input_paths = sorted(str(path) for path in in_root.rglob("*.blp"))
     cmd = [compiler, "lint"]
     for rule in lint_rules:
         cmd.extend(["-r", rule])
     cmd.extend(input_paths)
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if proc.returncode == 0:
-        return []
-    output = _strip_ansi(proc.stdout + "\n" + proc.stderr)
-    return _parse_lint_diagnostics(output, in_root, severity)
+    findings = _parse_lint_diagnostics(
+        _strip_ansi(proc.stdout + "\n" + proc.stderr), in_root, severity
+    )
+    # A blueprint-compiler older than 0.20 has no `lint` subcommand and exits
+    # without a diagnostic location, which would turn these checks off silently.
+    if proc.returncode == 0 or findings:
+        return findings, None
+    note = (
+        "blueprint-compiler lint reported no findings but exited "
+        f"{proc.returncode}; upgrade blueprint-compiler to 0.20 or later"
+    )
+    return findings, note
 
 
 def _parse_lint_diagnostics(
@@ -188,7 +197,13 @@ def analyze_blueprints(
             ui_path = out_root / Path(blp_path).with_suffix(".ui")
             if ui_path.is_file():
                 templates.append(_parse_ui_xml(blp_path, ui_path))
+                findings.extend(
+                    analyze_a11y(blp_path, ui_path, severity, files[blp_path])
+                )
 
-        findings.extend(_run_lint(compiler, in_root, lint_rules, severity))
+        lint_findings, lint_note = _run_lint(compiler, in_root, lint_rules, severity)
+        findings.extend(lint_findings)
+        if lint_note:
+            notes.append(lint_note)
 
     return templates, findings, notes
