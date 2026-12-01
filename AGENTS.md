@@ -80,7 +80,9 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
   that derives the install prefix from `/proc/self/exe` must work for both, so
   the executable is never a symlink in the `xdg` layout.
 - A release tag must match `.version` in `build.zig.zon`, and both change in
-  the same commit. The release workflow fails when they disagree.
+  the same commit. The release workflow fails when they disagree. A tag with
+  `-alpha`, `-beta`, or `-rc` in it publishes a pre-release that does not
+  become `latest`; any other tag, including `-post1`, becomes the latest.
 - Do not edit `README.md` without the user's permission; it is user-facing.
 - Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed.
 
