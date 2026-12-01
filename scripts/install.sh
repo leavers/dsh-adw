@@ -157,7 +157,7 @@ if [ "$layout" = tree ]; then
   rm -rf "$previous"
   ln -sfn "$app_dir/bin/dsh-adw" "$prefix/bin/dsh-adw"
   cp "$app_dir/share/applications/io.github.leavers.dsh-adw.desktop" "$desktop"
-  cp "$app_dir/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg" \
+  cp "$app_dir/share/icons/hicolor/scalable/apps/"*.svg \
     "$prefix/share/icons/hicolor/scalable/apps/"
   cp "$app_dir/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml" "$schemas/"
 else

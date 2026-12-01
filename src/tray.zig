@@ -245,6 +245,20 @@ pub const Tray = struct {
     }
 };
 
+/// `<install prefix>/share/icons`, where the panel looks up the tray icon.
+fn iconThemePath() ?[:0]u8 {
+    const executable = glib.fileReadLink("/proc/self/exe", null) orelse return null;
+    defer glib.free(executable);
+    const bin = std.fs.path.dirname(std.mem.span(executable)) orelse return null;
+    const prefix = std.fs.path.dirname(bin) orelse return null;
+    const path = std.fmt.allocPrintSentinel(allocator, "{s}/share/icons", .{prefix}, 0) catch return null;
+    if (glib.fileTest(path, .{ .is_dir = true }) == 0) {
+        allocator.free(path);
+        return null;
+    }
+    return path;
+}
+
 /// Keeps the exported user data alive for the lifetime of the registration.
 fn noopFree(_: ?*anyopaque) callconv(.c) void {}
 
@@ -287,7 +301,14 @@ fn onItemProperty(_: *gio.DBusConnection, _: ?[*:0]const u8, _: [*:0]const u8, _
     if (std.mem.eql(u8, name, "Status")) return glib.Variant.newString("Active");
     if (std.mem.eql(u8, name, "Menu")) return glib.Variant.newObjectPath(menu_path);
     if (std.mem.eql(u8, name, "IconName") or std.mem.eql(u8, name, "AttentionIconName")) return glib.Variant.newString(names.tray_icon);
-    if (std.mem.eql(u8, name, "IconThemePath") or std.mem.eql(u8, name, "OverlayIconName") or std.mem.eql(u8, name, "AttentionMovieName")) return glib.Variant.newString("");
+    if (std.mem.eql(u8, name, "IconThemePath")) {
+        // The panel is another process: it cannot see our GResource, so point
+        // it at the installed icon tree, which `install.sh` fills in.
+        const path = iconThemePath() orelse return glib.Variant.newString("");
+        defer allocator.free(path);
+        return glib.Variant.newString(path);
+    }
+    if (std.mem.eql(u8, name, "OverlayIconName") or std.mem.eql(u8, name, "AttentionMovieName")) return glib.Variant.newString("");
     if (std.mem.eql(u8, name, "WindowId")) return glib.Variant.newInt32(0);
     if (std.mem.eql(u8, name, "ItemIsMenu")) return glib.Variant.newBoolean(0);
     if (std.mem.eql(u8, name, "IconPixmap") or std.mem.eql(u8, name, "OverlayIconPixmap") or std.mem.eql(u8, name, "AttentionIconPixmap")) {
