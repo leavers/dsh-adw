@@ -10,6 +10,7 @@ const coordinator = @import("connect/coordinator.zig");
 const job = @import("connect/job.zig");
 const names = @import("names.zig");
 const settings = @import("preferences/settings.zig");
+const tray = @import("tray.zig");
 const i18n = @import("i18n.zig");
 const InitPage = @import("connect/init_page.zig").InitPage;
 const PreferencesDialog = @import("preferences/dialog.zig").PreferencesDialog;
@@ -299,6 +300,12 @@ pub const Window = extern struct {
     /// Asks whether to stop the dsh web this session started before closing.
     fn onCloseRequest(window: *gtk.Window, data: *Self) callconv(.c) c_int {
         if (private(data).close_confirmed) return 0;
+        // The tray keeps the session alive: hide the window it would restore
+        // instead of dropping the connection it still needs.
+        if (trayHides(window)) {
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, window), 0);
+            return 1;
+        }
         // Another window still uses the servers: only drop this window's claim.
         if (coordinator.holderCount() > 1) {
             releaseClaim(data);
@@ -333,6 +340,13 @@ pub const Window = extern struct {
         releaseClaim(self);
         private(self).close_confirmed = true;
         gtk.Window.close(self.native());
+    }
+
+    /// Returns whether the tray is on and this is the only window left.
+    fn trayHides(window: *gtk.Window) bool {
+        if (!tray.active) return false;
+        const app = gtk.Window.getApplication(window) orelse return false;
+        return gtk.Application.getWindows(app).f_next == null;
     }
 
     /// Drops this window's claim on the shared servers, once.

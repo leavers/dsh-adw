@@ -8,8 +8,10 @@ const gtk = @import("gtk");
 const actions = @import("actions.zig");
 const coordinator = @import("connect/coordinator.zig");
 const names = @import("names.zig");
+const settings = @import("preferences/settings.zig");
 const share = @import("share/relay.zig");
 const template = @import("host/template.zig");
+const tray = @import("tray.zig");
 const url = @import("connect/url.zig");
 const Window = @import("window.zig").Window;
 const resources = @import("native_resources");
@@ -27,6 +29,7 @@ const close_accels = [_]?[*:0]const u8{ "<control>w", null };
 const about_accels = [_]?[*:0]const u8{ "F1", null };
 const new_window_accels = [_]?[*:0]const u8{ "<Control>n", null };
 const preferences_accels = [_]?[*:0]const u8{ "<Control>comma", null };
+const quit_accels = [_]?[*:0]const u8{ "<Control>q", null };
 
 /// Top-level `Adw.Application` managing resources, actions, and the main window.
 pub const Application = extern struct {
@@ -43,6 +46,12 @@ pub const Application = extern struct {
     const Private = struct {
         /// Registered `gio.Resource` bundle owning compiled UI and CSS assets.
         resource: ?*gio.Resource = null,
+        /// Settings store backing the tray switch, absent when unavailable.
+        store: ?settings.Store = null,
+        /// Exported StatusNotifierItem, present while the tray is on.
+        tray: ?*tray.Tray = null,
+        /// Last activated window, used to restore the session from the tray.
+        last_window: ?*gtk.Window = null,
 
         /// Byte offset populated by GObject for private instance data lookup.
         pub var offset: c_int = 0;
@@ -126,6 +135,10 @@ pub const Application = extern struct {
         addIconResourcePath();
         self.registerActions();
         self.registerAccels();
+        const app = gobject.ext.as(gtk.Application, self);
+        _ = gtk.Application.signals.window_added.connect(app, *Self, &onWindowAdded, self, .{});
+        _ = gtk.Application.signals.window_removed.connect(app, *Self, &onWindowRemoved, self, .{});
+        self.watchTray();
     }
 
     /// Adds the bundled icon to the icon theme, so the window and About dialog
@@ -207,6 +220,10 @@ pub const Application = extern struct {
             .name = "new-window",
             .callback = &onNewWindow,
         });
+        actions.add(Self, self, gobject.ext.as(gio.ActionMap, self), .{
+            .name = "quit",
+            .callback = &onQuit,
+        });
     }
 
     /// Creates an independent window that asks for its connection, so a second
@@ -214,6 +231,83 @@ pub const Application = extern struct {
     fn onNewWindow(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         self.showWindow(null, true, true);
+    }
+
+    /// Opens the settings store and follows the tray switch.
+    fn watchTray(self: *Self) void {
+        const data = private(self);
+        data.store = settings.Store.open() catch return;
+        const store = &data.store.?;
+        if (!store.tray_available) return;
+        _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ settings.system_tray, @ptrCast(&onTraySettingChanged), C.as(self, gobject.Object), .{});
+        if (store.readTray()) self.startTray();
+    }
+
+    /// Applies a tray switch change, including one made outside the app.
+    fn onTraySettingChanged(store: *gio.Settings, _: [*:0]const u8, self: *Self) callconv(.c) void {
+        if (gio.Settings.getBoolean(store, settings.system_tray) != 0) self.startTray() else self.stopTray();
+    }
+
+    /// Exports the tray item; without a session bus the app stays window-only.
+    fn startTray(self: *Self) void {
+        const data = private(self);
+        if (data.tray != null) return;
+        data.tray = tray.Tray.start(.{ .context = self, .show = &onTrayShow, .quit = &onTrayQuit }) catch return;
+        tray.active = true;
+    }
+
+    /// Presents a window a hidden session left behind, then drops the tray.
+    fn stopTray(self: *Self) void {
+        const data = private(self);
+        // Without the tray the hidden window would be unreachable.
+        if (data.last_window) |window| present(window);
+        tray.active = false;
+        const running = data.tray orelse return;
+        data.tray = null;
+        running.stop();
+    }
+
+    /// Presents the hidden window when the tray item is activated.
+    fn onTrayShow(context: *anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(context));
+        if (private(self).last_window) |window| {
+            present(window);
+            return;
+        }
+        self.showWindow(null, false, false);
+    }
+
+    /// Shows and raises a window the tray kept alive.
+    fn present(window: *gtk.Window) void {
+        gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, window), 1);
+        gtk.Window.present(window);
+    }
+
+    /// Quits the application when the tray asks for it.
+    fn onTrayQuit(context: *anyopaque) callconv(.c) void {
+        gio.Application.quit(gobject.ext.as(gio.Application, @as(*Self, @ptrCast(@alignCast(context)))));
+    }
+
+    /// Quits the application from the menu, the accelerator, or the tray.
+    fn onQuit(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        gio.Application.quit(gobject.ext.as(gio.Application, self));
+    }
+
+    /// Remembers a new window as the one the tray restores.
+    fn onWindowAdded(_: *gtk.Application, window: *gtk.Window, self: *Self) callconv(.c) void {
+        private(self).last_window = window;
+        _ = gobject.signalConnectObject(@ptrCast(window), "notify::is-active", @ptrCast(&onWindowActive), C.as(self, gobject.Object), .{});
+    }
+
+    /// Keeps the most recently focused window as the restore target.
+    fn onWindowActive(window: *gtk.Window, _: *gobject.ParamSpec, self: *Self) callconv(.c) void {
+        if (gtk.Window.isActive(window) != 0) private(self).last_window = window;
+    }
+
+    /// Forgets a window that no longer exists.
+    fn onWindowRemoved(_: *gtk.Application, window: *gtk.Window, self: *Self) callconv(.c) void {
+        if (private(self).last_window == window) private(self).last_window = null;
     }
 
     /// Installs application-wide keyboard accelerators for window actions.
@@ -229,6 +323,7 @@ pub const Application = extern struct {
         gtk.Application.setAccelsForAction(app, "win.about", @ptrCast(&about_accels));
         gtk.Application.setAccelsForAction(app, "win.new-window", @ptrCast(&new_window_accels));
         gtk.Application.setAccelsForAction(app, "win.preferences", @ptrCast(&preferences_accels));
+        gtk.Application.setAccelsForAction(app, "app.quit", @ptrCast(&quit_accels));
     }
 
     /// Applies the requested color scheme and updates the action state.
@@ -248,6 +343,13 @@ pub const Application = extern struct {
 
     /// Stops the servers this session started and frees their records.
     fn shutdown(self: *Self) callconv(.c) void {
+        // Quitting is a real exit: unregister the tray without presenting.
+        const data = private(self);
+        tray.active = false;
+        if (data.tray) |running| {
+            data.tray = null;
+            running.stop();
+        }
         coordinator.release();
         share.release();
         gio.Application.virtual_methods.shutdown.call(Class.parent, self.native());
@@ -261,6 +363,8 @@ pub const Application = extern struct {
             resource.unref();
             data.resource = null;
         }
+        if (data.store) |*store| store.deinit();
+        data.store = null;
         C.chainDispose(self);
     }
 };

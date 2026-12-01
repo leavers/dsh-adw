@@ -38,6 +38,15 @@
         below it.
       </description>
     </key>
+    <key name="system-tray" type="b">
+      <default>false</default>
+      <summary>Show a system tray icon</summary>
+      <description>
+        When enabled, dsh-adw registers a StatusNotifierItem on the session bus
+        and keeps running when the last window closes. Requires a desktop that
+        displays tray icons, such as GNOME with the appindicator extension.
+      </description>
+    </key>
     <key name="use-custom-fonts" type="b">
       <default>false</default>
       <summary>Use custom fonts for web pages</summary>

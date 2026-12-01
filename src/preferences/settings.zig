@@ -11,6 +11,7 @@ const key_manual_url = "manual-url";
 const key_remember = "remember-connection";
 
 pub const hide_header_bar = "hide-header-bar";
+pub const system_tray = "system-tray";
 pub const custom_fonts = "use-custom-fonts";
 pub const serif_font = "serif-font";
 pub const sans_font = "sans-serif-font";
@@ -64,15 +65,16 @@ pub const Store = struct {
     remember_available: bool,
     /// Whether the schema carries the header-bar key.
     header_available: bool,
+    /// Whether the schema carries the system-tray key.
+    tray_available: bool,
 
     /// Prefers the matching install-prefix schema over an older system schema.
+    /// Prefers the schema installed next to the executable, so a build tree
+    /// always reads the keys it ships instead of an older system copy.
     pub fn open() !Store {
         const default_source = gio.SettingsSchemaSource.getDefault();
         const system = if (default_source) |source| gio.SettingsSchemaSource.lookup(source, names.app_id, 1) else null;
         defer if (system) |schema| gio.SettingsSchema.unref(schema);
-        if (system) |schema| {
-            if (schemaHasFonts(schema) and gio.SettingsSchema.hasKey(schema, key_remember) != 0) return fromSchema(schema);
-        }
         if (openInstalled(default_source)) |local| return local else |err| {
             if (system) |schema| return fromSchema(schema);
             return err;
@@ -98,6 +100,7 @@ pub const Store = struct {
             .fonts_available = schemaHasFonts(schema),
             .remember_available = gio.SettingsSchema.hasKey(schema, key_remember) != 0,
             .header_available = gio.SettingsSchema.hasKey(schema, hide_header_bar) != 0,
+            .tray_available = gio.SettingsSchema.hasKey(schema, system_tray) != 0,
         };
     }
 
@@ -157,6 +160,11 @@ pub const Store = struct {
     /// Returns whether the header bar should hide until the pointer reaches the top.
     pub fn readHideHeader(self: *const Store) bool {
         return self.header_available and gio.Settings.getBoolean(self.settings, hide_header_bar) != 0;
+    }
+
+    /// Returns whether the tray icon is enabled, storing `false` when absent.
+    pub fn readTray(self: *const Store) bool {
+        return self.tray_available and gio.Settings.getBoolean(self.settings, system_tray) != 0;
     }
 };
 

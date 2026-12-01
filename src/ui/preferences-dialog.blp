@@ -65,6 +65,11 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
           title: _("Hide the Header Bar");
           subtitle: _("Show it only while the pointer is at the top edge.");
         }
+
+        Adw.SwitchRow system_tray {
+          title: _("Show in the System Tray");
+          subtitle: _("Keep dsh-adw running in the tray when the last window closes.");
+        }
       }
 
       Adw.PreferencesGroup startup {

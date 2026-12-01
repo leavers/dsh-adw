@@ -93,11 +93,11 @@ msgstr "正在完成安装…"
 msgid "Preparing the built-in dsh web…"
 msgstr "正在准备内置 dsh web…"
 
-#: src/preferences/dialog.zig:95
+#: src/preferences/dialog.zig:98
 msgid "Settings are unavailable."
 msgstr "无法读取设置。"
 
-#: src/preferences/dialog.zig:163 src/preferences/dialog.zig:177
+#: src/preferences/dialog.zig:171 src/preferences/dialog.zig:185
 msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 
@@ -121,6 +121,14 @@ msgstr "本机未连接到网络。"
 msgid "Sharing could not be started."
 msgstr "无法启动分享。"
 
+#: src/tray.zig:385 src/ui/chrome.blp:51
+msgid "Quit"
+msgstr "退出"
+
+#: src/tray.zig:385
+msgid "Show Window"
+msgstr "显示窗口"
+
 #: src/ui/chrome.blp:20
 msgid "Fullscreen"
 msgstr "全屏"
@@ -141,27 +149,27 @@ msgstr "首选项"
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
-#: src/ui/chrome.blp:78
+#: src/ui/chrome.blp:83
 msgid "Reload (F5)"
 msgstr "重新加载 (F5)"
 
-#: src/ui/chrome.blp:86
+#: src/ui/chrome.blp:91
 msgid "Exit Fullscreen"
 msgstr "退出全屏"
 
-#: src/ui/chrome.blp:93 src/ui/init-page.blp:37
+#: src/ui/chrome.blp:98 src/ui/init-page.blp:37
 msgid "Main Menu"
 msgstr "主菜单"
 
-#: src/ui/chrome.blp:110
+#: src/ui/chrome.blp:115
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:123 src/ui/chrome.blp:131
+#: src/ui/chrome.blp:128 src/ui/chrome.blp:136
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:137
+#: src/ui/chrome.blp:142
 msgid "Zoom In"
 msgstr "放大"
 
@@ -185,11 +193,11 @@ msgstr "dsh web 链接"
 msgid "This Computer"
 msgstr "本机"
 
-#: src/ui/init-page.blp:71 src/ui/preferences-dialog.blp:107
+#: src/ui/init-page.blp:71 src/ui/preferences-dialog.blp:112
 msgid "Open the Default dsh web"
 msgstr "打开默认 dsh web"
 
-#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:119
+#: src/ui/init-page.blp:88 src/ui/preferences-dialog.blp:124
 msgid "Use the Built-in dsh web"
 msgstr "使用内置 dsh web"
 
@@ -241,23 +249,31 @@ msgstr "隐藏标题栏"
 msgid "Show it only while the pointer is at the top edge."
 msgstr "仅在指针移到顶部边缘时显示。"
 
+#: src/ui/preferences-dialog.blp:70
+msgid "Show in the System Tray"
+msgstr "在系统托盘中显示"
+
 #: src/ui/preferences-dialog.blp:71
+msgid "Keep dsh-adw running in the tray when the last window closes."
+msgstr "最后一个窗口关闭时，保留托盘图标并继续运行 dsh-adw。"
+
+#: src/ui/preferences-dialog.blp:76
 msgid "Startup"
 msgstr "启动方式"
 
-#: src/ui/preferences-dialog.blp:72
+#: src/ui/preferences-dialog.blp:77
 msgid "Changes take effect the next time you open dsh-adw."
 msgstr "更改将在下次启动 dsh-adw 时生效。"
 
-#: src/ui/preferences-dialog.blp:75 src/ui/preferences-dialog.blp:87
+#: src/ui/preferences-dialog.blp:80 src/ui/preferences-dialog.blp:92
 msgid "Open a Fixed Address"
 msgstr "打开固定地址"
 
-#: src/ui/preferences-dialog.blp:76
+#: src/ui/preferences-dialog.blp:81
 msgid "A saved address may need an existing session cookie."
 msgstr "使用已保存的地址可能需要现有的会话 Cookie。"
 
-#: src/ui/preferences-dialog.blp:131
+#: src/ui/preferences-dialog.blp:136
 msgid "Ask Every Time"
 msgstr "每次启动时选择"
 
@@ -307,30 +323,36 @@ msgstr "连接"
 msgid "Enter a valid URL"
 msgstr "请输入有效的 URL"
 
-#: src/window.zig:267
+#: src/window.zig:268
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/window.zig:274
+#: src/window.zig:275
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
 
-#: src/window.zig:312
+#: src/window.zig:319
 msgid "Stop the dsh web you started?"
 msgstr "要停止你启动的 dsh web 吗？"
 
-#: src/window.zig:313
+#: src/window.zig:320
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr "本次会话启动了 dsh web 服务，关闭它会一并停止该服务。"
 
-#: src/window.zig:316
+#: src/window.zig:323
 msgid "_Keep Running"
 msgstr "保持运行(_K)"
 
-#: src/window.zig:317
+#: src/window.zig:324
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
+
+#~ msgid "Show a System Tray Icon"
+#~ msgstr "显示系统托盘图标"
+
+#~ msgid "Keep dsh-adw running with a tray icon when the last window closes."
+#~ msgstr "最后一个窗口关闭时，保留托盘图标并继续运行 dsh-adw。"
 
 #~ msgid "View Menu"
 #~ msgstr "视图菜单"
