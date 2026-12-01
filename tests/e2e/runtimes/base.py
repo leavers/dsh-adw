@@ -29,7 +29,7 @@ def runtime_versions():
     return node[1], dsh[1]
 
 
-def runtime_ready(runtime, node):
+def runtime_ready(runtime: Path, node: str):
     """Check the completion marker and the files the app will launch."""
     marker = runtime / ".complete"
     return (
@@ -52,7 +52,7 @@ def parent_socket():
     return socket
 
 
-def finish_logs(logs, status):
+def finish_logs(logs: Path, status: int):
     """Retain redacted diagnostics only on failure."""
     if status:
         print(f"E2E diagnostics: {logs}", file=sys.stderr)

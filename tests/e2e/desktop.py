@@ -1,11 +1,19 @@
 """Talk to the test compositor and its accessibility bus, never the host's."""
 
 import json
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack
+from pathlib import Path
+from subprocess import Popen
 from time import monotonic, sleep
+from typing import Any
 
 from jeepney import DBusAddress, new_method_call
-from jeepney.io.blocking import open_dbus_connection
+from jeepney.io.blocking import DBusConnection, open_dbus_connection
 from jeepney.wrappers import DBusErrorResponse, unwrap_msg
+
+Endpoint = tuple[str, str, str]
+Node = tuple[str, str]
 
 ACCESS = "org.a11y.atspi"
 ACCESSIBLE = f"{ACCESS}.Accessible"
@@ -23,7 +31,7 @@ SCREENSHOT = (
 )
 
 
-def call(bus, endpoint, method, *payload):
+def call(bus: DBusConnection, endpoint: Endpoint, method: str, *payload: Any):
     """Make a bounded D-Bus call and return its reply fields."""
     destination, path, interface = endpoint
     address = DBusAddress(path, bus_name=destination, interface=interface)
@@ -32,7 +40,7 @@ def call(bus, endpoint, method, *payload):
     return unwrap_msg(bus.send_and_get_reply(message, timeout=3))
 
 
-def wait_for(check, description, timeout=25):
+def wait_for(check: Callable[[], Any], description: str, timeout: float = 25):
     """Wait for a result, retrying while a service or its object is starting."""
     deadline = monotonic() + timeout
     last_error = None
@@ -49,7 +57,7 @@ def wait_for(check, description, timeout=25):
 COMPOSER = "Describe what you want to build, / commands, @ files or sessions"
 
 
-def press(desktop, root, name, key=0xFF0D):
+def press(desktop: Desktop, root: Node, name: str, key: int = 0xFF0D):
     """Focus a named control with Tab and press a key."""
     wait_for(lambda: desktop.find(root, name), name)
     for _ in range(24):
@@ -64,7 +72,7 @@ def press(desktop, root, name, key=0xFF0D):
     raise AssertionError(f"Could not focus {name}")
 
 
-def transcript(desktop, root):
+def transcript(desktop: Desktop, root: Node) -> Iterator[str]:
     """Yield the text of every multi-line accessible node."""
     for _, node, _, _ in desktop.tree(root):
         if "org.a11y.atspi.Text" in desktop.get(node, "Accessible.GetInterfaces"):
@@ -74,7 +82,9 @@ def transcript(desktop, root):
 class Desktop:
     """Drive the private GNOME shell and inspect its AT-SPI tree."""
 
-    def __init__(self, stack, shell, shell_log):
+    def __init__(
+        self, stack: ExitStack, shell: Popen[bytes], shell_log: Callable[[], str]
+    ):
         self.session = stack.enter_context(open_dbus_connection())
 
         def monitor():
@@ -167,7 +177,7 @@ class Desktop:
             if role == "window"
         )
 
-    def notify(self, method, signature=None, *args):
+    def notify(self, method: str, signature: str | None = None, *args: Any):
         """Send input to this Remote Desktop session only."""
         return call(
             self.session,
@@ -177,7 +187,7 @@ class Desktop:
             *args,
         )
 
-    def chord(self, keysym, modifier=0xFFE3):
+    def chord(self, keysym: int, modifier: int = 0xFFE3):
         """Press a key while holding Control, so app accelerators fire."""
         self.notify("NotifyKeyboardKeysym", "ub", modifier, True)
         try:
@@ -185,16 +195,16 @@ class Desktop:
         finally:
             self.notify("NotifyKeyboardKeysym", "ub", modifier, False)
 
-    def key(self, keysym):
+    def key(self, keysym: int):
         """Press and release a keysym on the test desktop."""
         for pressed in (True, False):
             self.notify("NotifyKeyboardKeysym", "ub", keysym, pressed)
 
-    def eval(self, script):
+    def eval(self, script: str):
         """Run a statement in the Shell and return its JSON result."""
         return json.loads(call(self.session, SHELL_EVAL, "Eval", "s", script)[1])
 
-    def point(self, x, y):
+    def point(self, x: float, y: float):
         """Move the pointer to a point on the desktop."""
         # The compositor drops the first axis of a jump, so ask twice.
         for _ in range(2):
@@ -203,11 +213,11 @@ class Desktop:
             )
             sleep(0.1)
 
-    def button(self, pressed):
+    def button(self, pressed: bool):
         """Press or release the left pointer button."""
         self.notify("NotifyPointerButton", "ib", 272, pressed)
 
-    def click(self, node):
+    def click(self, node: Node):
         """Click the centre of an accessible object with the real pointer."""
         left, top = self.origin()
         x, y, width, height = self.get(node, "Component.GetExtents", "u", 1)
@@ -229,19 +239,19 @@ class Desktop:
             "a focused window",
         )
 
-    def screenshot(self, path):
+    def screenshot(self, path: str | Path):
         """Save the test desktop to `path` through the Shell interface."""
         _, saved = call(
             self.session, SCREENSHOT, "Screenshot", "bbs", False, False, path
         )
         return saved
 
-    def get(self, node, query, *args):
+    def get(self, node: Node, query: str, *args: Any):
         """Query an accessibility object."""
         interface, method = query.split(".")
         return call(self.access, (*node, f"{ACCESS}.{interface}"), method, *args)[0]
 
-    def name(self, node):
+    def name(self, node: Node):
         """Read the accessible name, not a toolkit-specific widget ID."""
         (value,) = call(
             self.access,
@@ -253,13 +263,13 @@ class Desktop:
         )
         return value[1]
 
-    def tree(self, root):
+    def tree(self, root: Node) -> Iterator[tuple[int, Node, str, str]]:
         """Walk live accessible objects and yield depth, address, role and name."""
-        pending = [(0, root)]
+        pending: list[tuple[int, Node]] = [(0, root)]
         seen = set()
         while pending:
             depth, node = pending.pop()
-            node = tuple(node)
+            node = (node[0], node[1])
             if node in seen or node[1] == "/org/a11y/atspi/null":
                 continue
             seen.add(node)
@@ -283,7 +293,9 @@ class Desktop:
             None,
         )
 
-    def count(self, root, name=None, role=None):
+    def count(
+        self, root: Node, name: str | None = None, role: str | None = None
+    ) -> int:
         """Count elements by exact accessible name, role, or both."""
         return sum(
             1
@@ -291,7 +303,7 @@ class Desktop:
             if (name is None or label == name) and (role is None or kind == role)
         )
 
-    def find(self, root, name, role=None):
+    def find(self, root: Node, name: str, role: str | None = None) -> Node | None:
         """Find an element by its exact accessible name and optional role."""
         return next(
             (

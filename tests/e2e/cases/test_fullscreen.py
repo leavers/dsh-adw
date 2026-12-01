@@ -2,10 +2,10 @@
 
 from subprocess import Popen
 
-from desktop import Desktop, press, wait_for
+from desktop import Desktop, Node, press, wait_for
 
 
-def window_height(desktop: Desktop, root):
+def window_height(desktop: Desktop, root: Node):
     """Return the height of the app window in physical pixels."""
     node = next(
         (node for _, node, role, _ in desktop.tree(root) if role == "window"), None
@@ -13,7 +13,7 @@ def window_height(desktop: Desktop, root):
     return desktop.get(node, "Component.GetExtents", "u", 1)[3] if node else 0
 
 
-def buttons(desktop: Desktop, root):
+def buttons(desktop: Desktop, root: Node):
     """Return the names of every button the accessibility tree exposes."""
     return {name for _, _, role, name in desktop.tree(root) if "button" in role}
 

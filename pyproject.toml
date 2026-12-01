@@ -15,7 +15,7 @@ line-length = 88
 include = ["tests/**/*.py"]
 
 [tool.ruff.lint]
-select = ["I", "F", "E"]
+select = ["I", "F", "E", "ANN001", "ANN002", "ANN003"]
 
 [tool.tombi.files]
 include = [

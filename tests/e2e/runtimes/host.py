@@ -64,7 +64,7 @@ class HostRuntime(BaseRuntime):
             return 0
 
     @staticmethod
-    def _test(cache, env, show, args):
+    def _test(cache: Path, env: dict[str, str], show: bool, args: tuple[str, ...]):
         """Expose the user's display only to a run that requests Devkit."""
         if not shutil.which("bwrap"):
             raise ValueError("Install Bubblewrap to run E2E tests on the host.")

@@ -6,7 +6,7 @@ import subprocess
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
-from typing import override
+from typing import Any, override
 
 from . import base
 from .base import BaseRuntime
@@ -17,7 +17,7 @@ PODMAN = ("podman", "--remote=false")
 PYTHON = "/opt/e2e-venv/bin/python"
 
 
-def fingerprint(*paths):
+def fingerprint(*paths: str | Path):
     """Keep the existing image tags and cache keys across the launcher change."""
     checksums = "".join(
         f"{sha256((base.ROOT / path).read_bytes()).hexdigest()}  {path}\n"
@@ -26,7 +26,7 @@ def fingerprint(*paths):
     return sha256(checksums.encode()).hexdigest()[:16]
 
 
-def podman(*args, **options):
+def podman(*args: str, **options: Any):
     """Use the local Podman CLI, never the remote service."""
     return subprocess.run([*PODMAN, *args], **options)
 
@@ -85,7 +85,7 @@ class PodmanRuntime(BaseRuntime):
         """Check the local image without pulling anything."""
         return podman("image", "exists", self.image).returncode == 0
 
-    def container(self, state, options, *command):
+    def container(self, state: Path, options: list[str], *command: str):
         """Return the container's exit status, removing it even on interruption."""
         cid = state / "cid"
         try:
@@ -123,7 +123,7 @@ class PodmanRuntime(BaseRuntime):
                     check=True,
                 )
 
-    def prepare(self, state):
+    def prepare(self, state: Path):
         """Prepare online, publishing only a complete and version-checked runtime."""
         if not self.image_exists():
             context = state / "context"
@@ -157,7 +157,7 @@ class PodmanRuntime(BaseRuntime):
         staged.rename(self.runtime)
         return 0
 
-    def test(self, state, show, args):
+    def test(self, state: Path, show: bool, args: tuple[str, ...]):
         """Run pytest offline and leave logs only on failure."""
         if not self.image_exists() or not base.runtime_ready(self.runtime, self.node):
             raise ValueError("E2E image or runtime missing; run just e2e-prepare.")

@@ -1,6 +1,8 @@
 """The optional tray keeps the session alive and can restore or quit it."""
 
-from desktop import Desktop, call, wait_for
+from subprocess import Popen
+
+from desktop import Desktop, Node, call, wait_for
 from jeepney.wrappers import DBusErrorResponse
 
 BUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
@@ -68,7 +70,7 @@ def click(desktop: Desktop, id: int):
     )
 
 
-def toggle(desktop: Desktop, root):
+def toggle(desktop: Desktop, root: Node):
     """Flip the tray switch from the preferences dialog."""
     desktop.chord(0x2C)  # Ctrl+comma
     row = wait_for(lambda: desktop.find(root, "Show in the System Tray"), "the switch")
@@ -77,7 +79,9 @@ def toggle(desktop: Desktop, root):
     wait_for(lambda: not desktop.find(root, "Fonts"), "the preferences dialog to close")
 
 
-def test_closing_the_last_window_quits_when_the_tray_is_off(desktop: Desktop, app):
+def test_closing_the_last_window_quits_when_the_tray_is_off(
+    desktop: Desktop, app: Popen[bytes]
+):
     """The default stays window-only: no tray object and a real exit."""
     wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
@@ -86,7 +90,7 @@ def test_closing_the_last_window_quits_when_the_tray_is_off(desktop: Desktop, ap
     wait_for(lambda: app.poll() is not None, "the app to exit")
 
 
-def test_the_switch_hides_restores_and_quits(desktop: Desktop, app):
+def test_the_switch_hides_restores_and_quits(desktop: Desktop, app: Popen[bytes]):
     """Turning the tray on hides the last window and keeps the app reachable."""
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
@@ -112,7 +116,7 @@ def test_the_switch_hides_restores_and_quits(desktop: Desktop, app):
     wait_for(lambda: app.poll() is not None, "the app to exit")
 
 
-def test_a_second_window_still_closes_for_real(desktop: Desktop, app):
+def test_a_second_window_still_closes_for_real(desktop: Desktop, app: Popen[bytes]):
     """The tray only hides the last window; another one closes as before."""
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
