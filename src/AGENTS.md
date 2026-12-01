@@ -22,8 +22,9 @@ src/
 │   ├── soup.zig           # libsoup 3 ABI used by the probe and the installer
 │   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig
 ├── preferences/
-│   ├── dialog.zig         # font, header-bar, and startup controls
-│   └── settings.zig       # shared GSettings schema and startup values
+│   ├── dialog.zig         # font, header-bar, tray, and startup controls
+│   └── settings.zig       # shared GSettings schema and startup values; copies a
+│                          # stale installed schema over itself on start
 ├── share/
 │   ├── address.zig        # shareable IPv4 addresses, ranked for a phone
 │   ├── dialog.zig         # the share switch, the link, and the QR code
@@ -36,7 +37,7 @@ src/
 ├── ui/
 │   ├── chrome.blp         # toolbar view: header bar plus its theme/zoom menu
 │   ├── init-page.blp      # connection controls and their independent menu
-│   ├── preferences-dialog.blp # one modal page for fonts, header bar, startup
+│   ├── preferences-dialog.blp # one modal page for fonts, header bar, tray, startup
 │   ├── share-dialog.blp   # toggle, network chooser, link row, and QR code
 │   ├── style.css          # theme swatch styles
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
@@ -56,12 +57,13 @@ src/
 ├── i18n.zig               # gettext catalog binding and translation helper
 ├── main.zig               # process entry point
 ├── names.zig              # app id, resource paths, gettext domain
+├── tray.zig               # optional tray: StatusNotifierItem and DBusMenu
 └── window.zig             # window state, win.* actions, connection flow
 ```
 
 ### 2.1 Where a file goes
 
-- The `src/` top level holds only `application.zig`, `window.zig`, `main.zig`, and global declarations shared across features: `actions.zig`, `i18n.zig`, and `names.zig`. Anything that belongs to one scenario goes into the subdirectory for it, not into the top level.
+- The `src/` top level holds only `application.zig`, `window.zig`, `main.zig`, and global declarations shared across features: `actions.zig`, `i18n.zig`, `names.zig`, and `tray.zig`. The tray is one process-wide object: `application.zig` owns it, `window.zig` consults its `active` flag.
 - Add a new subdirectory for a new scenario; do not grow an existing one past its own concern. `connect/` owns every way of reaching a `dsh web` and the page that drives them, `web/` owns the browser surface and its chrome, `preferences/` owns settings and their dialog, `share/` owns the relay that lends the local web view to another device, `widgets/` owns reusable custom widgets that two or more scenarios embed.
 - A widget belongs in `widgets/` only once a second scenario embeds it. A widget that a single scenario owns stays next to that scenario.
 - Keep Blueprint files together in `ui/` and name them after the class they build (`src/widgets/theme_selector.zig` ↔ `src/ui/theme-selector.blp`). Register a new template in `blueprint_names` in `build.zig`.

@@ -1,12 +1,11 @@
 name: Compatibility
 
 on:
-  # Dormant until the release flow is ready: only the manual dispatch below
-  # can start this workflow. Restore the triggers to enable it.
-  # push:
-  #   branches: [main]
-  # pull_request:
-  #   branches: [main]
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Recheck the runtime compatibility matrix without a code change.
   workflow_dispatch:
 
 permissions:
@@ -41,7 +40,9 @@ jobs:
           tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
           echo /opt/zig >> "$GITHUB_PATH"
       - name: Build
-        run: zig build --prefix stage
+        # baseline: the runner's native CPU leaks AVX-512 into the binary, and
+        # every runtime job below would then die with SIGILL.
+        run: zig build --prefix stage -Dcpu=baseline -Doptimize=ReleaseSafe
       # v7.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -93,6 +94,9 @@ jobs:
         with:
           name: dsh-adw
           path: /opt/stage
+      # The artifact download does not keep the executable bit.
+      - name: Make the binary executable
+        run: chmod +x /opt/stage/bin/dsh-adw
       - name: Check the runtime
         shell: bash
         run: |
@@ -121,8 +125,11 @@ jobs:
             resolved=yes
           fi
 
-          timeout 20 xvfb-run -a /opt/stage/bin/dsh-adw >/tmp/run.log 2>&1
-          status=$?
+          # The step runs under `bash -e`, so the expected 124 has to be
+          # captured without failing the step.
+          status=0
+          timeout 20 xvfb-run -a /opt/stage/bin/dsh-adw >/tmp/run.log 2>&1 ||
+            status=$?
           cat /tmp/run.log
           # A healthy run keeps the window open until the timer stops it.
           if [ "$resolved" = yes ] && [ "$status" = 124 ]; then

@@ -6,12 +6,32 @@ repo=leavers/dsh-adw
 version=${DSH_ADW_VERSION:-latest}
 base_url=${DSH_ADW_BASE_URL:-https://github.com/$repo/releases}
 prefix=${DSH_ADW_PREFIX:-$HOME/.local}
-app_dir=$prefix/dsh-adw
+layout=${DSH_ADW_LAYOUT:-tree}
 
 die() {
   echo "dsh-adw: $*" >&2
   exit 1
 }
+
+# tree keeps the whole install in one directory; xdg spreads it over the
+# standard prefix directories so other tools see the files where they expect.
+case "$layout" in
+  tree)
+    app_dir=$prefix/opt/dsh-adw
+    mkdir -p "$prefix/opt"
+    ;;
+  xdg) app_dir= ;;
+  *) die "DSH_ADW_LAYOUT must be 'tree' or 'xdg', not '$layout'" ;;
+esac
+
+# The desktop entry is rewritten with sed, so a prefix with these characters
+# would corrupt the install.
+case "$prefix" in
+  *" "*) die "DSH_ADW_PREFIX must not contain spaces: $prefix" ;;
+  *"|"*) die "DSH_ADW_PREFIX must not contain '|': $prefix" ;;
+  *"&"*) die "DSH_ADW_PREFIX must not contain '&': $prefix" ;;
+  *"\\"*) die "DSH_ADW_PREFIX must not contain '\\': $prefix" ;;
+esac
 
 # Maps a requirement to the package that provides it, for the detected manager.
 package_of() {
@@ -63,12 +83,13 @@ esac
 case "$(uname -m)" in
   x86_64 | amd64) arch=x86_64 ;;
   aarch64 | arm64) arch=aarch64 ;;
+  i?86) die "dsh-adw does not publish 32-bit builds; use a 64-bit system." ;;
   *) die "unsupported architecture: $(uname -m)" ;;
 esac
 
 # Fail before downloading anything when the installer or the runtime is incomplete.
 missing=
-for tool in glib-compile-schemas tar gzip mktemp; do
+for tool in glib-compile-schemas sha256sum tar gzip mktemp; do
   command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
 if command -v curl >/dev/null 2>&1; then
@@ -99,47 +120,64 @@ case "$version" in
   *) release=download/$version ;;
 esac
 url=$base_url/$release/dsh-adw-linux-$arch.tar.gz
+archive=dsh-adw-linux-$arch.tar.gz
 
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 
+# Keep the release file names: the published .sha256 lists them verbatim.
 echo "Downloading $url"
 if [ "$downloader" = curl ]; then
-  curl -fsSL "$url" -o "$temp/dsh-adw.tar.gz" || die "download failed"
+  curl -fsSL "$url" -o "$temp/$archive" || die "download failed"
+  curl -fsSL "$url.sha256" -o "$temp/$archive.sha256" || die "download failed"
 else
-  wget -q "$url" -O "$temp/dsh-adw.tar.gz" || die "download failed"
+  wget -q "$url" -O "$temp/$archive" || die "download failed"
+  wget -q "$url.sha256" -O "$temp/$archive.sha256" || die "download failed"
 fi
+(cd "$temp" && sha256sum -c "$archive.sha256" >/dev/null) || die "checksum mismatch"
 
 staged=$prefix/.dsh-adw.new
 rm -rf "$staged"
 mkdir -p "$staged"
-tar -xzf "$temp/dsh-adw.tar.gz" -C "$staged" || die "cannot extract the archive"
-
-# Replace the previous tree only after a complete extraction.
-rm -rf "$app_dir"
-mv "$staged" "$app_dir"
-
-mkdir -p "$prefix/bin" "$prefix/share/applications" "$prefix/share/icons/hicolor/scalable/apps"
-ln -sfn "$app_dir/bin/dsh-adw" "$prefix/bin/dsh-adw"
+tar -xzf "$temp/$archive" -C "$staged" || die "cannot extract the archive"
 
 desktop=$prefix/share/applications/io.github.leavers.dsh-adw.desktop
-cp "$app_dir/share/applications/io.github.leavers.dsh-adw.desktop" "$desktop"
-sed -i "s|^Exec=dsh-adw|Exec=$app_dir/bin/dsh-adw|" "$desktop"
-cp "$app_dir/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg" \
-  "$prefix/share/icons/hicolor/scalable/apps/"
-
-# Publish the schema under XDG_DATA_HOME so gsettings and dconf-editor see it;
-# the app itself loads it from $app_dir and never needed this file.
 schemas=$prefix/share/glib-2.0/schemas
-mkdir -p "$schemas"
-cp "$app_dir/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml" "$schemas/"
+mkdir -p "$prefix/bin" "$prefix/share/applications" "$prefix/share/icons/hicolor/scalable/apps" "$schemas"
+
+if [ "$layout" = tree ]; then
+  # Move the old tree aside first, so an interrupted install leaves a usable copy.
+  previous=$prefix/.dsh-adw.old
+  rm -rf "$previous"
+  if [ -d "$app_dir" ]; then mv "$app_dir" "$previous"; fi
+  if ! mv "$staged" "$app_dir"; then
+    if [ -d "$previous" ]; then mv "$previous" "$app_dir"; fi
+    die "cannot install into $app_dir"
+  fi
+  rm -rf "$previous"
+  ln -sfn "$app_dir/bin/dsh-adw" "$prefix/bin/dsh-adw"
+  cp "$app_dir/share/applications/io.github.leavers.dsh-adw.desktop" "$desktop"
+  cp "$app_dir/share/icons/hicolor/scalable/apps/"*.svg \
+    "$prefix/share/icons/hicolor/scalable/apps/"
+  cp "$app_dir/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml" "$schemas/"
+else
+  # The archive already uses the prefix layout, so it lands in place. The
+  # binary must be a real file, not a symlink: it finds its catalogs and
+  # schemas relative to /proc/self/exe.
+  cp -a "$staged/share/." "$prefix/share/"
+  mv -f "$staged/bin/dsh-adw" "$prefix/bin/dsh-adw"
+fi
+rm -rf "$staged"
+
+sed -i "s|^Exec=dsh-adw|Exec=$prefix/bin/dsh-adw|" "$desktop"
+# Publish the schema under XDG_DATA_HOME so gsettings and dconf-editor see it.
 glib-compile-schemas "$schemas"
 
 if command -v gtk4-update-icon-cache >/dev/null 2>&1; then
   gtk4-update-icon-cache -f -t "$prefix/share/icons/hicolor" >/dev/null 2>&1 || true
 fi
 
-echo "Installed dsh-adw to $app_dir"
+echo "Installed dsh-adw to $prefix/bin/dsh-adw"
 case ":$PATH:" in
   *":$prefix/bin:"*) echo "Run it with: dsh-adw" ;;
   *)

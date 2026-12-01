@@ -58,10 +58,11 @@ fn addNativeResources(b: *std.Build) std.Build.LazyPath {
     const manifest_footer = std.fmt.comptimePrint(
         \\    <file>style.css</file>
         \\    <file>icons/scalable/apps/{s}.svg</file>
+        \\    <file>icons/scalable/apps/{s}.svg</file>
         \\  </gresource>
         \\</gresources>
         \\
-    , .{names.app_id});
+    , .{ names.app_id, names.tray_icon });
     const manifest_text = comptime blk: {
         var text: []const u8 = manifest_header;
         for (blueprint_names) |name| text = text ++ "    <file>ui/" ++ name ++ ".ui</file>\n";
@@ -77,6 +78,10 @@ fn addNativeResources(b: *std.Build) std.Build.LazyPath {
     _ = files.addCopyFile(
         b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{names.app_id})),
         b.fmt("icons/scalable/apps/{s}.svg", .{names.app_id}),
+    );
+    _ = files.addCopyFile(
+        b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{names.tray_icon})),
+        b.fmt("icons/scalable/apps/{s}.svg", .{names.tray_icon}),
     );
 
     const compile = b.addSystemCommand(&.{ "glib-compile-resources", "--target" });
@@ -173,11 +178,12 @@ pub fn build(b: *std.Build) void {
     const install_exe = b.addInstallArtifact(exe, .{});
     b.getInstallStep().dependOn(&install_exe.step);
 
-    const icon_path = b.fmt("share/icons/hicolor/scalable/apps/{s}.svg", .{names.app_id});
-    b.getInstallStep().dependOn(&b.addInstallFile(
-        b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{names.app_id})),
-        icon_path,
-    ).step);
+    inline for (.{ names.app_id, names.tray_icon }) |icon_name| {
+        b.getInstallStep().dependOn(&b.addInstallFile(
+            b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{icon_name})),
+            b.fmt("share/icons/hicolor/scalable/apps/{s}.svg", .{icon_name}),
+        ).step);
+    }
     b.getInstallStep().dependOn(&b.addInstallFile(
         b.path(b.fmt("data/{s}.desktop", .{names.app_id})),
         b.fmt("share/applications/{s}.desktop", .{names.app_id}),
