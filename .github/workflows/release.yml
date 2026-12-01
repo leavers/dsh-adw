@@ -64,9 +64,10 @@ jobs:
       - name: Build
         # baseline: the runners emit AVX-512 for the default `native` target
         # unless the CPU is pinned, and the binary must run on any x86_64.
-        run: zig build --prefix stage -Dcpu=baseline
+        # ReleaseSafe: keep the overflow and bounds checks users hit.
+        run: zig build --prefix stage -Dcpu=baseline -Doptimize=ReleaseSafe
       - name: Test
-        run: zig build test
+        run: zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
       - name: Package
         run: |
           set -eu

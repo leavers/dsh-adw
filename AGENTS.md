@@ -43,7 +43,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   ├── code-health/      # vendored repository structure checker
 │   ├── just/             # Python worktree helper used by the justfile
 │   ├── i18n.sh           # extract and check native catalogs
-│   └── install.sh        # install a release archive into ~/.local
+│   └── install.sh        # install a release archive into ~/.local/opt
 ├── src/                  # Zig sources and Blueprint templates
 ├── tests/                # Python end-to-end tests
 ├── .gitignore
@@ -72,6 +72,13 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 - Release archives are built in the Fedora container from
   `.github/workflows/release.yml`, never on the release runner host, so the
   binary keeps the glibc floor it reports.
+- Release builds pin `-Dcpu=baseline` and `-Doptimize=ReleaseSafe`: the runner
+  CPU would otherwise leak AVX-512 into the binary, and a Debug build is not
+  for users.
+- `scripts/install.sh` picks between `DSH_ADW_LAYOUT=tree` (a self-contained
+  tree) and `xdg` (a real binary in `bin/`, data under `share/`). Any code
+  that derives the install prefix from `/proc/self/exe` must work for both, so
+  the executable is never a symlink in the `xdg` layout.
 - A release tag must match `.version` in `build.zig.zon`, and both change in
   the same commit. The release workflow fails when they disagree.
 - Do not edit `README.md` without the user's permission; it is user-facing.
