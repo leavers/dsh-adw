@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 from subprocess import Popen
 
-from desktop import COMPOSER, Desktop, call, press, transcript, wait_for
+import pytest
+from desktop import COMPOSER, Desktop, Node, call, press, transcript, wait_for
 
 
 def activate(desktop: Desktop, name: str):
@@ -29,13 +30,16 @@ def test_new_window_action_asks_for_a_connection(desktop: Desktop, app: Popen[by
     )
 
 
-def answered(desktop: Desktop, root):
+def answered(desktop: Desktop, root: Node):
     """Whether the chat shows the provider error, i.e. the server replied."""
     return any("MISSING_CREDENTIAL" in text for text in transcript(desktop, root))
 
 
 def test_second_window_shares_the_server(
-    monkeypatch, desktop: Desktop, app: Popen[bytes], tmp_path
+    monkeypatch: pytest.MonkeyPatch,
+    desktop: Desktop,
+    app: Popen[bytes],
+    tmp_path: Path,
 ):
     """A new window reuses the running server, and closing it keeps that server."""
     # The connection choice must survive into the second process.

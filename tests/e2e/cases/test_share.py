@@ -5,7 +5,7 @@ import re
 import socket
 from subprocess import Popen
 
-from desktop import Desktop, call, wait_for
+from desktop import Desktop, Node, call, wait_for
 
 LAN = "192.168.1.20"
 TAILSCALE = "100.65.133.104"
@@ -14,7 +14,7 @@ TAILSCALE = "100.65.133.104"
 os.environ["DSH_TEST_LAN_HOST"] = f"{LAN},{TAILSCALE}"
 
 
-def press(desktop: Desktop, root, name: str, key: int = 0xFF0D):
+def press(desktop: Desktop, root: Node, name: str, key: int = 0xFF0D):
     """Focus a named control with Tab, then press `key` (Return by default)."""
     wait_for(lambda: desktop.find(root, name), name)
     for _ in range(24):
@@ -40,7 +40,7 @@ def share_action(desktop: Desktop, name: str):
     call(desktop.session, endpoint, "Activate", "sava{sv}", name, [], {})
 
 
-def share_url(desktop: Desktop, root):
+def share_url(desktop: Desktop, root: Node):
     """Return the address the dialog shows, or an empty string."""
     for _, node, role, _ in desktop.tree(root):
         if role != "label":
@@ -51,7 +51,7 @@ def share_url(desktop: Desktop, root):
     return ""
 
 
-def qr_bounds(desktop: Desktop, root):
+def qr_bounds(desktop: Desktop, root: Node):
     """Return the size of the QR picture, or zeroes."""
     for _, node, role, _ in desktop.tree(root):
         if role != "image":

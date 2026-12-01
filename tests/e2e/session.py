@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import mkdtemp
 
 
-def prepare(versions):
+def prepare(versions: list[str]):
     """Fetch Zig packages and, on a cache miss, install the pinned runtime."""
     seed = Path(os.environ["HOME"])
     os.environ["XDG_DATA_HOME"] = str(seed)
@@ -34,7 +34,7 @@ def prepare(versions):
         raise SystemExit(f"Expected runtime {versions}, got {installed}.")
 
 
-def test(args):
+def test(args: list[str]):
     """Run pytest on a private session bus and fresh HOME/XDG directories."""
     home = Path(mkdtemp(prefix="e2e.", dir=os.environ.get("E2E_STATE", "/tmp")))
     prefix = home / "app"

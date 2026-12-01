@@ -4,10 +4,13 @@ import os
 import re
 import signal
 import sys
+from collections.abc import Sequence
 from contextlib import ExitStack
 from pathlib import Path
 from subprocess import CalledProcessError, Popen, TimeoutExpired
 from tempfile import TemporaryFile
+from types import FrameType
+from typing import IO
 
 import pytest
 from desktop import Desktop, wait_for
@@ -19,7 +22,7 @@ from runtimes.podman import PodmanRuntime
 DISPLAY = "wayland-0"
 
 
-def pytest_addoption(parser):
+def pytest_addoption(parser: pytest.Parser):
     """Expose container preparation and the optional Wayland viewer."""
     group = parser.getgroup("GNOME E2E")
     group.addoption(
@@ -29,13 +32,13 @@ def pytest_addoption(parser):
     group.addoption("--host", action="store_true", help="use the host GNOME toolchain")
 
 
-def terminate(signum, _frame):
+def terminate(signum: int, _frame: FrameType | None):
     """Unwind the runtime so it can clean up on SIGTERM."""
     raise SystemExit(128 + signum)
 
 
 @pytest.hookimpl(tryfirst=True)
-def pytest_cmdline_main(config):
+def pytest_cmdline_main(config: pytest.Config):
     """Start the selected private session and return its pytest exit status."""
     if os.environ.get(SESSION) == "1" or any(
         config.getoption(option) for option in ("help", "version", "collectonly")
@@ -61,14 +64,19 @@ def pytest_cmdline_main(config):
         signal.signal(signal.SIGTERM, previous)
 
 
-def log_tail(log):
+def log_tail(log: IO[bytes]):
     """Read recent output without moving the running child's write offset."""
     fd = log.fileno()
     offset = max(0, os.fstat(fd).st_size - 32_768)
     return redact(os.pread(fd, 32_768, offset).decode(errors="replace"))
 
 
-def start(stack, name, args, env):
+def start(
+    stack: ExitStack,
+    name: str,
+    args: Sequence[str | Path],
+    env: dict[str, str],
+):
     """Stop the process at teardown and retain only a redacted log tail."""
     log = stack.enter_context(TemporaryFile())
     process = Popen(args, env=env, stdout=log, stderr=log)
@@ -88,7 +96,7 @@ def start(stack, name, args, env):
     return process, log
 
 
-def redact(text):
+def redact(text: str):
     """Do not persist launch URLs, which can contain dsh session tokens."""
     return re.sub(r"https?://[^\s]+", "[URL]", text)
 
@@ -131,7 +139,7 @@ def desktop():
 
 
 @pytest.fixture
-def app(desktop, tmp_path, request):
+def app(desktop: Desktop, tmp_path: Path, request: pytest.FixtureRequest):
     """Launch the real app with new preferences and a read-only runtime."""
     data = tmp_path / "data" / "dsh-adw"
     data.mkdir(parents=True)

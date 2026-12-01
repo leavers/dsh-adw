@@ -2,10 +2,10 @@
 
 from subprocess import Popen
 
-from desktop import Desktop, wait_for
+from desktop import Desktop, Node, wait_for
 
 
-def activate(desktop: Desktop, root, name, role):
+def activate(desktop: Desktop, root: Node, name: str, role: str):
     node = wait_for(lambda: desktop.find(root, name, role), name)
     assert desktop.get(node, "Action.DoAction", "i", 0), f"Could not activate {name}"
 
@@ -25,7 +25,7 @@ def test_about_from_menu_and_f1(desktop: Desktop, app: Popen[bytes]):
     close(desktop, root)
 
 
-def close(desktop: Desktop, root):
+def close(desktop: Desktop, root: Node):
     """Dismiss the dialog and wait for it to leave the tree."""
     wait_for(lambda: desktop.find(root, "Credits", "list item"), "About dialog")
     desktop.key(0xFF1B)  # Escape
