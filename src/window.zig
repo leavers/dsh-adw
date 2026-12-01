@@ -36,10 +36,6 @@ pub const Window = extern struct {
 
     /// Per-instance private state registered with GType.
     const Private = struct {
-        /// View stack switching between the setup page and the WebView page.
-        stack: ?*adw.ViewStack = null,
-        /// Embedded WebView widget serving the connected `dsh web` session.
-        web_view: ?*gtk.Widget = null,
         /// Set once the user confirms closing the window with the dialog.
         close_confirmed: bool = false,
         /// Guard preventing duplicate cleanup during GObject disposal.
@@ -62,9 +58,6 @@ pub const Window = extern struct {
     /// GObject class struct generated for `Window`.
     pub const Class = C.Class(classInit);
 
-    /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{ "stack", "web_view" };
-
     /// Loads the template, binds children, and installs template callbacks.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         _ = Chrome.getGObjectType();
@@ -72,9 +65,8 @@ pub const Window = extern struct {
         _ = InitPage.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/window.ui");
-        inline for (template_children) |name| {
-            class.bindTemplateChildPrivate(name, .{});
-        }
+        class.bindTemplateChild("stack");
+        class.bindTemplateChild("web_view");
         class.bindTemplateCallback("on_title_changed", &onTitleChanged);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
@@ -86,6 +78,16 @@ pub const Window = extern struct {
 
     /// Casts this instance to its `Gtk.Widget` base type.
     pub const widget = C.widget;
+
+    /// Returns the stack declared in the window template.
+    fn stack(self: *Self) *adw.ViewStack {
+        return C.templateChild(self, "stack", adw.ViewStack);
+    }
+
+    /// Returns the embedded WebView widget declared in the window template.
+    fn webView(self: *Self) *gtk.Widget {
+        return C.templateChild(self, "web_view", gtk.Widget);
+    }
 
     /// Initializes the template, registers actions, and watches for close.
     fn init(self: *Self, _: *Class) callconv(.c) void {
@@ -150,13 +152,13 @@ pub const Window = extern struct {
 
     /// Shows the connection page, creating it on first use.
     fn showInitPage(self: *Self) void {
-        const stack = private(self).stack orelse return;
-        if (adw.ViewStack.getChildByName(stack, "init") == null) {
+        const view_stack = self.stack();
+        if (adw.ViewStack.getChildByName(view_stack, "init") == null) {
             const created = InitPage.new();
             _ = gobject.signalConnectObject(@ptrCast(created), "linked", @ptrCast(&onLinked), C.as(self, gobject.Object), .{});
-            _ = adw.ViewStack.addNamed(stack, created.widget(), "init");
+            _ = adw.ViewStack.addNamed(view_stack, created.widget(), "init");
         }
-        adw.ViewStack.setVisibleChildName(stack, "init");
+        adw.ViewStack.setVisibleChildName(view_stack, "init");
     }
 
     /// Hands the connection page back to the window when it opens a link.
@@ -177,14 +179,13 @@ pub const Window = extern struct {
             },
             .failed => |failure| {
                 self.showInitPage();
-                if (private(self).stack) |stack| {
-                    if (adw.ViewStack.getChildByName(stack, "init")) |page| {
-                        _ = gtk.Widget.activateActionVariant(
-                            page,
-                            "page.show-error",
-                            glib.Variant.newString(coordinator.failureText(failure)),
-                        );
-                    }
+                const view_stack = self.stack();
+                if (adw.ViewStack.getChildByName(view_stack, "init")) |page| {
+                    _ = gtk.Widget.activateActionVariant(
+                        page,
+                        "page.show-error",
+                        glib.Variant.newString(coordinator.failureText(failure)),
+                    );
                 }
             },
         }
@@ -192,9 +193,8 @@ pub const Window = extern struct {
 
     /// Loads the URI with an optional cookie and drops the connection page.
     fn enterWebView(self: *Self, pair: ?[:0]const u8, uri: [:0]const u8) void {
-        const data = private(self);
-        const stack = data.stack orelse return;
-        const view = data.web_view orelse return;
+        const view_stack = self.stack();
+        const view = self.webView();
         // g_variant_new_tuple takes ownership of the children.
         const children = [_]*glib.Variant{ glib.Variant.newString(pair orelse ""), glib.Variant.newString(uri) };
         _ = gtk.Widget.activateActionVariant(
@@ -205,7 +205,7 @@ pub const Window = extern struct {
         // The connection page stays in the stack: the stack dereferences the
         // outgoing page while the crossfade runs, so removing it here would
         // leave a dangling pointer in `last_visible_child`.
-        adw.ViewStack.setVisibleChildName(stack, "webview");
+        adw.ViewStack.setVisibleChildName(view_stack, "webview");
     }
 
     /// Routes browser commands only to the visible WebView.
@@ -214,11 +214,10 @@ pub const Window = extern struct {
             /// Forwards the command to the visible `WebView`.
             fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, context: ?*anyopaque) callconv(.c) void {
                 const self: *Self = @ptrCast(@alignCast(context.?));
-                const data = private(self);
-                const stack = data.stack orelse return;
-                const view = data.web_view orelse return;
-                const page = adw.ViewStack.getChildByName(stack, "webview");
-                if (adw.ViewStack.getVisibleChild(stack) != page) return;
+                const view_stack = self.stack();
+                const view = self.webView();
+                const page = adw.ViewStack.getChildByName(view_stack, "webview");
+                if (adw.ViewStack.getVisibleChild(view_stack) != page) return;
                 if (adw.ApplicationWindow.getVisibleDialog(C.as(self, adw.ApplicationWindow)) != null) return;
                 _ = gtk.Widget.activateAction(view, "view." ++ name, null);
             }

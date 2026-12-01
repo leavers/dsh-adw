@@ -31,8 +31,6 @@ pub const Chrome = extern struct {
     const Private = struct {
         /// Toolbar view laying out the header bar and the web view below it.
         toolbar: ?*adw.ToolbarView = null,
-        /// Header bar holding the reload, fullscreen, and menu buttons.
-        header: ?*adw.HeaderBar = null,
         /// Menu button showing the current zoom percentage; resets it.
         zoom_percent: c_uint = 100,
         /// Formatted `zoom_percent`, exposed as the `zoom-label` property.
@@ -67,7 +65,7 @@ pub const Chrome = extern struct {
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{ "toolbar", "header" };
+    const template_children = [_][:0]const u8{"toolbar"};
 
     /// GObject properties exposed by `Chrome` for Blueprint bindings.
     pub const properties = struct {
@@ -100,6 +98,7 @@ pub const Chrome = extern struct {
         inline for (template_children) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
+        class.bindTemplateChild("header");
         class.bindTemplateCallback("on_motion", &onMotion);
         class.bindTemplateCallback("on_enter", &onEnter);
         class.bindTemplateCallback("on_leave", &onLeave);
@@ -129,10 +128,9 @@ pub const Chrome = extern struct {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const state = private(self);
         const fullscreen = state.fullscreened;
-        if (state.header) |header| {
-            adw.HeaderBar.setShowStartTitleButtons(header, @intFromBool(!fullscreen));
-            adw.HeaderBar.setShowEndTitleButtons(header, @intFromBool(!fullscreen));
-        }
+        const header = C.templateChild(self, "header", adw.HeaderBar);
+        adw.HeaderBar.setShowStartTitleButtons(header, @intFromBool(!fullscreen));
+        adw.HeaderBar.setShowEndTitleButtons(header, @intFromBool(!fullscreen));
         self.applyHeaderMode(state.header_hidden);
     }
 

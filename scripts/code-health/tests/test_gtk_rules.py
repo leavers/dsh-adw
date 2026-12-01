@@ -101,7 +101,7 @@ def test_includes_limits_files(tmp_path: Path) -> None:
     assert "src/a.zig" in result.blockers[0].detail
 
 
-def test_warning_is_a_candidate_and_does_not_block(tmp_path: Path) -> None:
+def test_configured_warning_still_blocks(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "a.zig").write_text(
         "pub fn build() void {\n    _ = gtk.Button.new();\n}\n",
@@ -110,10 +110,8 @@ def test_warning_is_a_candidate_and_does_not_block(tmp_path: Path) -> None:
 
     result = _scan(tmp_path, _config(severity="warning"))
 
-    assert result.blockers == []
-    assert len(result.candidates) == 1
-    assert result.candidates[0].severity == "warning"
-    assert result.candidates[0].state == "existing"
+    assert len(result.blockers) == 1
+    assert result.candidates == []
 
 
 def test_top_level_call_uses_a_placeholder_unit(tmp_path: Path) -> None:
@@ -216,7 +214,8 @@ def test_lifecycle_rules_detect_variant_unref_signal_leak_and_startup_order(
 
     assert "consumed-variant-unref" in blocker_details
     assert "startup-resource-order" in blocker_details
-    assert "singleton-signal-leak" in candidate_details
+    assert "singleton-signal-leak" in blocker_details
+    assert candidate_details == ""
 
 
 def test_cross_widget_call_and_unregistered_action(tmp_path: Path) -> None:
@@ -624,6 +623,114 @@ def test_unused_template_child_is_flagged(tmp_path: Path) -> None:
     assert "live_box" not in details
 
 
+def test_init_only_template_children_are_blocked(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "init_only.zig").write_text(
+        "pub const InitOnly = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    const Self = @This();\n"
+        "    const Private = struct {\n"
+        "        direct: *gtk.Label = undefined,\n"
+        "        helper: *gtk.Label = undefined,\n"
+        "        callback: *gtk.Label = undefined,\n"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshInitOnly", &init, &.{});\n'
+        '    const template_children = [_][:0]const u8{ "direct", "helper", '
+        '"callback" };\n'
+        "    fn classInit(c: *Class) void {\n"
+        "        inline for (template_children) |name| {\n"
+        "            c.bindTemplateChildPrivate(name, .{});\n"
+        "        }\n"
+        '        c.bindTemplateCallback("on_callback", &onCallback);\n'
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "    fn init(self: *Self, _: *Class) callconv(.c) void {\n"
+        "        C.initInstance(self);\n"
+        "        _ = C.private(self).direct;\n"
+        "        self.setup();\n"
+        "    }\n"
+        "    fn setup(self: *Self) void {\n"
+        "        _ = C.private(self).helper;\n"
+        "    }\n"
+        "    fn onCallback(_: *gtk.Widget, self: *Self) callconv(.c) void {\n"
+        "        _ = C.private(self).callback;\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    result = _scan(tmp_path, _config())
+    details = "\n".join(item.detail for item in result.blockers)
+
+    assert "init-only-template-child (InitOnly.Private.direct)" in details
+    assert "init-only-template-child (InitOnly.Private.helper)" in details
+    assert "InitOnly.Private.callback" not in details
+
+
+def _write_template_binding_case(
+    tmp_path: Path, class_name: str, children: str, loop: str
+) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / f"{class_name.lower()}.zig").write_text(
+        f"pub const {class_name} = extern struct {{\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = adw.Bin;\n"
+        "    const Private = struct {\n"
+        "        live_label: ?*gtk.Label = null,\n"
+        "        dead_label: ?*gtk.Label = null,\n"
+        "        pub var offset: c_int = 0;\n"
+        "    };\n"
+        "    const C = template.Common(Self, Private);\n"
+        f"    pub const getGObjectType = C.defineClass(\n"
+        f'        "Dsh{class_name}", &init, &.{{}});\n'
+        f"    {children}"
+        "    fn classInit(c: *Class) void {\n"
+        f"        {loop}"
+        "            c.bindTemplateChildPrivate(name, .{});\n"
+        "        }\n"
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "    fn useLive(self: *Self) void {\n"
+        "        _ = C.private(self).live_label;\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+
+def test_inline_template_child_bindings_are_checked(tmp_path: Path) -> None:
+    _write_template_binding_case(
+        tmp_path,
+        "Inline",
+        "",
+        'inline for (.{ "live_label", "dead_label" }) |name| {\n',
+    )
+
+    result = _scan(tmp_path, _config())
+    details = "\n".join(item.detail for item in result.blockers)
+
+    assert "unused-template-child (Inline.Private.dead_label)" in details
+    assert "live_label" not in details
+
+
+def test_named_template_child_bindings_are_checked(tmp_path: Path) -> None:
+    _write_template_binding_case(
+        tmp_path,
+        "Named",
+        'const template_children = [_][:0]const u8{ "live_label", "dead_label" };\n',
+        "inline for (template_children) |name| {\n",
+    )
+
+    result = _scan(tmp_path, _config())
+    details = "\n".join(item.detail for item in result.blockers)
+
+    assert "unused-template-child (Named.Private.dead_label)" in details
+    assert "live_label" not in details
+
+
 def _write_mirror_case(tmp_path: Path, fields: str, children: str, bodies: str) -> None:
     """Write a component class declaring handle fields and their uses."""
     (tmp_path / "src").mkdir(exist_ok=True)
@@ -647,8 +754,14 @@ def _write_mirror_case(tmp_path: Path, fields: str, children: str, bodies: str) 
     )
 
 
+def _mirror_blockers(tmp_path: Path) -> str:
+    """Scan one mirror case and return blocker details as text."""
+    result = _scan(tmp_path, _config())
+    return "\n".join(item.detail for item in result.blockers)
+
+
 def _mirror_candidates(tmp_path: Path) -> str:
-    """Scan one mirror case and return its warning details as text."""
+    """Scan one mirror case and return candidate details as text."""
     result = _scan(tmp_path, _config())
     assert result.blockers == []
     return "\n".join(item.detail for item in result.candidates)
@@ -671,7 +784,7 @@ def test_mirrored_child_field_is_flagged(tmp_path: Path) -> None:
         "    }\n",
     )
 
-    details = _mirror_candidates(tmp_path)
+    details = _mirror_blockers(tmp_path)
 
     assert "mirrored-child-field (Mirror.Private.zoom_reset)" in details
     assert "mirrored-child-field (Mirror.Private.icon)" in details
@@ -692,7 +805,7 @@ def test_mirrored_child_field_allows_repeated_same_setter(tmp_path: Path) -> Non
         "    }\n",
     )
 
-    _mirror_candidates(tmp_path)
+    assert _mirror_blockers(tmp_path) == ""
 
 
 def test_mirrored_child_field_ignores_other_usage(tmp_path: Path) -> None:

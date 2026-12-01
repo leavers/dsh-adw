@@ -43,12 +43,8 @@ pub const ShareDialog = extern struct {
         details: *adw.PreferencesGroup = undefined,
         /// Chooser for the address the link names, hidden when there is one.
         network_row: *adw.ComboRow = undefined,
-        /// Model behind `network_row`, rebuilt when the addresses change.
-        networks: ?*gtk.StringList = null,
         /// Row showing the share link.
         url_row: *adw.ActionRow = undefined,
-        /// Button that puts the link on the clipboard.
-        copy_button: *gtk.Button = undefined,
         /// Picture painted with the QR code texture.
         qr_code: *gtk.Picture = undefined,
         /// Label reporting why sharing is unavailable.
@@ -68,7 +64,7 @@ pub const ShareDialog = extern struct {
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/share-dialog.ui");
-        inline for (.{ "sharing", "details", "network_row", "url_row", "copy_button", "qr_code", "status" }) |name| {
+        inline for (.{ "sharing", "details", "network_row", "url_row", "qr_code", "status" }) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
         class.bindTemplateCallback("on_toggled", &onToggled);
@@ -130,7 +126,8 @@ pub const ShareDialog = extern struct {
         const row: *gtk.Widget = gobject.ext.as(gtk.Widget, data.network_row);
         gtk.Widget.setVisible(row, @intFromBool(count > 1));
         if (count <= 1) return;
-        if (data.networks == null or gio.ListModel.getNItems(gobject.ext.as(gio.ListModel, data.networks.?)) != count) {
+        const model = adw.ComboRow.getModel(data.network_row);
+        if (model == null or gio.ListModel.getNItems(model.?) != count) {
             self.fillNetworks(count);
         }
         if (adw.ComboRow.getSelected(data.network_row) != relay.selectedHost()) {
@@ -143,9 +140,8 @@ pub const ShareDialog = extern struct {
     /// Replaces the chooser model with one labelled entry per address.
     fn fillNetworks(self: *Self, count: usize) void {
         const data = private(self);
-        if (data.networks) |previous| gobject.Object.unref(@ptrCast(@alignCast(previous)));
         const networks = gtk.StringList.new(null);
-        data.networks = networks;
+        defer gobject.Object.unref(@ptrCast(@alignCast(networks)));
         for (0..count) |index| {
             const host = relay.hostAt(index) orelse continue;
             defer std.heap.page_allocator.free(host);

@@ -226,7 +226,7 @@ def mirror_findings(struct_node: Any, source: bytes, cls: ZigClass) -> list[Find
             name=f"{cls.name}.Private.{mirror.field_name}",
             line=mirror.line,
             rule_id="mirrored-child-field",
-            severity="warning",
+            severity="blocker",
             unit=cls.name,
             canonical=(
                 f"Remove `{mirror.field_name}` from `{cls.name}.Private` and "

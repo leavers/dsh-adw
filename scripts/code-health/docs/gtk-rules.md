@@ -8,7 +8,7 @@ Run it directly or as part of `code-health check`:
 just code-health gtk-rules
 ```
 
-Configure `includes`, `forbid`, `exclude`, `lint-rules`, `ignore-rules`, and `severity` under `[gtk-rules]` in [code-health.toml](../../../code-health.toml) (see [configuration.md](configuration.md)).
+Configure `includes`, `forbid`, `exclude`, `lint-rules`, `ignore-rules`, and `severity` under `[gtk-rules]` in [code-health.toml](../../../code-health.toml) (see [configuration.md](configuration.md)). Every GTK finding is a blocker.
 
 ---
 
@@ -198,8 +198,9 @@ fn reload(self: *Self) void {
 **What it checks:**
 
 - Every `setTemplate` resource matches a `.blp` file in `includes` with matching `$ClassName` and parent GType.
-- Every name in `template_children` / `bindTemplateChildPrivate` exists as an object `id` in `.blp`, has a matching field in `Private`, and is actually referenced in at least one method (`unused-template-child`).
-- No widget handle is a pure mirror of a property (`mirrored-child-field`, warnings only; see below).
+- Every name in `template_children` / `bindTemplateChildPrivate` exists as an object `id` in `.blp`, has a matching field in `Private`, and is actually referenced in at least one method (`unused-template-child`). Static `inline for` bindings over string tuples are checked too.
+- A widget handle used only by `init` and its directly called local helpers is reported as `init-only-template-child`; keep that lookup local.
+- No widget handle is a pure mirror of a property (`mirrored-child-field`).
 - Every `bindTemplateCallback` matches a `$handler()` signal in `.blp` (two-way check).
 - Every `pub const` property in `properties` is registered with `gobject.ext.registerProperties`, every `bind template.<prop>` exists on the Zig class or on a GType of its parent class chain, and `bidirectional` bindings target a writable property (with a setter or `privateFieldAccessor`).
 - Inherited properties are resolved from the GObject introspection files (`*.gir`, located through `pkg-config --variable=girdir gobject-introspection-1.0`); when no GIR files are installed the check falls back to Zig-declared properties only.
@@ -228,11 +229,15 @@ template $DshWindow: Adw.ApplicationWindow {
 }
 ```
 
+### Init-only child handles (`init-only-template-child`)
+
+A template child field used only from the instance `init` function and local helpers reachable from it is a blocker. Remove the field and binding, then use `C.templateChild(self, "child", Type)` as a local in `init` or its init-only helper. The check skips callbacks, public methods, function-pointer uses, and unresolved calls.
+
 ### Mirrored child handles (`mirrored-child-field`)
 
 A `Private` field that is a `?*gtk.*` / `?*adw.*` template child exists to be driven from Zig. When the only thing Zig does with it is unpack it and call one property setter, the handle mirrors a widget property that Blueprint can bind directly, and both the field and the `template_children` entry are pure overhead.
 
-This check is a warning, not a blocker: it reports what *can* move to a binding, and a field with one setter may still belong in Zig when the value is computed there.
+This check is a blocker because the handle and the `template_children` entry are redundant when the value can be a Blueprint binding.
 
 **What counts as a mirror.** Every reference to the field must be one of:
 
@@ -460,7 +465,7 @@ template $dsh-adw-example: Adw.Bin {
 **What it checks:**
 
 - **`consumed-variant-unref`**: Calling `.unref()` on a `GVariant` variable already passed to `gtk.Widget.activateActionVariant`, which consumes floating references.
-- **`singleton-signal-leak`** (warning): Connecting to a singleton (`*getDefault()`) with `gobject.signalConnectData` instead of `gobject.signalConnectObject`.
+- **`singleton-signal-leak`**: Connecting to a singleton (`*getDefault()`) with `gobject.signalConnectData` instead of `gobject.signalConnectObject`.
 - **`startup-resource-order`**: Registering `gio.Resource` after chaining up to `gio.Application.virtual_methods.startup.call` in `Application.startup`.
 
 **How to fix:**

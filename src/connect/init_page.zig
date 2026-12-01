@@ -43,8 +43,6 @@ pub const InitPage = extern struct {
 
     /// Per-instance private state registered with GType.
     const Private = struct {
-        /// Toast overlay displaying connection progress and failure notices.
-        toast_overlay: ?*adw.ToastOverlay = null,
         /// Entry row where the user types a manual `dsh web` URL.
         url_row: ?*adw.EntryRow = null,
         /// Action row triggering the local `dsh web` connection path.
@@ -78,12 +76,7 @@ pub const InitPage = extern struct {
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{
-        "toast_overlay",
-        "url_row",
-        "default_dsh_row",
-        "builtin_progress",
-    };
+    const template_children = [_][:0]const u8{ "url_row", "default_dsh_row", "builtin_progress" };
 
     /// Defines a read-only boolean property indicating whether the page is
     /// waiting on a specific connection mode.
@@ -148,6 +141,7 @@ pub const InitPage = extern struct {
         inline for (template_children) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
+        class.bindTemplateChild("toast_overlay");
         class.bindTemplateCallback("on_url_submitted", &onUrlSubmitted);
         class.bindTemplateCallback("on_default_activated", &onDefaultActivated);
         class.bindTemplateCallback("on_builtin_activated", &onBuiltinActivated);
@@ -207,7 +201,7 @@ pub const InitPage = extern struct {
 
     /// Reports a failure the page could not handle itself.
     fn showError(self: *Self, message: []const u8) void {
-        const overlay = private(self).toast_overlay orelse return;
+        const overlay = C.templateChild(self, "toast_overlay", adw.ToastOverlay);
         const toast = adw.Toast.new(@ptrCast(message.ptr));
         adw.Toast.setTimeout(toast, 5);
         adw.ToastOverlay.addToast(overlay, toast);

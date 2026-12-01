@@ -36,20 +36,6 @@ pub const PreferencesDialog = extern struct {
 
     /// Per-instance private state registered with GType.
     const Private = struct {
-        /// Expander row whose switch turns the custom fonts on.
-        custom_fonts: *adw.ExpanderRow = undefined,
-        /// Font chooser for the serif family.
-        serif_font: *gtk.FontDialogButton = undefined,
-        /// Font chooser for the sans-serif family.
-        sans_font: *gtk.FontDialogButton = undefined,
-        /// Font chooser for the monospace family.
-        mono_font: *gtk.FontDialogButton = undefined,
-        /// Row whose switch hides the header bar until the pointer reaches the top.
-        hide_header: *adw.SwitchRow = undefined,
-        /// Row whose switch enables the system tray icon.
-        system_tray: *adw.SwitchRow = undefined,
-        /// Preferences group holding the four startup choices.
-        startup: *adw.PreferencesGroup = undefined,
         /// Radio choosing a fixed address.
         manual: *gtk.CheckButton = undefined,
         /// Radio choosing the user's own `dsh web`.
@@ -58,8 +44,6 @@ pub const PreferencesDialog = extern struct {
         builtin_dsh: *gtk.CheckButton = undefined,
         /// Radio choosing to ask on every start.
         ask: *gtk.CheckButton = undefined,
-        /// Row holding the fixed address.
-        manual_url: *adw.EntryRow = undefined,
         /// Label reporting why a choice was rejected.
         status: *gtk.Label = undefined,
         /// Settings store, absent when the schema could not be opened.
@@ -78,7 +62,7 @@ pub const PreferencesDialog = extern struct {
         _ = UrlEntryRow.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/preferences-dialog.ui");
-        inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "hide_header", "system_tray", "startup", "manual", "user_dsh", "builtin_dsh", "ask", "manual_url", "status" }) |name| {
+        inline for (.{ "manual", "user_dsh", "builtin_dsh", "ask", "status" }) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
@@ -90,39 +74,47 @@ pub const PreferencesDialog = extern struct {
     fn init(self: *Self, _: *Class) callconv(.c) void {
         C.initInstance(self);
         const data = private(self);
+        const custom_fonts = C.templateChild(self, "custom_fonts", adw.ExpanderRow);
+        const serif_font = C.templateChild(self, "serif_font", gtk.FontDialogButton);
+        const sans_font = C.templateChild(self, "sans_font", gtk.FontDialogButton);
+        const mono_font = C.templateChild(self, "mono_font", gtk.FontDialogButton);
+        const hide_header = C.templateChild(self, "hide_header", adw.SwitchRow);
+        const system_tray = C.templateChild(self, "system_tray", adw.SwitchRow);
+        const startup = C.templateChild(self, "startup", adw.PreferencesGroup);
+        const manual_url = C.templateChild(self, "manual_url", adw.EntryRow);
         data.store = settings.Store.open() catch {
-            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.custom_fonts), 0);
-            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.hide_header), 0);
-            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.system_tray), 0);
-            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.startup), 0);
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, custom_fonts), 0);
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, hide_header), 0);
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, system_tray), 0);
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, startup), 0);
             self.showStatus(i18n._("Settings are unavailable."));
             return;
         };
         const store = &data.store.?;
         if (store.fonts_available) {
-            gio.Settings.bind(store.settings, settings.custom_fonts, gobject.ext.as(gobject.Object, data.custom_fonts), "enable-expansion", .{});
-            bindFont(store.settings, settings.serif_font, data.serif_font);
-            bindFont(store.settings, settings.sans_font, data.sans_font);
-            bindFont(store.settings, settings.mono_font, data.mono_font);
+            gio.Settings.bind(store.settings, settings.custom_fonts, gobject.ext.as(gobject.Object, custom_fonts), "enable-expansion", .{});
+            bindFont(store.settings, settings.serif_font, serif_font);
+            bindFont(store.settings, settings.sans_font, sans_font);
+            bindFont(store.settings, settings.mono_font, mono_font);
         } else {
-            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.custom_fonts), 0);
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, custom_fonts), 0);
         }
         if (!store.header_available) {
-            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.hide_header), 0);
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, hide_header), 0);
         } else {
-            gio.Settings.bind(store.settings, settings.hide_header_bar, gobject.ext.as(gobject.Object, data.hide_header), "active", .{});
+            gio.Settings.bind(store.settings, settings.hide_header_bar, gobject.ext.as(gobject.Object, hide_header), "active", .{});
         }
         if (!store.tray_available) {
-            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.system_tray), 0);
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, system_tray), 0);
         } else {
-            gio.Settings.bind(store.settings, settings.system_tray, gobject.ext.as(gobject.Object, data.system_tray), "active", .{});
+            gio.Settings.bind(store.settings, settings.system_tray, gobject.ext.as(gobject.Object, system_tray), "active", .{});
         }
 
         const saved = store.readManualUrl();
         defer allocator.free(saved);
         // The fill must not count as a user edit, which would select the mode.
         data.syncing = true;
-        gtk.Editable.setText(gobject.ext.as(gtk.Editable, data.manual_url), saved);
+        gtk.Editable.setText(gobject.ext.as(gtk.Editable, manual_url), saved);
         data.syncing = false;
         self.selectMode(store.readMode());
     }
