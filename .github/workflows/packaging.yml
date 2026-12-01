@@ -1,9 +1,9 @@
 name: Packaging
 
 on:
-  # Packaging changes rarely and building it takes minutes, while Compatibility
-  # already builds the binary on every push. So this runs only when something
-  # the package is made of changes, or on demand.
+  # Compatibility already builds the binary on every push, so this runs only
+  # when something a package is made of changes. The three-distribution smoke
+  # needs a manual run: it takes minutes per image.
   push:
     branches: [main]
     paths:
@@ -16,6 +16,8 @@ on:
       - po/**
   pull_request:
     branches: [main]
+    # Repeated rather than aliased: GitHub's workflow parser does not promise
+    # YAML anchors.
     paths:
       - .github/workflows/packaging.yml
       - justfile
@@ -24,7 +26,7 @@ on:
       - build.zig.zon
       - data/**
       - po/**
-  # Also runs the three-distribution smoke, which the path filters never do.
+  # Also runs the three-distribution smoke, which no push ever does.
   workflow_dispatch:
     inputs:
       smoke:
@@ -52,6 +54,9 @@ jobs:
           libsoup3-devel pkgconf-pkg-config webkitgtk6.0-devel xz
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # The packages are uploaded as artifacts; keep the token out of them.
+          persist-credentials: false
       - name: Install Zig and nfpm
         run: |
           set -eu

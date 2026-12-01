@@ -6,8 +6,8 @@ DeepSeek Harness wrapped with libadwaita.
 
 dsh-adw needs Linux, GTK 4.8 or newer, libadwaita 1.7 or newer,
 WebKitGTK 6, and glibc 2.36 or newer. That means Ubuntu 25.04 and later,
-Fedora 42 and later, or Debian 13 and later. Only 64-bit `x86_64` and
-`aarch64` systems are supported.
+Fedora 42 and later, Debian 13 and later, or Arch Linux. Only 64-bit `x86_64`
+and `aarch64` systems are supported.
 
 ### Install Script
 
@@ -97,6 +97,12 @@ file and that the compiled schema stayed out. `just package-smoke` installs each
 package in its distribution's container and starts it on a headless Weston; it
 needs `podman` and takes a few minutes. `zig-out/dist` is not committed, and
 nothing is published yet.
+
+```sh
+sudo apt install ./dsh-adw_*_amd64.deb
+sudo dnf install ./dsh-adw-*.x86_64.rpm
+sudo pacman -U ./dsh-adw-*-x86_64.pkg.tar.zst
+```
 
 ## License
 

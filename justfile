@@ -24,18 +24,20 @@ package:
     #!/bin/sh
     set -eu
     version=$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' build.zig.zon)
+    [ -n "$version" ] || { echo "cannot read .version from build.zig.zon" >&2; exit 1; }
     # Every version scheme marks a pre-release below the release and a post
     # release above it, with its own separator: `~rc.1` / `+post1` for deb and
     # rpm, `rc.1` / `.post1` for pacman. nfpm only rewrites the leading hyphen
     # to `~`, which inverts `-post1`, and drops a pre-release from .PKGINFO.
     deb_version=$(printf '%s\n' "$version" | sed 's/-post/+post/')
     arch_version=$(printf '%s\n' "$version" | sed -e 's/-\(alpha\|beta\|rc\)/\1/' -e 's/-post/.post/')
+    # A clean tree every time: the install step only adds files, so a removed
+    # icon or catalog would otherwise stay behind and still be packaged.
+    rm -rf zig-out
     zig build -Dcpu=baseline -Doptimize=ReleaseSafe
-    # Stage a copy so the compiled schema can be dropped without breaking
-    # `just run`, which resolves its schema next to the executable. It is
-    # unowned by every distribution and covers every schema on the system, so
-    # shipping ours would replace the rest; the triggers rebuild it instead.
-    rm -rf zig-out/package zig-out/dist
+    # Stage a copy so the compiled schema can be dropped without touching the
+    # install tree; it is unowned by every distribution and covers every schema
+    # on the system, so ours would replace the rest.
     mkdir -p zig-out/package zig-out/dist
     cp -a zig-out/bin zig-out/share zig-out/package/
     rm -f zig-out/package/share/glib-2.0/schemas/gschemas.compiled
@@ -44,8 +46,9 @@ package:
             archlinux) package_version=$arch_version ;;
             *) package_version=$deb_version ;;
         esac
-        DSH_ADW_VERSION=$package_version \
-            DSH_ADW_PKG_ARCH=${DSH_ADW_PKG_ARCH:-$(uname -m)} \
+        # uname -m rather than a variable: a prebuilt binary can only be packaged
+        # for the machine that built it, so a separate label only lies.
+        DSH_ADW_VERSION=$package_version DSH_ADW_PKG_ARCH=$(uname -m) \
             nfpm package -p $format -t zig-out/dist -f packaging/nfpm.yaml
     done
 
@@ -76,6 +79,20 @@ package-check: package
         echo "the compiled schema must not be packaged" >&2
         exit 1
     }
+    # The staged payload is shared, but its mapping into each archive is not.
+    # rpm is absent on an Arch host, where the recipe also runs.
+    tar -tf "$arch" | grep -qx usr/bin/dsh-adw || { echo "$arch lacks the binary" >&2; exit 1; }
+    tar -tf "$arch" | grep -qx usr/share/applications/io.github.leavers.dsh-adw.desktop || {
+        echo "$arch put the desktop entry in the wrong place" >&2
+        exit 1
+    }
+    if command -v rpm >/dev/null; then
+        rpm -qlp "$rpm" | grep -qx /usr/bin/dsh-adw || { echo "$rpm lacks the binary" >&2; exit 1; }
+        rpm -qlp "$rpm" | grep -qx /usr/share/applications/io.github.leavers.dsh-adw.desktop || {
+            echo "$rpm put the desktop entry in the wrong place" >&2
+            exit 1
+        }
+    fi
     echo "$deb"
     echo "$rpm"
     echo "$arch"

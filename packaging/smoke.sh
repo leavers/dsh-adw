@@ -7,10 +7,9 @@
 # which is how packaging.yml uses it: one container job per distribution, no
 # nested containers. With no argument it drives podman over all three.
 #
-# Behind the install: Weston stands in for a desktop session. The GSettings
-# schema, the GResource, and the WebKit helper processes all have to load before
-# the window survives, so `--version` alone would not catch a schema installed
-# at the wrong path.
+# Behind the install: Weston stands in for a desktop session, because a package
+# that only printed a version string would prove nothing; the window has to
+# survive long enough for the runtime to boot.
 set -eu
 
 in_container() {
@@ -25,12 +24,27 @@ in_container() {
       dnf -y -q --setopt=install_weak_deps=False install /pkg/dsh-adw-*.rpm weston dbus-daemon >/dev/null
       ;;
     archlinux:*)
-      pacman -Sy --noconfirm >/dev/null
+      # -Syu, not -Sy: a rolling mirror drops the versions it no longer serves.
+      pacman -Syu --noconfirm >/dev/null
       # -U: the package is a local file, not a repository target.
       pacman -U --noconfirm --needed /pkg/dsh-adw-*.pkg.tar.zst >/dev/null
       pacman -S --noconfirm --needed weston dbus >/dev/null
       ;;
   esac
+
+  # The window only proves the runtime boots; nothing in the app reports a
+  # missing schema, so the cache the distribution's triggers build is checked
+  # here instead.
+  grep -aq io.github.leavers.dsh-adw /usr/share/glib-2.0/schemas/gschemas.compiled || {
+    echo "the settings schema was not compiled into the system cache" >&2
+    exit 1
+  }
+  # The desktop entry and the icons are the parts a launch cannot prove. The
+  # catalogs are asserted against the archive instead: archlinux:base ships a
+  # pacman.conf that drops every non-English locale.
+  test -f /usr/share/applications/io.github.leavers.dsh-adw.desktop
+  test -f /usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg
+  test -f /usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg
 
   printf 'version: '
   dsh-adw --version
@@ -44,16 +58,12 @@ in_container() {
     sleep 8
     status=0
     WAYLAND_DISPLAY=wayland-smoke timeout 15 dsh-adw >/tmp/app.log 2>&1 || status=$?
-    # 124 means the timer stopped a window that was still open.
+    # 124 means the timer stopped a window that was still open. A process that
+    # hangs during startup also survives, so this only rules out an early exit.
     if [ "$status" != 124 ]; then
       echo "the application exited with $status" >&2
       cat /tmp/app.log >&2
       tail -5 /tmp/weston.log >&2
-      exit 1
-    fi
-    # A missing schema or resource still launches, so look for it by name.
-    if grep -qi "schema\|GResource" /tmp/app.log; then
-      cat /tmp/app.log >&2
       exit 1
     fi
     echo "launched headless"

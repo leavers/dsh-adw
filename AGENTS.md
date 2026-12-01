@@ -36,7 +36,10 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   └── local/            # untracked local overrides; highest priority
 ├── data/                 # desktop entry, app icon, and GSettings schema installed by the build
 ├── .github/
-│   └── workflows/        # release on a version tag, runtime compatibility
+│   └── workflows/        # release on a version tag, runtime compatibility, packaging
+├── packaging/
+│   ├── nfpm.yaml         # one manifest for deb, rpm, and pacman
+│   └── smoke.sh          # install each package on its distribution and start it
 ├── po/
 │   └── native/           # gettext template and Chinese catalog
 ├── scripts/
@@ -97,6 +100,9 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 ```sh
 just build # compile and install into zig-out/
 just run # build, then run the installed binary
+just package # build a deb, an rpm, and a pacman package into zig-out/dist
+just package-check # assert the packaged payload without installing it
+just package-smoke # install each package on its distribution and start it; slow
 just clean # remove .zig-cache, zig-out, and zig-pkg
 just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt
 just format-check # verify the same files without modifying them
