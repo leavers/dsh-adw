@@ -23,7 +23,8 @@ src/
 │   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig
 ├── preferences/
 │   ├── dialog.zig         # font, header-bar, tray, and startup controls
-│   └── settings.zig       # shared GSettings schema and startup values
+│   └── settings.zig       # shared GSettings schema and startup values; copies a
+│                          # stale installed schema over itself on start
 ├── share/
 │   ├── address.zig        # shareable IPv4 addresses, ranked for a phone
 │   ├── dialog.zig         # the share switch, the link, and the QR code
