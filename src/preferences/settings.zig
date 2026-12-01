@@ -1,5 +1,6 @@
-//! GSettings access for application preferences. The schema is installed
-//! next to the executable so `zig-out` runs work without a system install.
+//! GSettings access for application preferences. The schema ships next to the
+//! executable and is copied into `XDG_DATA_HOME` when the installed copy is
+//! older than the app.
 const std = @import("std");
 const gio = @import("gio");
 const glib = @import("glib");
@@ -11,14 +12,18 @@ const key_manual_url = "manual-url";
 const key_remember = "remember-connection";
 
 pub const hide_header_bar = "hide-header-bar";
+pub const system_tray = "system-tray";
 pub const custom_fonts = "use-custom-fonts";
 pub const serif_font = "serif-font";
 pub const sans_font = "sans-serif-font";
 pub const mono_font = "monospace-font";
 
-/// Returns whether the schema carries the four custom-font keys.
-fn schemaHasFonts(schema: *gio.SettingsSchema) bool {
-    inline for (.{ custom_fonts, serif_font, sans_font, mono_font }) |key| {
+/// Every key the schema must carry; an installed copy can be older than the app.
+const required_keys = [_][:0]const u8{ key_mode, key_manual_url, key_remember, hide_header_bar, system_tray, custom_fonts, serif_font, sans_font, mono_font };
+
+/// Returns whether the schema carries every key this version reads.
+fn schemaHasKeys(schema: *gio.SettingsSchema) bool {
+    inline for (required_keys) |key| {
         if (gio.SettingsSchema.hasKey(schema, key) == 0) return false;
     }
     return true;
@@ -64,14 +69,17 @@ pub const Store = struct {
     remember_available: bool,
     /// Whether the schema carries the header-bar key.
     header_available: bool,
+    /// Whether the schema carries the system-tray key.
+    tray_available: bool,
 
-    /// Prefers the matching install-prefix schema over an older system schema.
+    /// Reads the system schema and installs the bundled copy when it is older.
     pub fn open() !Store {
         const default_source = gio.SettingsSchemaSource.getDefault();
         const system = if (default_source) |source| gio.SettingsSchemaSource.lookup(source, names.app_id, 1) else null;
         defer if (system) |schema| gio.SettingsSchema.unref(schema);
         if (system) |schema| {
-            if (schemaHasFonts(schema) and gio.SettingsSchema.hasKey(schema, key_remember) != 0) return fromSchema(schema);
+            if (schemaHasKeys(schema)) return fromSchema(schema);
+            installSchema();
         }
         if (openInstalled(default_source)) |local| return local else |err| {
             if (system) |schema| return fromSchema(schema);
@@ -95,9 +103,10 @@ pub const Store = struct {
     fn fromSchema(schema: *gio.SettingsSchema) Store {
         return .{
             .settings = gio.Settings.newFull(schema, null, null),
-            .fonts_available = schemaHasFonts(schema),
+            .fonts_available = schemaHasKeys(schema),
             .remember_available = gio.SettingsSchema.hasKey(schema, key_remember) != 0,
             .header_available = gio.SettingsSchema.hasKey(schema, hide_header_bar) != 0,
+            .tray_available = gio.SettingsSchema.hasKey(schema, system_tray) != 0,
         };
     }
 
@@ -158,6 +167,11 @@ pub const Store = struct {
     pub fn readHideHeader(self: *const Store) bool {
         return self.header_available and gio.Settings.getBoolean(self.settings, hide_header_bar) != 0;
     }
+
+    /// Returns whether the tray icon is enabled, storing `false` when absent.
+    pub fn readTray(self: *const Store) bool {
+        return self.tray_available and gio.Settings.getBoolean(self.settings, system_tray) != 0;
+    }
 };
 
 /// Builds `<install prefix>/share/glib-2.0/schemas` from the executable path.
@@ -167,4 +181,36 @@ fn installedSchemaDirectory() ![:0]u8 {
     const bin = std.fs.path.dirname(std.mem.span(executable)) orelse return error.NoExecutableDirectory;
     const prefix = std.fs.path.dirname(bin) orelse return error.NoInstallPrefix;
     return std.fmt.allocPrintSentinel(std.heap.page_allocator, "{s}/share/glib-2.0/schemas", .{prefix}, 0);
+}
+
+/// Copies the bundled schema over a stale one under `XDG_DATA_HOME`.
+///
+/// The installer publishes it there for `gsettings`; an upgrade that skipped
+/// the installer, or one installed before a key existed, leaves it behind.
+fn installSchema() void {
+    const allocator = std.heap.page_allocator;
+    const directory = installedSchemaDirectory() catch return;
+    defer allocator.free(directory);
+    const name = names.app_id ++ ".gschema.xml";
+    const source_path = std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ directory, name }, 0) catch return;
+    defer allocator.free(source_path);
+    var bundled: [*]u8 = undefined;
+    var length: usize = 0;
+    if (glib.fileGetContents(source_path, &bundled, &length, null) == 0) return;
+    defer glib.free(bundled);
+
+    // Owned by GLib; never freed.
+    const data = glib.getUserDataDir();
+    const target_directory = std.fmt.allocPrintSentinel(allocator, "{s}/glib-2.0/schemas", .{std.mem.span(data)}, 0) catch return;
+    defer allocator.free(target_directory);
+    if (glib.mkdirWithParents(target_directory, 0o755) != 0) return;
+    const target_path = std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ target_directory, name }, 0) catch return;
+    defer allocator.free(target_path);
+    if (glib.fileSetContents(target_path, bundled, @intCast(length), null) == 0) return;
+    const argv = [_]?[*:0]u8{ @constCast("glib-compile-schemas"), target_directory, null };
+    const list: [*:null]?[*:0]u8 = @ptrCast(@constCast(&argv));
+    var err: ?*glib.Error = null;
+    defer if (err) |detail| detail.free();
+    if (glib.spawnSync(null, list, null, .{ .search_path = true }, null, null, null, null, null, &err) != 0) return;
+    std.debug.print("Cannot compile the updated settings schema: {s}\n", .{if (err) |detail| detail.f_message orelse "unknown error" else "unknown error"});
 }

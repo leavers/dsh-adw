@@ -64,7 +64,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 
 - Linux only. Do not add a `src/platform/` split or a non-Linux backend.
 - Data lives in `$XDG_DATA_HOME/dsh-adw/data` and cache in `$XDG_CACHE_HOME/dsh-adw`.
-- The tray is out of scope. The planned GTK4 StatusNotifierItem work is tracked in the task database.
+- The optional system tray is GTK4 only: a session-bus StatusNotifierItem and Canonical DBusMenu exported by `src/tray.zig`, shown by the GNOME appindicator extension. Never add a GTK3 tray backend.
 - Keep the gobject dependency pinned to the version in `build.zig.zon`.
 - The released binary supports libadwaita 1.7 and later. Do not use newer
   Adwaita or GTK symbols without raising the floor in `README.md` and
