@@ -336,6 +336,70 @@ def _method_or_legacy_arg(
     return None
 
 
+def _first_named_child(node: Any) -> Any | None:
+    """Return the first named child in a syntax node."""
+    return next((child for child in node.children if child.is_named), None)
+
+
+def _static_string_tuple(node: Any, source: bytes) -> list[tuple[str, int]]:
+    """Extract a tuple of string literals from a static iterable."""
+    if node.type == "parenthesized_expression":
+        node = _first_named_child(node)
+    if node is None or node.type != "anonymous_struct_initializer":
+        return []
+    initializer = _child_by_type(node, "initializer_list")
+    if initializer is None:
+        return []
+    children = [child for child in initializer.children if child.is_named]
+    values = [
+        (_unquote(_text(child, source)), child.start_point[0] + 1)
+        for child in children
+        if child.type == "string"
+    ]
+    if len(values) != len(children) or any(value is None for value, _ in values):
+        return []
+    return [(value, line) for value, line in values if value is not None]
+
+
+def _static_for_strings(
+    for_node: Any, source: bytes, variable: str
+) -> list[tuple[str, int]]:
+    """Resolve a binding variable from a comptime loop with a static string list."""
+    payload = _child_by_type(for_node, "payload")
+    payload_ident = (
+        _child_by_type(payload, "identifier") if payload is not None else None
+    )
+    if payload_ident is None or _text(payload_ident, source) != variable:
+        return []
+    iterable = _first_named_child(for_node)
+    return _static_string_tuple(iterable, source) if iterable is not None else []
+
+
+def _enclosing_for_node(node: Any) -> Any | None:
+    """Find the nearest comptime loop around a call."""
+    parent = node.parent
+    while parent is not None and parent.type != "for_statement":
+        parent = parent.parent
+    return parent
+
+
+def _template_child_bindings(
+    call_node: Any, source: bytes, variable: str, known_children: list[tuple[str, int]]
+) -> list[tuple[str, int]]:
+    """Resolve a template-child call argument only when its loop is statically known."""
+    for_node = _enclosing_for_node(call_node)
+    if for_node is None:
+        return []
+    resolved = _static_for_strings(for_node, source, variable)
+    if resolved:
+        return resolved
+    iterable = _first_named_child(for_node)
+    if iterable is not None and iterable.type == "identifier":
+        if _text(iterable, source) == "template_children":
+            return list(known_children)
+    return []
+
+
 def _inspect_class_call(
     node: Any, source: bytes, fn_name: str, scan: _ClassScan
 ) -> None:
@@ -360,6 +424,11 @@ def _inspect_class_call(
         ".bindTemplateChildPrivate",
     ):
         cls.template_children.append((child, line))
+    elif callee.endswith(".bindTemplateChildPrivate") and args:
+        for child, child_line in _template_child_bindings(
+            node, source, args[0].strip(), cls.template_children
+        ):
+            cls.template_children.append((child, child_line))
     elif cb := _method_or_legacy_arg(
         callee,
         args,
@@ -573,9 +642,10 @@ def _build_class(
             cls.pub_fn_sigs.append(sig)
     _analyze_class_field_uses(struct_node, source, cls)
     _class_body_calls(struct_node, source, cls, info)
-    # Imported here: the mirror check imports this module's AST helpers.
+    from code_health.checks.gtk_rules.init_only import init_only_findings
     from code_health.checks.gtk_rules.mirror import mirror_findings
 
+    info.findings.extend(init_only_findings(struct_node, source, cls))
     info.findings.extend(mirror_findings(struct_node, source, cls))
     return cls
 
@@ -782,7 +852,7 @@ def _check_singleton_signals(
                     name=call.callee,
                     line=call.line,
                     rule_id="singleton-signal-leak",
-                    severity="warning",
+                    severity="blocker",
                     unit=fn_name,
                     canonical=(
                         "Use `gobject.signalConnectObject` for singletons "

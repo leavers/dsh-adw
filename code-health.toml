@@ -27,7 +27,6 @@ includes = ["src/**/*.zig", "src/ui/*.blp"]
 forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
 # Widgets that can reach a screen reader must carry the text it reads out.
 lint-rules = ["missing_descriptive_text"]
-severity = "blocker"
 canonical = "Create a GObject subclass with template.Common or gobject.ext.defineClass; put static layout in src/ui/*.blp."
 refactor = "Move the widget tree into a component (Zig class + .blp) or communicate via actions/signals."
 

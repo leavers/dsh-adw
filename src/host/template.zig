@@ -36,6 +36,11 @@ fn ClassStruct(
             );
         }
 
+        /// Binds a template child for lookup through `Gtk.Widget.getTemplateChild`.
+        pub fn bindTemplateChild(class: *@This(), comptime name: [:0]const u8) void {
+            gtk.Widget.Class.bindTemplateChildFull(class.as(gtk.Widget.Class), name, 0, 0);
+        }
+
         /// Binds a template child widget to the matching field in Private.
         pub fn bindTemplateChildPrivate(
             class: *@This(),
@@ -81,6 +86,12 @@ pub fn Common(comptime Self: type, comptime Private: ?type) type {
         /// Casts the instance to its GtkWidget base type.
         pub fn widget(self: *Self) *gtk.Widget {
             return as(self, gtk.Widget);
+        }
+
+        /// Returns a borrowed child declared in this widget's template.
+        pub fn templateChild(self: *Self, comptime name: [:0]const u8, comptime T: type) *T {
+            const child = gtk.Widget.getTemplateChild(widget(self), Self.getGObjectType(), name);
+            return @ptrCast(@alignCast(child));
         }
 
         /// Returns the private state block for an instance. Keep non-pub on Self.

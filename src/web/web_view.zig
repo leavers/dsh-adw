@@ -25,8 +25,6 @@ pub const WebView = extern struct {
 
     /// Per-instance private state registered with GType.
     const Private = struct {
-        /// Underlying `WebKitWebView` instance owned as the bin child.
-        web_view: ?*webkit.WebView = null,
         /// Settings handle watched for font changes while the view is alive.
         font_store: ?settings.Store = null,
         /// Guard preventing duplicate cleanup during GObject disposal.
@@ -102,8 +100,6 @@ pub const WebView = extern struct {
 
     /// Creates the WebKit view and its view-scoped actions.
     fn setup(self: *Self) !void {
-        const data = private(self);
-
         const data_dir = try ensureSubdir(glib.getUserDataDir(), "dsh-adw/data");
         defer allocator.free(data_dir);
         const cache_dir = try ensureSubdir(glib.getUserCacheDir(), "dsh-adw");
@@ -127,9 +123,9 @@ pub const WebView = extern struct {
         const web_widget: *gtk.Widget = @ptrCast(@alignCast(object));
         gtk.Widget.setHexpand(web_widget, 1);
         gtk.Widget.setVexpand(web_widget, 1);
-        const view: *webkit.WebView = @ptrCast(@alignCast(object));
+        const web_view: *webkit.WebView = @ptrCast(@alignCast(object));
         // Make the webview tranparent so as to let the window's theme show through until the page paints its own background.
-        webkit.webkit_web_view_set_background_color(view, &.{ .f_red = 0, .f_green = 0, .f_blue = 0, .f_alpha = 0 });
+        webkit.webkit_web_view_set_background_color(web_view, &.{ .f_red = 0, .f_green = 0, .f_blue = 0, .f_alpha = 0 });
         // The Harness paints `body` white until its theme tokens arrive; take the canvas over
         // for its documents only, so ordinary pages keep their own background.
         const sheet = webkit.webkit_user_style_sheet_new(
@@ -139,9 +135,8 @@ pub const WebView = extern struct {
             null,
             null,
         );
-        webkit.webkit_user_content_manager_add_style_sheet(webkit.webkit_web_view_get_user_content_manager(view), sheet);
+        webkit.webkit_user_content_manager_add_style_sheet(webkit.webkit_web_view_get_user_content_manager(web_view), sheet);
         webkit.webkit_user_style_sheet_unref(sheet);
-        data.web_view = view;
         adw.Bin.setChild(gobject.ext.as(adw.Bin, self), web_widget);
         self.watchFonts();
 
@@ -170,12 +165,19 @@ pub const WebView = extern struct {
         inline for (.{ settings.custom_fonts, settings.serif_font, settings.sans_font, settings.mono_font }) |key| {
             _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ key, @ptrCast(&onFontsChanged), C.as(self, gobject.Object), .{});
         }
-        web_fonts.apply(data.web_view.?, store.settings);
+        const child = self.childView() orelse return;
+        web_fonts.apply(child, store.settings);
+    }
+
+    /// Returns the WebKit child currently owned by this bin.
+    fn childView(self: *Self) ?*webkit.WebView {
+        const child = adw.Bin.getChild(C.as(self, adw.Bin)) orelse return null;
+        return @ptrCast(@alignCast(child));
     }
 
     /// Reapplies the fonts when one of their keys changes.
     fn onFontsChanged(store: *gio.Settings, _: [*:0]const u8, self: *Self) callconv(.c) void {
-        if (private(self).web_view) |view| web_fonts.apply(view, store);
+        if (self.childView()) |child| web_fonts.apply(child, store);
     }
 
     /// Registers the `view.*` action group on this widget.
@@ -223,7 +225,7 @@ pub const WebView = extern struct {
             /// Reloads the underlying view.
             fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
                 const self: *Self = @ptrCast(@alignCast(data.?));
-                if (private(self).web_view) |view| reload(view);
+                if (self.childView()) |child| reload(child);
             }
         }.activate;
     }
@@ -249,8 +251,8 @@ pub const WebView = extern struct {
 
     /// Moves the page zoom by `notches` presets in the requested direction.
     fn stepZoom(self: *Self, command: zoom.Command, notches: f64) void {
-        const view = private(self).web_view orelse return;
-        const current = webkit.webkit_web_view_get_zoom_level(view);
+        const child = self.childView() orelse return;
+        const current = webkit.webkit_web_view_get_zoom_level(child);
         var factor = current;
         var remaining = notches;
         while (remaining > 0) : (remaining -= 1) {
@@ -258,13 +260,13 @@ pub const WebView = extern struct {
             if (next == factor) break;
             factor = next;
         }
-        if (factor != current) webkit.webkit_web_view_set_zoom_level(view, factor);
+        if (factor != current) webkit.webkit_web_view_set_zoom_level(child, factor);
     }
 
     /// Returns the current zoom factor as a whole percentage.
     fn getZoomPercent(self: *Self) c_uint {
-        const view = private(self).web_view orelse return 100;
-        return @intFromFloat(@round(webkit.webkit_web_view_get_zoom_level(view) * 100));
+        const child = self.childView() orelse return 100;
+        return @intFromFloat(@round(webkit.webkit_web_view_get_zoom_level(child) * 100));
     }
 
     /// Republishes the engine's zoom level as the `zoom-percent` property.
@@ -275,15 +277,15 @@ pub const WebView = extern struct {
     /// Loads a URI received from the load-uri action.
     fn onLoadUri(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const view = private(self).web_view orelse return;
-        webkit.webkit_web_view_load_uri(view, glib.Variant.getString(parameter.?, null));
+        const child = self.childView() orelse return;
+        webkit.webkit_web_view_load_uri(child, glib.Variant.getString(parameter.?, null));
     }
 
     /// Installs an optional cookie, then loads the URI. The parameter is
     /// `(cookie-pair, uri)`; an empty pair loads immediately.
     fn onLoad(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const view = private(self).web_view orelse return;
+        const child = self.childView() orelse return;
         const pair_variant = glib.Variant.getChildValue(parameter.?, 0);
         defer glib.Variant.unref(pair_variant);
         const uri_variant = glib.Variant.getChildValue(parameter.?, 1);
@@ -291,10 +293,10 @@ pub const WebView = extern struct {
         const pair = std.mem.span(glib.Variant.getString(pair_variant, null));
         const uri = std.mem.span(glib.Variant.getString(uri_variant, null));
         if (pair.len == 0) {
-            webkit.webkit_web_view_load_uri(view, uri.ptr);
+            webkit.webkit_web_view_load_uri(child, uri.ptr);
             return;
         }
-        installCookie(view, pair, uri);
+        installCookie(child, pair, uri);
     }
 
     /// Adds the session cookie and loads the URI once WebKit stored it.
@@ -373,8 +375,8 @@ pub const WebView = extern struct {
     /// Emits title-changed with the current document title.
     fn onTitle(_: *webkit.WebView, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const view = private(self).web_view orelse return;
-        const title = webkit.webkit_web_view_get_title(view) orelse return;
+        const child = self.childView() orelse return;
+        const title = webkit.webkit_web_view_get_title(child) orelse return;
         signals.title_changed.impl.emit(self, null, .{title}, null);
     }
 
@@ -383,7 +385,6 @@ pub const WebView = extern struct {
         if (C.beginDispose(self)) {
             const data = private(self);
             if (data.font_store) |*store| store.deinit();
-            data.web_view = null;
             adw.Bin.setChild(C.as(self, adw.Bin), null);
         }
         C.chainDispose(self);

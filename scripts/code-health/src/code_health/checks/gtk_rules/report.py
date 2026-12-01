@@ -103,23 +103,7 @@ def record_finding(
     unit = containing_unit(occurrence.units, finding.line)
     unit_name = finding.unit or (unit.name if unit is not None else "<top-level>")
     detail = finding_detail(config, path, finding, unit_name)
-    severity = finding.severity or config.severity
     identifier = f"{CATEGORY}|{path}|{finding.rule_id}|{finding.name}|{finding.line}"
-    if severity == "warning":
-        state.candidates.append(
-            Candidate(
-                id=identifier,
-                category=CATEGORY,
-                path=path,
-                value=1,
-                limit=0,
-                state="existing",
-                detail=detail,
-                unit=unit_name,
-                severity="warning",
-            )
-        )
-        return
     state.blockers.append(Blocker(id=identifier, kind=CATEGORY, detail=detail))
 
 
