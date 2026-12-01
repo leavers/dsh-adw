@@ -245,18 +245,22 @@ pub const Tray = struct {
     }
 };
 
-/// `<install prefix>/share/icons`, where the panel looks up the tray icon.
+/// The directory the panel looks the tray icon up in.
 fn iconThemePath() ?[:0]u8 {
     const executable = glib.fileReadLink("/proc/self/exe", null) orelse return null;
     defer glib.free(executable);
     const bin = std.fs.path.dirname(std.mem.span(executable)) orelse return null;
     const prefix = std.fs.path.dirname(bin) orelse return null;
-    const path = std.fmt.allocPrintSentinel(allocator, "{s}/share/icons", .{prefix}, 0) catch return null;
-    if (glib.fileTest(path, .{ .is_dir = true }) == 0) {
+    // The shell's St.IconTheme falls back to a built-in hicolor index that has
+    // no `scalable/apps`, so a bare theme root finds nothing. It does use files
+    // sitting directly in a search path entry, so point at the icon directory.
+    const candidates = [_][]const u8{ "/share/icons/hicolor/scalable/apps", "/share/icons" };
+    for (candidates) |suffix| {
+        const path = std.fmt.allocPrintSentinel(allocator, "{s}{s}", .{ prefix, suffix }, 0) catch return null;
+        if (glib.fileTest(path, .{ .is_dir = true }) != 0) return path;
         allocator.free(path);
-        return null;
     }
-    return path;
+    return null;
 }
 
 /// Keeps the exported user data alive for the lifetime of the registration.
