@@ -122,11 +122,11 @@ msgstr ""
 msgid "Sharing could not be started."
 msgstr ""
 
-#: src/tray.zig:443 src/ui/chrome.blp:51 src/ui/init-page.blp:19
+#: src/tray.zig:447 src/ui/chrome.blp:51 src/ui/init-page.blp:19
 msgid "Quit"
 msgstr ""
 
-#: src/tray.zig:443
+#: src/tray.zig:447
 msgid "Show Window"
 msgstr ""
 

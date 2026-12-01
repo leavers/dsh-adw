@@ -122,11 +122,11 @@ msgstr "This computer is not connected to a network."
 msgid "Sharing could not be started."
 msgstr "Sharing could not be started."
 
-#: src/tray.zig:443 src/ui/chrome.blp:51 src/ui/init-page.blp:19
+#: src/tray.zig:447 src/ui/chrome.blp:51 src/ui/init-page.blp:19
 msgid "Quit"
 msgstr "Quit"
 
-#: src/tray.zig:443
+#: src/tray.zig:447
 msgid "Show Window"
 msgstr "Show Window"
 
