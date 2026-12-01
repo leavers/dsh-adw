@@ -2,13 +2,7 @@
 
 from subprocess import Popen
 
-from desktop import Desktop, call, press, wait_for
-
-WINDOW = (
-    "io.github.leavers.dsh-adw",
-    "/io/github/leavers/dsh_adw/window/1",
-    "org.gtk.Actions",
-)
+from desktop import Desktop, press, wait_for
 
 
 def window_height(desktop: Desktop, root):
@@ -57,7 +51,13 @@ def test_fullscreen_hides_the_header_and_swaps_the_close_button(
     menu = wait_for(lambda: desktop.find(root, "Main Menu", "toggle button"), "menu")
     assert desktop.get(menu, "Action.DoAction", "i", 0), "Could not open the menu"
     wait_for(lambda: "Zoom In" in buttons(desktop, root), "the menu popover")
-    call(desktop.session, WINDOW, "Activate", "sava{sv}", "fullscreen", [], {})
+    # GTK keeps a model item's label inside the widget, so the Fullscreen row has
+    # no name of its own; it is the menu's only toggle, and its AT-SPI click
+    # action runs the same action the row does.
+    toggle = wait_for(
+        lambda: desktop.find(root, "", "menu item checkbox"), "the fullscreen item"
+    )
+    assert desktop.get(toggle, "Action.DoAction", "i", 0), "Could not toggle fullscreen"
     wait_for(
         lambda: window_height(desktop, root) > windowed, "the window to fill the screen"
     )
@@ -66,6 +66,6 @@ def test_fullscreen_hides_the_header_and_swaps_the_close_button(
 
     desktop.key(0xFF1B)  # Escape closes the popover and lets the header hide.
     wait_for(lambda: not buttons(desktop, root), "the header bar to hide")
-    call(desktop.session, WINDOW, "Activate", "sava{sv}", "fullscreen", [], {})
+    desktop.key(0xFFC8)  # F11 leaves fullscreen while the header is hidden.
     wait_for(lambda: "Close" in buttons(desktop, root), "the window controls to return")
     assert "Exit Fullscreen" not in buttons(desktop, root)

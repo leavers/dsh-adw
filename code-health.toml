@@ -12,6 +12,7 @@ excludes = [
 # The flat src tree holds the application classes and their template helpers.
 max-code-files = 10
 excludes = [
+  "scripts/code-health/src/code_health/checks/gtk_rules",  # One module per rule family.
   "tests/e2e/cases",  # Keep scenarios separate from the runner even with one case.
 ]
 
@@ -22,6 +23,8 @@ ignore-cycles = []
 scope = ["src/**/*.zig"]
 ui-scope = ["src/ui/*.blp"]
 forbid = ["gtk.Button.new", "gtk.ListBoxRow.new"]
+# Widgets that can reach a screen reader must carry the text it reads out.
+lint-rules = ["missing_descriptive_text"]
 severity = "blocker"
 canonical = "Create a GObject subclass with template.Common or gobject.ext.defineClass; put static layout in src/ui/*.blp."
 refactor = "Move the widget tree into a component (Zig class + .blp) or communicate via actions/signals."

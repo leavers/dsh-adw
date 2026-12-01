@@ -97,6 +97,10 @@ template $dsh-adw-chrome: Adw.Bin {
           icon-name: "open-menu-symbolic";
           tooltip-text: _("Main Menu");
 
+          accessibility {
+            label: _("Main Menu");
+          }
+
           popover: PopoverMenu {
             menu-model: chrome_menu;
             notify::visible => $on_popover_visible();
