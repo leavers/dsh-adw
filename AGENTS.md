@@ -105,7 +105,7 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 ```sh
 just build # compile and install into zig-out/
 just run # build, then run the installed binary
-just package [format] # build all three packages into zig-out/dist, or one of deb, rpm, pacman
+just package [format] # build all three packages into dist/, or one of deb, rpm, pacman
 just package-check [format] # assert the packaged payload without installing it
 just package-smoke # install each package on its distribution and start it; slow
 just clean # remove .zig-cache, zig-out, and zig-pkg

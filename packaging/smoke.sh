@@ -75,7 +75,7 @@ if [ $# -gt 0 ]; then
   exit 0
 fi
 
-dist=${DIST:-zig-out/dist}
+dist=${DIST:-dist}
 runtime=${RUNTIME:-podman}
 
 [ -d "$dist" ] || {

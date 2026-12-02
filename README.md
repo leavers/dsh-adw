@@ -73,7 +73,7 @@ just build
 ### Packages
 
 ```sh
-# Build all three packages into zig-out/dist
+# Build all three packages into dist/
 just package
 ```
 

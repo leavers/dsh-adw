@@ -20,7 +20,7 @@ run: build
 
 # The optional argument picks one format; it defaults to all of them.
 # Example: just package rpm
-# Build deb, rpm, and Arch Linux packages into zig-out/dist. Needs nfpm.
+# Build deb, rpm, and Arch Linux packages into dist/. Needs nfpm.
 [linux]
 package format="all":
     #!/bin/sh
@@ -50,9 +50,12 @@ package format="all":
     # Stage a copy so the compiled schema can be dropped without touching the
     # install tree; it is unowned by every distribution and covers every schema
     # on the system, so ours would replace the rest.
-    mkdir -p zig-out/package zig-out/dist
+    mkdir -p zig-out/package
     cp -a zig-out/bin zig-out/share zig-out/package/
     rm -f zig-out/package/share/glib-2.0/schemas/gschemas.compiled
+    # The packages land outside zig-out, which the build above just wiped.
+    rm -rf dist
+    mkdir -p dist
     for format in $formats; do
         case $format in
             archlinux) package_version=$arch_version ;;
@@ -61,7 +64,7 @@ package format="all":
         # uname -m rather than a variable: a prebuilt binary can only be packaged
         # for the machine that built it, so a separate label only lies.
         DSH_ADW_VERSION=$package_version DSH_ADW_PKG_ARCH=$(uname -m) \
-            nfpm package -p $format -t zig-out/dist -f packaging/nfpm.yaml
+            nfpm package -p $format -t dist -f packaging/nfpm.yaml
     done
 
 # Takes the same format argument as `package`.
@@ -85,9 +88,9 @@ package-check format="all": (package format)
     arch=""
     for want in $formats; do
         case $want in
-            deb) deb=$(set -- dist/*.deb && echo "$1") ;;
-            rpm) rpm=$(set -- dist/*.rpm && echo "$1") ;;
-            archlinux) arch=$(set -- dist/*.pkg.tar.zst && echo "$1") ;;
+            deb) deb=$(set -- ../dist/*.deb && echo "$1") ;;
+            rpm) rpm=$(set -- ../dist/*.rpm && echo "$1") ;;
+            archlinux) arch=$(set -- ../dist/*.pkg.tar.zst && echo "$1") ;;
         esac
     done
     for package in $deb $rpm $arch; do
@@ -124,7 +127,7 @@ package-check format="all": (package format)
             exit 1
         }
     fi
-    ls dist
+    ls ../dist
 
 # Install each package in its distribution's container and start it headless.
 # Slow, so packaging.yml runs it on dispatch only.
@@ -140,9 +143,9 @@ e2e-prepare *args:
 e2e *args:
     uv run --locked pytest {{ forward }}
 
-# Remove build intermediates, the installed artifact, and the fetched dependency copy.
+# Remove build intermediates, the installed artifact, the packages, and the fetched dependency copy.
 clean:
-    rm -rf .zig-cache zig-out zig-pkg
+    rm -rf .zig-cache zig-out zig-pkg dist
 
 # Worktree helpers below are interactive, for humans only; agents need worktree-remove.
 
