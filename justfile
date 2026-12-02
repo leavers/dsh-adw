@@ -18,11 +18,23 @@ build:
 run: build
     zig-out/bin/dsh-adw
 
+# The optional argument picks one format; it defaults to all of them.
+# Example: just package rpm
 # Build deb, rpm, and Arch Linux packages into zig-out/dist. Needs nfpm.
 [linux]
-package:
+package format="all":
     #!/bin/sh
     set -eu
+    case $1 in
+        all) formats="deb rpm archlinux" ;;
+        # nfpm calls the third one archlinux; the container and the docs say pacman.
+        pacman) formats=archlinux ;;
+        deb | rpm | archlinux) formats=$1 ;;
+        *)
+            echo "unknown format: $1 (use all, deb, rpm, or pacman)" >&2
+            exit 1
+            ;;
+    esac
     version=$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' build.zig.zon)
     [ -n "$version" ] || { echo "cannot read .version from build.zig.zon" >&2; exit 1; }
     # Every version scheme marks a pre-release below the release and a post
@@ -41,7 +53,7 @@ package:
     mkdir -p zig-out/package zig-out/dist
     cp -a zig-out/bin zig-out/share zig-out/package/
     rm -f zig-out/package/share/glib-2.0/schemas/gschemas.compiled
-    for format in deb rpm archlinux; do
+    for format in $formats; do
         case $format in
             archlinux) package_version=$arch_version ;;
             *) package_version=$deb_version ;;
@@ -52,16 +64,33 @@ package:
             nfpm package -p $format -t zig-out/dist -f packaging/nfpm.yaml
     done
 
+# Takes the same format argument as `package`.
 # Verify the staged payload without installing the packages.
 [linux]
-package-check: package
+package-check format="all": (package format)
     #!/bin/sh
     set -eu
     cd zig-out
-    deb=$(set -- dist/*.deb && echo "$1")
-    rpm=$(set -- dist/*.rpm && echo "$1")
-    arch=$(set -- dist/*.pkg.tar.zst && echo "$1")
-    for package in "$deb" "$rpm" "$arch"; do
+    case $1 in
+        all) formats="deb rpm archlinux" ;;
+        pacman) formats=archlinux ;;
+        deb | rpm | archlinux) formats=$1 ;;
+        *)
+            echo "unknown format: $1 (use all, deb, rpm, or pacman)" >&2
+            exit 1
+            ;;
+    esac
+    deb=""
+    rpm=""
+    arch=""
+    for want in $formats; do
+        case $want in
+            deb) deb=$(set -- dist/*.deb && echo "$1") ;;
+            rpm) rpm=$(set -- dist/*.rpm && echo "$1") ;;
+            archlinux) arch=$(set -- dist/*.pkg.tar.zst && echo "$1") ;;
+        esac
+    done
+    for package in $deb $rpm $arch; do
         [ -s "$package" ] || { echo "$package is missing or empty" >&2; exit 1; }
     done
     # The payload is shared, so asserting it once covers all three archives.
@@ -81,21 +110,21 @@ package-check: package
     }
     # The staged payload is shared, but its mapping into each archive is not.
     # rpm is absent on an Arch host, where the recipe also runs.
-    tar -tf "$arch" | grep -qx usr/bin/dsh-adw || { echo "$arch lacks the binary" >&2; exit 1; }
-    tar -tf "$arch" | grep -qx usr/share/applications/io.github.leavers.dsh-adw.desktop || {
-        echo "$arch put the desktop entry in the wrong place" >&2
-        exit 1
-    }
-    if command -v rpm >/dev/null; then
+    if [ -n "$arch" ]; then
+        tar -tf "$arch" | grep -qx usr/bin/dsh-adw || { echo "$arch lacks the binary" >&2; exit 1; }
+        tar -tf "$arch" | grep -qx usr/share/applications/io.github.leavers.dsh-adw.desktop || {
+            echo "$arch put the desktop entry in the wrong place" >&2
+            exit 1
+        }
+    fi
+    if [ -n "$rpm" ] && command -v rpm >/dev/null; then
         rpm -qlp "$rpm" | grep -qx /usr/bin/dsh-adw || { echo "$rpm lacks the binary" >&2; exit 1; }
         rpm -qlp "$rpm" | grep -qx /usr/share/applications/io.github.leavers.dsh-adw.desktop || {
             echo "$rpm put the desktop entry in the wrong place" >&2
             exit 1
         }
     fi
-    echo "$deb"
-    echo "$rpm"
-    echo "$arch"
+    ls dist
 
 # Install each package in its distribution's container and start it headless.
 # Slow, so packaging.yml runs it on dispatch only.
