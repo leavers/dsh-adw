@@ -47,15 +47,14 @@ package format="all":
     # icon or catalog would otherwise stay behind and still be packaged.
     rm -rf zig-out
     zig build -Dcpu=baseline -Doptimize=ReleaseSafe
-    # Stage a copy so the compiled schema can be dropped without touching the
-    # install tree; it is unowned by every distribution and covers every schema
-    # on the system, so ours would replace the rest.
-    mkdir -p zig-out/package
-    cp -a zig-out/bin zig-out/share zig-out/package/
-    rm -f zig-out/package/share/glib-2.0/schemas/gschemas.compiled
     # The packages land outside zig-out, which the build above just wiped.
     rm -rf dist
     mkdir -p dist
+    # nfpm writes whole seconds into the tar header but the fractional part into
+    # .MTREE, and pacman compares the two, so every file reads as modified.
+    # Pin one whole second for the whole archive, as reproducible builds do.
+    SOURCE_DATE_EPOCH=$(find zig-out -type f -exec stat -c %Y {} + | sort -n | tail -1)
+    export SOURCE_DATE_EPOCH
     for format in $formats; do
         case $format in
             archlinux) package_version=$arch_version ;;
@@ -68,7 +67,7 @@ package format="all":
     done
 
 # Takes the same format argument as `package`.
-# Verify the staged payload without installing the packages.
+# Verify the install tree and the archives made from it, without installing.
 [linux]
 package-check format="all": (package format)
     #!/bin/sh
@@ -96,27 +95,44 @@ package-check format="all": (package format)
     for package in $deb $rpm $arch; do
         [ -s "$package" ] || { echo "$package is missing or empty" >&2; exit 1; }
     done
-    # The payload is shared, so asserting it once covers all three archives.
+    # The install tree is shared, so asserting it once covers all three archives.
     for path in \
-        package/bin/dsh-adw \
-        package/share/applications/io.github.leavers.dsh-adw.desktop \
-        package/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml \
-        package/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg \
-        package/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg \
-        package/share/locale/en/LC_MESSAGES/dsh-adw.mo \
-        package/share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo; do
-        [ -f "$path" ] || { echo "staged $path is missing" >&2; exit 1; }
+        bin/dsh-adw \
+        share/applications/io.github.leavers.dsh-adw.desktop \
+        share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml \
+        share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg \
+        share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg \
+        share/locale/en/LC_MESSAGES/dsh-adw.mo \
+        share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo; do
+        [ -f "$path" ] || { echo "$path is missing from the install tree" >&2; exit 1; }
     done
-    test ! -e package/share/glib-2.0/schemas/gschemas.compiled || {
-        echo "the compiled schema must not be packaged" >&2
-        exit 1
-    }
-    # The staged payload is shared, but its mapping into each archive is not.
+    # The compiled schema covers every schema on the system and is unowned, so
+    # it must stay out of the archives even though the build leaves it in the
+    # install tree for `just run`.
+    if [ -n "$arch" ]; then
+        tar -tf "$arch" | grep -q gschemas.compiled && { echo "$arch ships the compiled schema" >&2; exit 1; }
+    fi
+    if [ -n "$deb" ]; then
+        ar p "$deb" data.tar.gz | tar -tzf - | grep -q gschemas.compiled && {
+            echo "$deb ships the compiled schema" >&2
+            exit 1
+        }
+    fi
+    if [ -n "$rpm" ] && command -v rpm >/dev/null; then
+        rpm -qlp "$rpm" | grep -q gschemas.compiled && { echo "$rpm ships the compiled schema" >&2; exit 1; }
+    fi
+    # The install tree is shared, but its mapping into each archive is not.
     # rpm is absent on an Arch host, where the recipe also runs.
     if [ -n "$arch" ]; then
         tar -tf "$arch" | grep -qx usr/bin/dsh-adw || { echo "$arch lacks the binary" >&2; exit 1; }
         tar -tf "$arch" | grep -qx usr/share/applications/io.github.leavers.dsh-adw.desktop || {
             echo "$arch put the desktop entry in the wrong place" >&2
+            exit 1
+        }
+    fi
+    if [ -n "$deb" ]; then
+        ar p "$deb" data.tar.gz | tar -tzf - | grep -qx ./usr/bin/dsh-adw || {
+            echo "$deb lacks the binary" >&2
             exit 1
         }
     fi

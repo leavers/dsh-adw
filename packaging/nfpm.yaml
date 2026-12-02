@@ -24,14 +24,25 @@ depends:
   - hicolor-icon-theme
   - desktop-file-utils
 contents:
-  - src: zig-out/package/bin/dsh-adw
+  # Each file is listed instead of copying the install tree with `type: tree`:
+  # nfpm keeps Go's directory type bit in the modes it walks, which pacman
+  # reports as "directory permissions differ" for every shared directory
+  # (goreleaser/nfpm#1185). Listing the files also leaves out gschemas.compiled,
+  # which is unowned and covers every schema on the system.
+  - src: zig-out/bin/dsh-adw
     dst: /usr/bin/dsh-adw
-  # zig-out/package is a staging copy without gschemas.compiled: that file is
-  # unowned by any package and covers every schema on the system, so including
-  # ours would drop the rest. The staging copy also keeps `just run` working.
-  - src: zig-out/package/share
-    dst: /usr/share
-    type: tree
+  - src: zig-out/share/applications/io.github.leavers.dsh-adw.desktop
+    dst: /usr/share/applications/io.github.leavers.dsh-adw.desktop
+  - src: zig-out/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml
+    dst: /usr/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml
+  - src: zig-out/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg
+  - src: zig-out/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg
+  - src: zig-out/share/locale/en/LC_MESSAGES/dsh-adw.mo
+    dst: /usr/share/locale/en/LC_MESSAGES/dsh-adw.mo
+  - src: zig-out/share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo
+    dst: /usr/share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo
 overrides:
   rpm:
     depends:

@@ -106,9 +106,9 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 just build # compile and install into zig-out/
 just run # build, then run the installed binary
 just package [format] # build all three packages into dist/, or one of deb, rpm, pacman
-just package-check [format] # assert the packaged payload without installing it
+just package-check [format] # assert the archives carry the right files, without installing them
 just package-smoke # install each package on its distribution and start it; slow
-just clean # remove .zig-cache, zig-out, and zig-pkg
+just clean # remove .zig-cache, zig-out, zig-pkg, and dist
 just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt
 just format-check # verify the same files without modifying them
 just code-health check # run the repository structure checker
