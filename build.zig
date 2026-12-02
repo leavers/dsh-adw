@@ -140,6 +140,11 @@ fn addTranslations(b: *std.Build) void {
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    // Set by the Flatpak manifest: the image ships the runtime and hides the host dsh.
+    const flatpak = b.option(bool, "flatpak", "Build for the Flatpak image") orelse false;
+    const build_options = b.addOptions();
+    build_options.addOption([:0]const u8, "version", manifestVersion(b));
+    build_options.addOption(bool, "flatpak", flatpak);
     const gobject = b.dependency("gobject", .{ .target = target, .optimize = optimize });
 
     const webkit = b.createModule(.{
@@ -164,8 +169,6 @@ pub fn build(b: *std.Build) void {
     module.addImport("webkit_abi", webkit);
     module.addImport("soup_abi", soup);
     module.addAnonymousImport("native_resources", .{ .root_source_file = addNativeResources(b) });
-    const build_options = b.addOptions();
-    build_options.addOption([:0]const u8, "version", manifestVersion(b));
     module.addOptions("build_options", build_options);
     module.linkSystemLibrary("webkitgtk-6.0", .{});
     module.linkSystemLibrary("libsoup-3.0", .{});
@@ -208,6 +211,7 @@ pub fn build(b: *std.Build) void {
         });
         addGObjectImports(test_module, gobject);
         test_module.addImport("soup_abi", soup);
+        test_module.addOptions("build_options", build_options);
         const tests = b.addTest(.{ .root_module = test_module });
         test_step.dependOn(&b.addRunArtifact(tests).step);
         if (std.mem.eql(u8, root, "src/connect/builtin_dsh.zig")) {

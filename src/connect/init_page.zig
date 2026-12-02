@@ -234,7 +234,7 @@ pub const InitPage = extern struct {
     fn syncPrereq(self: *Self) void {
         // The sandbox has its own `dsh` and `~/.dsh`, so the host install is
         // unreachable; offer the built-in runtime and the manual address instead.
-        if (user_dsh.sandboxed()) {
+        if (user_dsh.flatpak) {
             self.useSandboxLayout();
             return;
         }

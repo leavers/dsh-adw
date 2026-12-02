@@ -125,6 +125,7 @@ check-py:
 static-check: check-py
     zig build
     zig build test
+    zig build -Dflatpak=true --prefix /tmp/dsh-adw-flatpak-check
 
 # Extract messages and merge them into the native catalogs.
 i18n-update:

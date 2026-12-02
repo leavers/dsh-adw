@@ -123,7 +123,7 @@ pub const PreferencesDialog = extern struct {
         data.syncing = false;
         // The sandbox owns its own `dsh` and `~/.dsh`, so the host install is
         // out of reach; the fixed address and the built-in runtime remain.
-        if (user_dsh.sandboxed()) {
+        if (user_dsh.flatpak) {
             gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, data.user_dsh_row), 0);
             gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, data.host_hint_row), 1);
         }
@@ -156,7 +156,7 @@ pub const PreferencesDialog = extern struct {
         gtk.CheckButton.setActive(switch (mode) {
             .manual => data.manual,
             // A saved host mode cannot resolve inside the sandbox.
-            .user_dsh => if (user_dsh.sandboxed()) data.ask else data.user_dsh,
+            .user_dsh => if (user_dsh.flatpak) data.ask else data.user_dsh,
             .builtin_dsh => data.builtin_dsh,
             .none => data.ask,
         }, 1);

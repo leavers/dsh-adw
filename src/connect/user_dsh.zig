@@ -2,11 +2,15 @@
 //! directory. The process is found through `/proc`, so an instance started in
 //! another terminal is picked up without a registry file.
 const std = @import("std");
+const build_options = @import("build_options");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 
-/// Whether the machine is ready to run `dsh web` with the default directory.
+/// Whether the Flatpak sandbox hides the host `dsh` command and `~/.dsh`.
+pub const flatpak = build_options.flatpak;
+
+/// Returns whether the machine is ready to run `dsh web` with the default directory.
 pub const Prereq = enum {
     /// Both the `dsh` executable and `~/.dsh` directory exist.
     ready,
@@ -24,11 +28,6 @@ pub const Prereq = enum {
         return if (glib.fileTest(home, .{ .is_dir = true }) != 0) .ready else .missing_home;
     }
 };
-
-/// Returns whether the sandbox hides the host `dsh` command and `~/.dsh`.
-pub fn sandboxed() bool {
-    return glib.fileTest("/.flatpak-info", .{ .exists = true }) != 0;
-}
 
 /// Returns `~/.dsh`, allocated with the page allocator.
 pub fn defaultHomePath() [:0]u8 {

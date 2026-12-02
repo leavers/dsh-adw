@@ -94,11 +94,6 @@ fn dataDir(allocator: std.mem.Allocator) ![:0]u8 {
     return path;
 }
 
-/// Returns whether the Flatpak image ships an installed runtime.
-pub fn packaged() bool {
-    return glib.fileTest(packaged_runtime ++ "/node/bin/node", .{ .is_regular = true }) != 0;
-}
-
 /// Returns the runtime layout, preferring a copy in the data directory over the
 /// one in the image so `dsh` can be upgraded without a new release.
 pub fn runtime(allocator: std.mem.Allocator) !Runtime {
@@ -107,7 +102,7 @@ pub fn runtime(allocator: std.mem.Allocator) !Runtime {
     const local = try std.fmt.allocPrintSentinel(allocator, "{s}/runtime", .{base}, 0);
     defer allocator.free(local);
     // A plain tarball install has no image copy to fall back to.
-    const fallback = if (packaged()) packaged_runtime else local;
+    const fallback = if (user_dsh.flatpak) packaged_runtime else local;
     return .{
         .node = try prefer(allocator, local, fallback, "/node/bin/node"),
         .dsh = try prefer(allocator, local, fallback, "/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"),
@@ -139,7 +134,7 @@ test "prefer uses the local file only when it exists" {
 
 /// Returns whether the runtime has been fully installed before.
 pub fn isInstalled(allocator: std.mem.Allocator) bool {
-    if (packaged()) return true;
+    if (user_dsh.flatpak) return true;
     const runtime_paths = runtime(allocator) catch return false;
     defer runtime_paths.deinit(allocator);
     const base = dataDir(allocator) catch return false;
@@ -159,20 +154,20 @@ pub fn install(allocator: std.mem.Allocator, reporter: Reporter) !void {
     defer allocator.free(base);
     const runtime_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/runtime", .{base}, 0);
     defer allocator.free(runtime_dir);
-    const node_dir = if (packaged()) packaged_runtime ++ "/node" else try std.fmt.allocPrintSentinel(
+    const node_dir = if (user_dsh.flatpak) packaged_runtime ++ "/node" else try std.fmt.allocPrintSentinel(
         allocator,
         "{s}/node",
         .{runtime_dir},
         0,
     );
-    defer if (!packaged()) allocator.free(node_dir);
+    defer if (!user_dsh.flatpak) allocator.free(node_dir);
     const dsh_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh", .{runtime_dir}, 0);
     defer allocator.free(dsh_dir);
     for ([_][:0]const u8{ runtime_dir, node_dir, dsh_dir }) |path| {
         if (glib.mkdirWithParents(path, 0o700) != 0) return error.DirectoryCreateFailed;
     }
 
-    if (!packaged()) {
+    if (!user_dsh.flatpak) {
         reporter.send(.{ .stage = .resolve, .fraction = null });
         const archive = try archiveName(allocator);
         defer allocator.free(archive);
