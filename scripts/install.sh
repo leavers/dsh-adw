@@ -72,11 +72,15 @@ if [ "$action" != install ]; then
   }
   recompile "$schemas"
   recompile "$data_home/glib-2.0/schemas"
-  # The icon cache covers every theme under hicolor, so it only goes when the
-  # cache we wrote is all that is left there.
+  # Regenerate the icon cache from whatever is left, so it stops listing an
+  # icon that is gone; without the tool, only a cache we alone filled goes.
   icons=$prefix/share/icons/hicolor
-  if [ -f "$icons/icon-theme.cache" ] && [ -z "$(find "$icons" -mindepth 2 -name '*.svg' 2>/dev/null || true)" ]; then
-    rm -f "$icons/icon-theme.cache"
+  if [ -d "$icons" ]; then
+    if command -v gtk4-update-icon-cache >/dev/null 2>&1; then
+      gtk4-update-icon-cache -f -t "$icons" >/dev/null 2>&1 || rm -f "$icons/icon-theme.cache"
+    elif [ -z "$(find "$icons" -mindepth 2 -name '*.svg' 2>/dev/null || true)" ]; then
+      rm -f "$icons/icon-theme.cache"
+    fi
   fi
   # Only the user data and cache are ours alone; the settings themselves live
   # in dconf and are left for the user to clear.
