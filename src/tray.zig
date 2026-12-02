@@ -6,6 +6,7 @@ const glib = @import("glib");
 const gobject = @import("gobject");
 const i18n = @import("i18n.zig");
 const names = @import("names.zig");
+const user_dsh = @import("connect/user_dsh.zig");
 
 const allocator = std.heap.page_allocator;
 
@@ -247,6 +248,11 @@ pub const Tray = struct {
 
 /// The directory the panel looks the tray icon up in.
 fn iconThemePath() ?[:0]u8 {
+    // Inside the Flatpak the panel is a different process in a different mount
+    // namespace, so our own prefix means nothing to it. `flatpak install`
+    // exports the icon to the shared icon tree that is on the panel's default
+    // search path, so the name alone resolves there: send no theme path.
+    if (user_dsh.flatpak) return null;
     const executable = glib.fileReadLink("/proc/self/exe", null) orelse return null;
     defer glib.free(executable);
     const bin = std.fs.path.dirname(std.mem.span(executable)) orelse return null;

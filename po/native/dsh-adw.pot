@@ -98,7 +98,7 @@ msgstr ""
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences/dialog.zig:183 src/preferences/dialog.zig:197
+#: src/preferences/dialog.zig:186 src/preferences/dialog.zig:200
 msgid "Could not save the startup settings."
 msgstr ""
 
@@ -122,11 +122,11 @@ msgstr ""
 msgid "Sharing could not be started."
 msgstr ""
 
-#: src/tray.zig:447 src/ui/chrome.blp:51 src/ui/init-page.blp:19
+#: src/tray.zig:453 src/ui/chrome.blp:51 src/ui/init-page.blp:19
 msgid "Quit"
 msgstr ""
 
-#: src/tray.zig:447
+#: src/tray.zig:453
 msgid "Show Window"
 msgstr ""
 
@@ -198,7 +198,7 @@ msgstr ""
 msgid "Open the Default dsh web"
 msgstr ""
 
-#: src/ui/init-page.blp:94 src/ui/preferences-dialog.blp:138
+#: src/ui/init-page.blp:94 src/ui/preferences-dialog.blp:140
 msgid "Use the Built-in dsh web"
 msgstr ""
 
@@ -206,7 +206,7 @@ msgstr ""
 msgid "Run a private dsh web inside dsh-adw"
 msgstr ""
 
-#: src/ui/init-page.blp:115 src/ui/preferences-dialog.blp:124
+#: src/ui/init-page.blp:115
 msgid "Share the dsh web of this computer"
 msgstr ""
 
@@ -284,13 +284,12 @@ msgstr ""
 msgid "A saved address may need an existing session cookie."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:126
+#: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
 msgid ""
-"Run dsh web --no-open --port 3080 in a terminal outside the sandbox, then "
-"paste http://127.0.0.1:3080 into the fixed address above."
+"Unavailable inside Flatpak: reaching the host dsh needs flatpak-spawn access."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:150
+#: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
 msgstr ""
 
@@ -344,27 +343,27 @@ msgstr ""
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:272
+#: src/window.zig:270
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:279
+#: src/window.zig:277
 msgid "Zig GObject bindings"
 msgstr ""
 
-#: src/window.zig:323
+#: src/window.zig:321
 msgid "Stop the dsh web you started?"
 msgstr ""
 
-#: src/window.zig:324
+#: src/window.zig:322
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 
-#: src/window.zig:327
+#: src/window.zig:325
 msgid "_Keep Running"
 msgstr ""
 
-#: src/window.zig:328
+#: src/window.zig:326
 msgid "_Stop Server"
 msgstr ""

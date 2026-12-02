@@ -73,7 +73,11 @@ modules:
       - cp gobject-*.tar.gz "$ZIG_GLOBAL_CACHE_DIR/p/"
       - |
         cd source
-        zig build -Dflatpak=true -Dcpu=baseline -Doptimize=ReleaseSafe --prefix /app
+        zig build \
+          -Dflatpak=true \
+          -Dcpu=baseline \
+          -Doptimize=ReleaseSafe \
+          --prefix /app
     sources:
       - type: dir
         path: ..

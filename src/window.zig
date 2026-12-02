@@ -143,8 +143,7 @@ pub const Window = extern struct {
         var store = settings.Store.open() catch return self.showInitPage();
         defer store.deinit();
         const request: job.Request = switch (store.readMode()) {
-            // The image ships the runtime, so there is nothing to set up.
-            .none => if (user_dsh.flatpak) .builtin else return self.showInitPage(),
+            .none => return self.showInitPage(),
             .manual => .{ .manual = store.readManualUrl() },
             // The sandbox cannot reach the host install, so start over.
             .user_dsh => if (user_dsh.flatpak) return self.showInitPage() else .user,

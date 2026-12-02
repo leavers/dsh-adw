@@ -86,7 +86,14 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
   become `latest`; any other tag, including `-post1`, becomes the latest.
 - Do not edit `README.md` without the user's permission; it is user-facing.
 - `flatpak/io.github.leavers.dsh-adw.yml` builds a Flatpak bundle from `org.gnome.Platform//49`; every build and run dependency lives in the manifest. The image ships Node.js and dsh under `/app/lib/dsh-adw/runtime`, so the code must keep the download path working for the plain tarball. `-Dflatpak=true` is set only by that manifest and decides both facts at compile time: the sandbox hides the host `dsh`, and the image ships a runtime. `just static-check` compiles that branch. Inside the image a copy under the data directory wins over `/app`, which is how `dsh` upgrades without a new release. Nothing is submitted to Flathub yet.
-- Regenerate `flatpak/node-sources.json` after changing the dsh version: `uv tool install flatpak-node-generator` then `flatpak-node-generator npm -o flatpak/node-sources.json flatpak/package-lock.json`. `flatpak/package.json` must keep a `name` field or the generator fails. Build with `flatpak run --command=sh org.flatpak.Builder -c "cd $PWD && FLATPAK_USER_DIR=~/.local/share/flatpak flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"` from `flatpak/`.
+- Regenerate `flatpak/node-sources.json` after changing the dsh version: `uv tool install flatpak-node-generator` then `flatpak-node-generator npm -o flatpak/node-sources.json flatpak/package-lock.json`. `flatpak/package.json` must keep a `name` field or the generator fails.
+- Build the image with one command from `flatpak/`. The builder app only maps the system installation, so `FLATPAK_USER_DIR` must be exported inside the same shell as `flatpak-builder`, or it fails with `org.gnome.Sdk/x86_64/49 not installed`.
+
+  ```sh
+  flatpak run --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
+  ```
+
+  Delete `flatpak/build-dir` (about 1.4 GB) afterwards; `just format-check` walks the tree and stalls on it.
 - Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed.
 
 ## Workflow
