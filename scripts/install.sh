@@ -48,7 +48,9 @@ schema=$schemas/io.github.leavers.dsh-adw.gschema.xml
 
 # Removal needs the layout and the prefix, not a download or a full runtime.
 if [ "$action" != install ]; then
-  rm -rf "$prefix/bin/dsh-adw" "$app_dir"
+  # The tree only exists under that layout; an empty operand is an error in some rm.
+  rm -rf "$prefix/bin/dsh-adw"
+  if [ -n "$app_dir" ]; then rm -rf "$app_dir"; fi
   rm -f "$desktop" "$schema"
   rm -f "$prefix/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg" \
     "$prefix/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg"
