@@ -65,6 +65,10 @@ pub const PreferencesDialog = extern struct {
         inline for (.{ "manual", "user_dsh", "builtin_dsh", "ask", "status" }) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
+        // Held only for the length of init, so they are not bound to Private.
+        inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "hide_header", "system_tray", "startup", "manual_url" }) |name| {
+            class.bindTemplateChild(name);
+        }
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
         class.bindTemplateCallback("on_url_changed", &onUrlChanged);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
