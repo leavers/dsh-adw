@@ -54,7 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/leavers/dsh-adw/main/scripts/instal
 
 The runtime libraries above plus their development headers, and:
 
-- Zig 0.17.1
+- Zig >= 0.17.0
 - `blueprint-compiler`, `glib-compile-resources`
 - `just`, `uv` for the worktree helpers
 
