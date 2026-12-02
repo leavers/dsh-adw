@@ -7,6 +7,8 @@ const gtk = @import("gtk");
 const build_options = @import("build_options");
 const actions = @import("actions.zig");
 const coordinator = @import("connect/coordinator.zig");
+const builtin_dsh = @import("connect/builtin_dsh.zig");
+const user_dsh = @import("connect/user_dsh.zig");
 const job = @import("connect/job.zig");
 const names = @import("names.zig");
 const settings = @import("preferences/settings.zig");
@@ -142,9 +144,11 @@ pub const Window = extern struct {
         var store = settings.Store.open() catch return self.showInitPage();
         defer store.deinit();
         const request: job.Request = switch (store.readMode()) {
-            .none => return self.showInitPage(),
+            // The image ships the runtime, so there is nothing to set up.
+            .none => if (builtin_dsh.packaged()) .builtin else return self.showInitPage(),
             .manual => .{ .manual = store.readManualUrl() },
-            .user_dsh => .user,
+            // The sandbox cannot reach the host install, so start over.
+            .user_dsh => if (user_dsh.sandboxed()) return self.showInitPage() else .user,
             .builtin_dsh => .builtin,
         };
         job.start(self.widget(), self, request, &onStartupOutcome, null);

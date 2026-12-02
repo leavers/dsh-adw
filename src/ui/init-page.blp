@@ -92,7 +92,8 @@ template $dsh-adw-init-page: Adw.Bin {
 
           Adw.ActionRow {
             title: _("Use the Built-in dsh web");
-            subtitle: _("Install a private copy of Node.js and dsh inside dsh-adw");
+            // True whether the runtime ships in the image or gets installed.
+            subtitle: _("Run a private dsh web inside dsh-adw");
             activatable: true;
             activated => $on_builtin_activated();
             sensitive: bind template.idle;
@@ -107,6 +108,20 @@ template $dsh-adw-init-page: Adw.Bin {
             Adw.Spinner {
               visible: bind template.builtin-busy;
               valign: center;
+            }
+          }
+
+          Adw.ActionRow host_dsh_row {
+            title: _("Share the dsh web of this computer");
+            subtitle: _(
+              "Run dsh web --no-open --port 3080 in a terminal outside the sandbox, then paste http://127.0.0.1:3080 above."
+            );
+            visible: false;
+
+            [prefix]
+            Image {
+              icon-name: "utilities-terminal-symbolic";
+              accessible-role: presentation;
             }
           }
 

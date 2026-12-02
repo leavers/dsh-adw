@@ -188,6 +188,10 @@ pub fn build(b: *std.Build) void {
         b.path(b.fmt("data/{s}.desktop", .{names.app_id})),
         b.fmt("share/applications/{s}.desktop", .{names.app_id}),
     ).step);
+    b.getInstallStep().dependOn(&b.addInstallFile(
+        b.path(b.fmt("data/{s}.metainfo.xml", .{names.app_id})),
+        b.fmt("share/metainfo/{s}.metainfo.xml", .{names.app_id}),
+    ).step);
     addSchema(b);
     addTranslations(b);
 

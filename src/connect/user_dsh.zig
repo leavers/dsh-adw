@@ -25,6 +25,11 @@ pub const Prereq = enum {
     }
 };
 
+/// Returns whether the sandbox hides the host `dsh` command and `~/.dsh`.
+pub fn sandboxed() bool {
+    return glib.fileTest("/.flatpak-info", .{ .exists = true }) != 0;
+}
+
 /// Returns `~/.dsh`, allocated with the page allocator.
 pub fn defaultHomePath() [:0]u8 {
     const home = std.mem.span(glib.getHomeDir());

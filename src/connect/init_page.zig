@@ -47,6 +47,8 @@ pub const InitPage = extern struct {
         url_row: ?*adw.EntryRow = null,
         /// Action row triggering the local `dsh web` connection path.
         default_dsh_row: ?*adw.ActionRow = null,
+        /// Action row explaining how to reach a dsh web outside the sandbox.
+        host_dsh_row: ?*adw.ActionRow = null,
         /// Progress bar updated while installing or starting the built-in runtime.
         builtin_progress: ?*gtk.ProgressBar = null,
         /// GSettings store persisting default mode and manual URL.
@@ -76,7 +78,7 @@ pub const InitPage = extern struct {
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{ "url_row", "default_dsh_row", "builtin_progress" };
+    const template_children = [_][:0]const u8{ "url_row", "default_dsh_row", "host_dsh_row", "builtin_progress" };
 
     /// Defines a read-only boolean property indicating whether the page is
     /// waiting on a specific connection mode.
@@ -230,6 +232,12 @@ pub const InitPage = extern struct {
 
     /// Explains why the default dsh web is unavailable.
     fn syncPrereq(self: *Self) void {
+        // The sandbox has its own `dsh` and `~/.dsh`, so the host install is
+        // unreachable; offer the built-in runtime and the manual address instead.
+        if (user_dsh.sandboxed()) {
+            self.useSandboxLayout();
+            return;
+        }
         const row = private(self).default_dsh_row orelse return;
         const hint: ?[:0]const u8 = switch (user_dsh.Prereq.check()) {
             .ready => null,
@@ -244,6 +252,16 @@ pub const InitPage = extern struct {
             adw.ActionRow.setSubtitle(row, text);
         } else {
             adw.ActionRow.setSubtitle(row, i18n._("Attach to the dsh web that uses ~/.dsh"));
+        }
+    }
+
+    /// Swaps the host rows for the ones that work inside the Flatpak sandbox.
+    fn useSandboxLayout(self: *Self) void {
+        if (private(self).default_dsh_row) |default_row| {
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, default_row), 0);
+        }
+        if (private(self).host_dsh_row) |host_row| {
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, host_row), 1);
         }
     }
 

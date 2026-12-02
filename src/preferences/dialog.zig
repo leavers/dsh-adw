@@ -7,6 +7,7 @@ const gtk = @import("gtk");
 const pango = @import("pango");
 const i18n = @import("../i18n.zig");
 const settings = @import("settings.zig");
+const user_dsh = @import("../connect/user_dsh.zig");
 const template = @import("../host/template.zig");
 const UrlEntryRow = @import("../widgets/url_entry_row.zig").UrlEntryRow;
 
@@ -40,6 +41,10 @@ pub const PreferencesDialog = extern struct {
         manual: *gtk.CheckButton = undefined,
         /// Radio choosing the user's own `dsh web`.
         user_dsh: *gtk.CheckButton = undefined,
+        /// Row holding `user_dsh`, hidden inside the Flatpak sandbox.
+        user_dsh_row: *adw.ActionRow = undefined,
+        /// Row explaining how to reach a dsh web outside the sandbox.
+        host_hint_row: *adw.ActionRow = undefined,
         /// Radio choosing the built-in `dsh web` runtime.
         builtin_dsh: *gtk.CheckButton = undefined,
         /// Radio choosing to ask on every start.
@@ -62,7 +67,7 @@ pub const PreferencesDialog = extern struct {
         _ = UrlEntryRow.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/preferences-dialog.ui");
-        inline for (.{ "manual", "user_dsh", "builtin_dsh", "ask", "status" }) |name| {
+        inline for (.{ "manual", "user_dsh", "user_dsh_row", "host_hint_row", "builtin_dsh", "ask", "status" }) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
@@ -116,6 +121,12 @@ pub const PreferencesDialog = extern struct {
         data.syncing = true;
         gtk.Editable.setText(gobject.ext.as(gtk.Editable, manual_url), saved);
         data.syncing = false;
+        // The sandbox owns its own `dsh` and `~/.dsh`, so the host install is
+        // out of reach; the fixed address and the built-in runtime remain.
+        if (user_dsh.sandboxed()) {
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, data.user_dsh_row), 0);
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, data.host_hint_row), 1);
+        }
         self.selectMode(store.readMode());
     }
 
@@ -144,7 +155,8 @@ pub const PreferencesDialog = extern struct {
         data.syncing = true;
         gtk.CheckButton.setActive(switch (mode) {
             .manual => data.manual,
-            .user_dsh => data.user_dsh,
+            // A saved host mode cannot resolve inside the sandbox.
+            .user_dsh => if (user_dsh.sandboxed()) data.ask else data.user_dsh,
             .builtin_dsh => data.builtin_dsh,
             .none => data.ask,
         }, 1);

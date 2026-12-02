@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.leavers.dsh-adw</id>
+  <name>dsh-adw</name>
+  <summary>Desktop client for the DeepSeek Harness web UI</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.leavers">
+    <name>Leavers</name>
+  </developer>
+
+  <description>
+    <p>
+      dsh-adw brings a native application experience to DeepSeek Harness, with a
+      system tray and access from mobile devices built in.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.leavers.dsh-adw.desktop</launchable>
+  <url type="homepage">https://github.com/leavers/dsh-adw</url>
+  <url type="bugtracker">https://github.com/leavers/dsh-adw/issues</url>
+  <url type="vcs-browser">https://github.com/leavers/dsh-adw</url>
+
+  <content_rating type="oars-1.1"/>
+
+  <categories>
+    <category>Development</category>
+    <category>Network</category>
+  </categories>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+
+  <releases>
+    <release version="0.0.2" date="2026-12-01"/>
+  </releases>
+</component>

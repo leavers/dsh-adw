@@ -108,7 +108,7 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
           ]
         }
 
-        Adw.ActionRow {
+        Adw.ActionRow user_dsh_row {
           title: _("Open the Default dsh web");
           activatable-widget: user_dsh;
 
@@ -117,6 +117,20 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
             valign: center;
             group: manual;
             toggled => $on_mode_toggled();
+          }
+        }
+
+        Adw.ActionRow host_hint_row {
+          title: _("Share the dsh web of this computer");
+          subtitle: _(
+            "Run dsh web --no-open --port 3080 in a terminal outside the sandbox, then paste http://127.0.0.1:3080 into the fixed address above."
+          );
+          visible: false;
+
+          [prefix]
+          Image {
+            icon-name: "utilities-terminal-symbolic";
+            accessible-role: presentation;
           }
         }
 
