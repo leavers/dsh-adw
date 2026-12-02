@@ -48,10 +48,12 @@ jobs:
     container: registry.fedoraproject.org/fedora:42
     steps:
       - name: Install build dependencies
+        # binutils is for `ar`: package-check reads the deb payload with it.
         run: >
           dnf -y --setopt=install_weak_deps=False install
-          blueprint-compiler gettext git gtk4-devel just libadwaita-devel
-          libsoup3-devel pkgconf-pkg-config webkitgtk6.0-devel xz
+          binutils blueprint-compiler gettext git gtk4-devel just
+          libadwaita-devel libsoup3-devel pkgconf-pkg-config
+          webkitgtk6.0-devel xz
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
