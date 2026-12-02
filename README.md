@@ -80,9 +80,9 @@ just build
 ### Packages
 
 `just package` builds a `.deb`, an `.rpm`, and a pacman package into
-`zig-out/dist`. It needs [`nfpm`](https://nfpm.goreleaser.com) and a native
-`zig build`, so it only covers the architecture it runs on. The manifest is
-`packaging/nfpm.yaml`.
+`zig-out/dist`; pass `deb`, `rpm`, or `pacman` to build only that one. It needs
+[`nfpm`](https://nfpm.goreleaser.com) and a native `zig build`, so it only
+covers the architecture it runs on. The manifest is `packaging/nfpm.yaml`.
 
 The packages install the same layout as a distribution build: the binary in
 `/usr/bin`, the desktop entry, the icons, the translated catalogs, and the
@@ -93,7 +93,8 @@ own triggers, which come with `glib2`, `desktop-file-utils`, and
 `hicolor-icon-theme`; the declared dependencies pull those in.
 
 `just package-check` verifies that the staged payload carries every installed
-file and that the compiled schema stayed out. `just package-smoke` installs each
+file and that the compiled schema stayed out; it takes the same format argument
+as `just package`. `just package-smoke` installs each
 package in its distribution's container and starts it on a headless Weston; it
 needs `podman` and takes a few minutes. `zig-out/dist` is not committed, and
 nothing is published yet.
