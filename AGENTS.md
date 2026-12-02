@@ -46,7 +46,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   ├── code-health/      # vendored repository structure checker
 │   ├── just/             # Python worktree helper used by the justfile
 │   ├── i18n.sh           # extract and check native catalogs
-│   └── install.sh        # install a release archive into ~/.local/opt
+│   └── install.sh        # install, uninstall, or purge a release archive under ~/.local
 ├── src/                  # Zig sources and Blueprint templates
 ├── tests/                # Python end-to-end tests
 ├── .gitignore
@@ -82,6 +82,11 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
   tree) and `xdg` (a real binary in `bin/`, data under `share/`). Any code
   that derives the install prefix from `/proc/self/exe` must work for both, so
   the executable is never a symlink in the `xdg` layout.
+- The same script removes an install: `--uninstall` deletes every file it
+  wrote, `--purge` also deletes `$XDG_DATA_HOME/dsh-adw` and
+  `$XDG_CACHE_HOME/dsh-adw`. Both honour `DSH_ADW_LAYOUT` and
+  `DSH_ADW_PREFIX`, so they must stay in step with the install paths, and
+  they never touch dconf: the settings are the user's.
 - A release tag must match `.version` in `build.zig.zon`, and both change in
   the same commit. The release workflow fails when they disagree. A tag with
   `-alpha`, `-beta`, or `-rc` in it publishes a pre-release that does not
