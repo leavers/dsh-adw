@@ -5,7 +5,9 @@ set -eu
 
 app=io.github.leavers.dsh-adw
 root=$(mktemp -d "${TMPDIR:-/tmp}/dsh-adw-flatpak.XXXXXX")
-trap 'rm -rf "$root"' EXIT INT TERM
+# The document portal may still be writing under $root/run when the session
+# ends, so the first removal can lose a race against it.
+trap 'rm -rf "$root" || { sleep 0.5; rm -rf "$root"; }; true' EXIT INT TERM
 
 # The image is installed for the real user; only the app's own state is private.
 # `flatpak run` finds installations through $HOME, so link that one path.
@@ -22,7 +24,9 @@ export HOME="$root/home" XDG_RUNTIME_DIR="$root/run"
 # Accessibility has no registry on this private bus, and GTK aborts without it.
 export GTK_A11Y=none ATSPI_DBUS_IMPLEMENTATION=dbus-daemon DSH_ADW_SESSION="$root"
 
-exec dbus-run-session -- sh -eu -c '
+# Not `exec`: that would replace this shell and leave the temporary HOME behind.
+status=0
+dbus-run-session -- sh -eu -c '
   dir=$DSH_ADW_SESSION
   shell() {
     gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
@@ -47,9 +51,12 @@ welcome-dialog-last-shown-version='"'"'40.0'"'"'" \
   # The driving command runs while the app is up; without one, report the window.
   if [ $# -gt 0 ]; then sh -c "$*"; else shell "global.get_window_actors().map(a => a.meta_window.get_wm_class())"; fi
 
+  # Killing the `flatpak run` client leaves the sandboxed process behind.
+  flatpak kill io.github.leavers.dsh-adw >/dev/null 2>&1 || true
   kill $app_pid 2>/dev/null || true
   wait $app_pid 2>/dev/null || true
   echo "--- app log ---"
   cat "$dir/app.log"
   echo "--- CRITICAL: $(grep -c CRITICAL "$dir/app.log" || true) ---"
-' sh "$@"
+' sh "$@" || status=$?
+exit $status
