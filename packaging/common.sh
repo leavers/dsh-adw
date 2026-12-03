@@ -100,7 +100,11 @@ take_paths() {
     echo "$tree/bin/dsh-adw is missing" >&2
     exit 1
   }
+  # Absolute: rpmbuild changes into the build tree, where a relative path that
+  # rpmbuild did not create no longer resolves.
+  tree=$(cd "$tree" && pwd)
   mkdir -p "$out"
+  out=$(cd "$out" && pwd)
   host_arch=$(uname -m)
   read_version
 }
