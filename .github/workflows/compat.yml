@@ -12,7 +12,7 @@ permissions:
 jobs:
   run:
     name: Run on ${{ matrix.image }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: ${{ matrix.image }}
     strategy:
       fail-fast: false
