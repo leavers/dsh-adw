@@ -80,8 +80,10 @@ jobs:
           sh packaging/build-rpm.sh stage dist/rpm
           # install.sh fetches this next to the archive, so it stays per file.
           sha256sum "$archive" > "$archive.sha256"
-          # The packages get one list of their own.
-          (cd dist && sha256sum deb/*.deb rpm/*.rpm) > SHA256SUMS
+          # The packages get one list of their own. Named per arch: both
+          # artifacts land in one directory, where a plain name would collide.
+          (cd dist && sha256sum deb/*.deb rpm/*.rpm) \
+            > "SHA256SUMS-${{ matrix.arch }}"
       # v7.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -90,7 +92,7 @@ jobs:
             dsh-adw-linux-${{ matrix.arch }}.tar.gz*
             dist/deb/*.deb
             dist/rpm/*.rpm
-            SHA256SUMS
+            SHA256SUMS-${{ matrix.arch }}
           if-no-files-found: error
 
   release:
@@ -118,4 +120,4 @@ jobs:
           esac
           gh release create "$GITHUB_REF_NAME" --generate-notes $prerelease \
             dsh-adw-linux-*.tar.gz dsh-adw-linux-*.tar.gz.sha256 \
-            *.deb *.rpm SHA256SUMS
+            *.deb *.rpm SHA256SUMS-*
