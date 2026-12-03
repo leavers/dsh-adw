@@ -33,6 +33,20 @@ modules:
         npm_config_cache: /run/build/dsh-runtime/flatpak-node/npm-cache
     build-commands:
       - npm ci --offline --no-audit --no-fund
+      # Ship what the server reads, not what the packages were developed with:
+      # source maps, TypeScript sources and bundled tests are ~400 MB and none
+      # of them is reachable at runtime. Only the `source` export condition
+      # names a `.ts` entry point, and Node never selects it; the `.d.ts` files
+      # stay because that same condition is what tools read them through.
+      - |
+        cd node_modules
+        find . -type f -name '*.map' -delete
+        find . -type f -name '*.md' ! -iname 'license*' ! -iname 'copying*' \
+          ! -iname 'notice*' -delete
+        find . -type f \( -name '*.ts' -o -name '*.mts' -o -name '*.cts' \) \
+          ! -name '*.d.ts' ! -name '*.d.mts' ! -name '*.d.cts' -delete
+        find . -type d \( -name test -o -name tests -o -name __tests__ \
+          -o -name docs \) -prune -exec rm -rf {} +
       - mkdir -p /app/lib/dsh-adw/runtime/dsh
       - cp -a node_modules /app/lib/dsh-adw/runtime/dsh/
       - cp package.json /app/lib/dsh-adw/runtime/dsh/

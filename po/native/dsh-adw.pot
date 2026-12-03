@@ -101,11 +101,11 @@ msgstr ""
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
-#: src/preferences/dialog.zig:91
+#: src/preferences/dialog.zig:96
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences/dialog.zig:177 src/preferences/dialog.zig:191
+#: src/preferences/dialog.zig:182 src/preferences/dialog.zig:196
 msgid "Could not save the startup settings."
 msgstr ""
 
