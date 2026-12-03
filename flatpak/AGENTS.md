@@ -1,0 +1,47 @@
+# flatpak
+
+## 1. Overview
+
+The Flatpak manifest and the npm sources that let its build run offline. Read the root `AGENTS.md` first; this file covers only `flatpak/`. Nothing here is submitted to Flathub yet.
+
+```text
+flatpak/
+├── io.github.leavers.dsh-adw.yml  # the manifest: runtime, finish-args, modules
+├── package.json                    # the dsh dependency the image bundles
+├── package-lock.json               # its lock; the generator reads this
+├── node-sources.json               # generated offline sources for `npm ci`
+└── AGENTS.md                       # this file
+```
+
+## 2. Manifest rules
+
+- The image builds from `org.gnome.Platform//49` and bundles every build and run dependency: Node.js, dsh, and pnpm all end up under `/app`. There is no network access during the build.
+- The image ships Node.js and dsh under `/app/lib/dsh-adw/runtime`, so the code must keep the download path working for the plain tarball.
+- `-Dflatpak=true` is set only by this manifest and decides two facts at compile time: the sandbox hides the host `dsh`, and the image ships a runtime. `just static-check` compiles that branch.
+- Inside the image a copy under the data directory wins over `/app`, which is how `dsh` upgrades without a new release.
+- The manifest grants no filesystem access. "Open the Default dsh web" therefore needs `flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-adw` from the user; until then it stays greyed out with that command as its hint. Never add this grant to `finish-args`.
+- Once `~/.dsh` is granted, the image's own runtime runs against the host directory on a port from 13080–13179 — never 3080, which is `dsh web`'s own default and often taken.
+- An already running `dsh web` is reused by reading the URL back from the daemon log, because `/proc` inside the sandbox cannot see a host process. Do not replace that with a `/proc` scan.
+
+## 3. Regenerating sources
+
+`flatpak/node-sources.json` must be regenerated after any change to the dsh version in `package.json`:
+
+```sh
+uv tool install flatpak-node-generator
+flatpak-node-generator npm -o flatpak/node-sources.json flatpak/package-lock.json
+```
+
+`flatpak/package.json` must keep a `name` field or the generator fails.
+
+## 4. Building
+
+Build from `flatpak/` with the builder app. It only maps the system installation, so `FLATPAK_USER_DIR` must be exported inside the same shell as `flatpak-builder`, or the build fails with `org.gnome.Sdk/x86_64/49 not installed`.
+
+```sh
+flatpak run --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
+```
+
+Delete `flatpak/build-dir` (about 1.4 GB) afterwards; `just format-check` walks the tree and stalls on it.
+
+Check the installed image with `flatpak run io.github.leavers.dsh-adw`, and stop it with `flatpak kill io.github.leavers.dsh-adw`. `flatpak ps --columns=pid,app` lists instances; the `command` column errors.
