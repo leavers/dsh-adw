@@ -80,6 +80,12 @@ def instance(runtime: Path) -> Iterator[Popen[bytes]]:
 
 
 @pytest.fixture
+def app_log(runtime: Path) -> Path:
+    """Where the app fixture writes stderr; a failing test prints it."""
+    return runtime / "app.log"
+
+
+@pytest.fixture
 def bus(instance: Popen[bytes]):
     """The accessibility bus, with the app registered on it."""
     _, accessible = connect()
