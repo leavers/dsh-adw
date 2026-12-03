@@ -1,0 +1,113 @@
+id: io.github.leavers.dsh-adw
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+command: dsh-adw
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.node26
+  - org.freedesktop.Sdk.Extension.ziglang
+finish-args:
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --talk-name=org.kde.StatusNotifierWatcher
+build-options:
+  append-path: /usr/lib/sdk/node26/bin:/usr/lib/sdk/ziglang
+  env:
+    npm_config_nodedir: /usr/lib/sdk/node26
+modules:
+  # Runtime the application starts: Node.js plus a preinstalled dsh. Both are
+  # read-only under /app, so the download path stays for the plain tarball.
+  - name: dsh-runtime-node
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/dsh-adw/runtime/node
+      - cp -a /usr/lib/sdk/node26/. /app/lib/dsh-adw/runtime/node/
+
+  - name: dsh-runtime
+    buildsystem: simple
+    build-options:
+      env:
+        npm_config_cache: /run/build/dsh-runtime/flatpak-node/npm-cache
+    build-commands:
+      - npm ci --offline --no-audit --no-fund
+      # Ship what the server reads, not what the packages were developed with:
+      # source maps, TypeScript sources and bundled tests are ~400 MB and none
+      # of them is reachable at runtime. Only the `source` export condition
+      # names a `.ts` entry point, and Node never selects it; the `.d.ts` files
+      # stay because that same condition is what tools read them through.
+      - |
+        cd node_modules
+        find . -type f -name '*.map' -delete
+        find . -type f -name '*.md' ! -iname 'license*' ! -iname 'copying*' \
+          ! -iname 'notice*' -delete
+        find . -type f \( -name '*.ts' -o -name '*.mts' -o -name '*.cts' \) \
+          ! -name '*.d.ts' ! -name '*.d.mts' ! -name '*.d.cts' -delete
+        find . -type d \( -name test -o -name tests -o -name __tests__ \
+          -o -name docs \) -prune -exec rm -rf {} +
+      - mkdir -p /app/lib/dsh-adw/runtime/dsh
+      - cp -a node_modules /app/lib/dsh-adw/runtime/dsh/
+      - cp package.json /app/lib/dsh-adw/runtime/dsh/
+    sources:
+      - type: file
+        path: package.json
+      - type: file
+        path: package-lock.json
+      - node-sources.json
+
+  # `dsh plugin` shells out to pnpm, which neither dsh nor the Node extension
+  # carries. The wrapper reaches the runtime Node.js that ships next to it.
+  - name: pnpm
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/share/pnpm /app/bin
+      - cp -a pnpm/. /app/share/pnpm/
+      - |
+        printf '#!/bin/sh\n' > /app/bin/pnpm
+        printf 'exec /app/lib/dsh-adw/runtime/node/bin/node ' >> /app/bin/pnpm
+        printf '/app/share/pnpm/bin/pnpm.cjs "$@"\n' >> /app/bin/pnpm
+        chmod 755 /app/bin/pnpm
+        ln -s pnpm /app/bin/pnpx
+    sources:
+      - type: archive
+        url: https://registry.npmjs.org/pnpm/-/pnpm-10.34.9.tgz
+        sha256: 7e8a946108e7baab119e51d27c24d6178b46545422643dbc91e34e2f1ee32e0f
+        strip-components: 1
+        dest: pnpm
+
+  - name: dsh-adw
+    buildsystem: simple
+    build-options:
+      env:
+        ZIG_GLOBAL_CACHE_DIR: /run/build/dsh-adw/zig-cache-global
+    build-commands:
+      - install -d "$ZIG_GLOBAL_CACHE_DIR/p"
+      - cp gobject-*.tar.gz "$ZIG_GLOBAL_CACHE_DIR/p/"
+      - |
+        cd source
+        zig build \
+          -Dflatpak=true \
+          -Dcpu=baseline \
+          -Doptimize=ReleaseSafe \
+          --prefix /app
+    sources:
+      - type: dir
+        path: ..
+        dest: source
+        skip:
+          - .git
+          - .zig-cache
+          - zig-out
+          - zig-pkg
+          - flatpak
+      # zig fetch cannot stay offline, so hand it the cached tarball instead:
+      # the file name is the hash `build.zig.zon` names.
+      - type: file
+        url: "https://github.com/ghostty-org/zig-gobject/releases/download/\
+          0.11.0-zig-0.17.0-2026-10-02-38-1/ghostty-gobject-0.11.0-zig-\
+          0.17.0-2026-10-02-38-1.tar.gz"
+        sha256: 9e25b13b759c506aca8c09640146c904499b53cda181db120d2f93bfd2209afc
+        dest-filename: >-
+          gobject-0.3.2-Skun7LuIogBbEh-6WrLeEzMaRCnOMB3eOf__RaPYSMCZ.tar.gz

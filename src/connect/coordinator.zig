@@ -172,15 +172,22 @@ pub fn userDsh() Failure!Link {
         .missing_command => return error.MissingCommand,
         .missing_home => return error.MissingDataDirectory,
     }
+    // Inside the sandbox the host process is invisible to `/proc`, but the
+    // network namespace is shared, so a listening port answers directly.
+    if (user_dsh.flatpak) {
+        if (try attachToRunning()) |link| return link;
+    }
     if (try user_dsh.findInstance(allocator)) |instance| {
         defer instance.deinit(allocator);
         const link = try attachTo(instance);
         rememberDefaultHome(instance.url);
         return link;
     }
+    const launch = try launchCommand();
+    defer launch.deinit(allocator);
     const log_path = user_dsh.logPath(allocator) catch return error.SpawnFailed;
     defer allocator.free(log_path);
-    const spawned = user_dsh.spawnDetached(allocator, log_path) catch return error.SpawnFailed;
+    const spawned = user_dsh.spawnDetached(allocator, log_path, launch) catch return error.SpawnFailed;
     const uri = waitForDaemon(log_path, spawned.pid) catch |failure| switch (failure) {
         // The process kept running but never printed its URL: locate the
         // listener it opened and mint the cookie from the shared secret.
@@ -210,6 +217,61 @@ pub fn userDsh() Failure!Link {
     daemon = spawned;
     rememberDefaultHome(uri);
     return .{ .uri = uri };
+}
+
+/// Attaches to a server this application can see without `/proc`: the daemon
+/// it started earlier (its URL is still in the log) or one the user runs on the
+/// default port. `/proc` is useless inside the sandbox, so without this every
+/// start would add another daemon on the next free port.
+fn attachToRunning() Failure!?Link {
+    const log_path = user_dsh.logPath(allocator) catch null;
+    if (log_path) |path| {
+        defer allocator.free(path);
+        if (user_dsh.readDaemonUrl(allocator, path) catch null) |found| {
+            defer allocator.free(found);
+            if (try attachToVerified(found)) |link| return link;
+        }
+    }
+    return attachToVerified("http://127.0.0.1:3080/");
+}
+
+// shortcut: a server on 3080 started with another DSH_HOME mints a cookie that
+// will not validate; `/proc` cannot tell whose it is. Revisit if that shows up.
+
+/// Attaches to `target` after confirming that it really is a `dsh web`.
+fn attachToVerified(target: [:0]const u8) Failure!?Link {
+    const result = probe.run(allocator, target, null);
+    defer result.deinit(allocator);
+    switch (result.verdict) {
+        // Already authorized: the page loads without a cookie.
+        .ok => {
+            rememberDefaultHome(target);
+            return .{ .uri = try copy(target) };
+        },
+        .auth_required => {
+            const minted = try mintFromDefaultHome(target);
+            rememberDefaultHome(target);
+            return .{ .uri = try copy(target), .cookie = minted };
+        },
+        .not_dsh_web, .offline => return null,
+    }
+}
+
+/// Picks what starts `dsh web`: the host command, or the runtime that ships in
+/// the image. The image has no `dsh` on `PATH`, so it runs the script with its
+/// own `node`, on the port range that belongs to this application.
+fn launchCommand() Failure!user_dsh.Launch {
+    if (!user_dsh.flatpak) return .{};
+    const paths = builtin_dsh.runtime(allocator) catch return error.InstallFailed;
+    defer paths.deinit(allocator);
+    const port = builtin_dsh.pickPort() orelse return error.NoFreePort;
+    return .{
+        .command = .{ .runtime = .{
+            .node = std.fmt.allocPrintSentinel(allocator, "{s}", .{paths.node}, 0) catch return error.OutOfMemory,
+            .script = std.fmt.allocPrintSentinel(allocator, "{s}", .{paths.dsh}, 0) catch return error.OutOfMemory,
+        } },
+        .port = port,
+    };
 }
 
 /// Remembers `~/.dsh` as the local target a share would forward to.

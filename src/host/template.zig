@@ -1,5 +1,6 @@
 //! GObject plumbing for widget and application subclasses: class registration,
 //! private state, Blueprint template wiring, and the dispose protocol.
+const std = @import("std");
 const gtk = @import("gtk");
 const gobject = @import("gobject");
 const names = @import("../names.zig");
@@ -91,6 +92,10 @@ pub fn Common(comptime Self: type, comptime Private: ?type) type {
         /// Returns a borrowed child declared in this widget's template.
         pub fn templateChild(self: *Self, comptime name: [:0]const u8, comptime T: type) *T {
             const child = gtk.Widget.getTemplateChild(widget(self), Self.getGObjectType(), name);
+            // Only children registered with `bindTemplateChild*` are found; a
+            // miss here means the class forgot the binding, and GTK types the
+            // lookup as non-optional, so test the address.
+            std.debug.assert(@intFromPtr(child) != 0);
             return @ptrCast(@alignCast(child));
         }
 

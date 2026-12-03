@@ -108,7 +108,7 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
           ]
         }
 
-        Adw.ActionRow {
+        Adw.ActionRow user_dsh_row {
           title: _("Open the Default dsh web");
           activatable-widget: user_dsh;
 
@@ -117,6 +117,22 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
             valign: center;
             group: manual;
             toggled => $on_mode_toggled();
+          }
+
+          [suffix]
+          Image sandbox_hint {
+            icon-name: "dialog-warning-symbolic";
+            tooltip-text: _("Grant access with: flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-adw");
+            visible: false;
+            valign: center;
+
+            styles [
+              "status-icon",
+            ]
+
+            accessibility {
+              label: _("Grant access with: flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-adw");
+            }
           }
         }
 
