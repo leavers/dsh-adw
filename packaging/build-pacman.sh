@@ -30,7 +30,7 @@ pkgdesc='DeepSeek Harness wrapped with libadwaita'
 arch=('$(pacman_arch)')
 url='https://github.com/leavers/dsh-adw'
 license=('MIT')
-depends=('gtk4' 'libadwaita>=1.7' 'webkitgtk-6.0' 'libsoup3' 'hicolor-icon-theme' 'desktop-file-utils')
+depends=('gtk4' 'libadwaita>=1.7' 'webkitgtk-6.0' 'libsoup3' 'glib-networking' 'hicolor-icon-theme' 'desktop-file-utils')
 # The tree is stripped already; makepkg's strip would rewrite it.
 options=('!strip' '!debug')
 

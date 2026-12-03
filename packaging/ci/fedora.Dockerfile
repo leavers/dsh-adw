@@ -18,9 +18,9 @@ COPY cn-mirror.sh /tmp/cn-mirror.sh
 # rpm-build are the two archive writers; cpio is rpmbuild's.
 RUN DSH_ADW_CN_MIRROR="$CN_MIRROR" sh /tmp/cn-mirror.sh apply \
     && dnf -y --setopt=install_weak_deps=False install \
-        binutils blueprint-compiler cpio dpkg gettext git gtk4-devel just \
-        libadwaita-devel libsoup3-devel pkgconf-pkg-config rpm-build tar \
-        webkitgtk6.0-devel xz \
+        binutils blueprint-compiler cpio dpkg gettext git glib-networking \
+        gtk4-devel just libadwaita-devel libsoup3-devel pkgconf-pkg-config \
+        rpm-build tar webkitgtk6.0-devel xz \
     && sh /tmp/cn-mirror.sh restore \
     && curl -fsSL --retry 3 -o /tmp/zig.tar.xz \
         "https://ziglang.org/download/${ZIG_VERSION}/zig-x86_64-linux-${ZIG_VERSION}.tar.xz" \

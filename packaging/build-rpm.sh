@@ -32,6 +32,9 @@ Requires: gtk4
 Requires: libadwaita >= 1.7
 Requires: webkitgtk6.0
 Requires: libsoup3
+# libsoup3 only recommends a TLS backend, and weak dependencies are off in
+# containers: without this the runtime download fails with NetworkFailed.
+Requires: glib-networking
 Requires: hicolor-icon-theme
 Requires: desktop-file-utils
 # strip and brp-strip would rewrite the binary that was just built, and the
