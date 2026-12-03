@@ -2,9 +2,11 @@ name: CI image
 
 # The packaging check runs in this image so every run skips the dnf install and
 # the Zig download. Rebuild only when the Dockerfile changes, or on demand.
+#
+# Every branch, not just main: the image has to exist before a pull request can
+# use it, and workflow_dispatch is unavailable until the workflow is on main.
 on:
   push:
-    branches: [main]
     paths:
       - packaging/ci/**
       - .github/workflows/ci-image.yml
