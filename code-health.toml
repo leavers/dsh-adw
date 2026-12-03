@@ -34,6 +34,8 @@ refactor = "Move the widget tree into a component (Zig class + .blp) or communic
 excludes = [
   ".agents/local/",
   ".zig-cache/",
+  "flatpak/.flatpak-builder/",
+  "flatpak/build-dir/",
   "scripts/code-health/.venv/",
   "zig-out/",
   "zig-pkg/",

@@ -96,7 +96,7 @@ format: format-zig format-blp format-py format-toml format-sh format-dockerfile
 
 # Format all Zig sources.
 format-zig:
-    zig fmt --exclude .zig-cache --exclude zig-out --exclude zig-pkg --exclude scripts/just/.venv .
+    zig fmt --exclude .zig-cache --exclude zig-out --exclude zig-pkg --exclude flatpak/build-dir --exclude flatpak/.flatpak-builder --exclude scripts/just/.venv .
 
 # Format GTK Blueprint UI files.
 format-blp:
@@ -126,7 +126,7 @@ format-check:
     #!/bin/sh
     set -eu
     failed=0
-    zig fmt --check --exclude .zig-cache --exclude zig-out --exclude zig-pkg --exclude scripts/just/.venv . || failed=1
+    zig fmt --check --exclude .zig-cache --exclude zig-out --exclude zig-pkg --exclude flatpak/build-dir --exclude flatpak/.flatpak-builder --exclude scripts/just/.venv . || failed=1
     git ls-files -z --cached --others --exclude-standard '*.blp' | xargs -0 -r blueprint-compiler format || failed=1
     uv run --locked ruff format --check tests || failed=1
     uv run --locked --directory scripts/just ruff format --check || failed=1
