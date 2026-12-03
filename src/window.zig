@@ -145,8 +145,8 @@ pub const Window = extern struct {
         const request: job.Request = switch (store.readMode()) {
             .none => return self.showInitPage(),
             .manual => .{ .manual = store.readManualUrl() },
-            // The sandbox cannot reach the host install, so start over.
-            .user_dsh => if (user_dsh.flatpak) return self.showInitPage() else .user,
+            // The sandbox reaches the host data only while `~/.dsh` is granted.
+            .user_dsh => if (user_dsh.flatpak and !user_dsh.hostAvailable()) return self.showInitPage() else .user,
             .builtin_dsh => .builtin,
         };
         job.start(self.widget(), self, request, &onStartupOutcome, null);

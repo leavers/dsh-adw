@@ -111,20 +111,6 @@ template $dsh-adw-init-page: Adw.Bin {
             }
           }
 
-          Adw.ActionRow host_dsh_row {
-            title: _("Share the dsh web of this computer");
-            subtitle: _(
-              "Run dsh web --no-open --port 3080 in a terminal outside the sandbox, then paste http://127.0.0.1:3080 above."
-            );
-            visible: false;
-
-            [prefix]
-            Image {
-              icon-name: "utilities-terminal-symbolic";
-              accessible-role: presentation;
-            }
-          }
-
           Gtk.ProgressBar builtin_progress {
             visible: false;
             valign: center;

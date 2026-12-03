@@ -21,13 +21,23 @@ pub const Prereq = enum {
 
     /// Checks for the `dsh` command and the `~/.dsh` data directory.
     pub fn check() Prereq {
-        const command = glib.findProgramInPath("dsh") orelse return .missing_command;
-        glib.free(command);
+        // The image runs its own `node` against the host data directory, so
+        // inside the sandbox only the directory has to be reachable.
+        if (!flatpak) {
+            const command = glib.findProgramInPath("dsh") orelse return .missing_command;
+            glib.free(command);
+        }
         const home = defaultHomePath();
         defer freePath(home);
         return if (glib.fileTest(home, .{ .is_dir = true }) != 0) .ready else .missing_home;
     }
 };
+
+/// Whether the default `dsh web` of this computer can be reached from here.
+/// Inside the sandbox this stays false until the user grants `~/.dsh`.
+pub fn hostAvailable() bool {
+    return Prereq.check() == .ready;
+}
 
 /// Returns `~/.dsh`, allocated with the page allocator.
 pub fn defaultHomePath() [:0]u8 {
@@ -75,6 +85,39 @@ pub const Spawned = struct {
     /// Frees the log path.
     pub fn deinit(self: Spawned, allocator: std.mem.Allocator) void {
         allocator.free(self.log_path);
+    }
+};
+
+/// How to start `dsh web` from this build.
+pub const Launch = struct {
+    /// What runs `dsh`.
+    command: Command = .path,
+    /// Port to bind. 0 lets the kernel pick: 3080 often belongs to something
+    /// else, and `dsh web` exits when its default port is taken.
+    port: u16 = 0,
+
+    /// The executable that carries the `dsh` command.
+    pub const Command = union(enum) {
+        /// `dsh` found on `PATH`.
+        path,
+        /// The runtime that ships in the image: `node` runs the dsh script.
+        runtime: struct {
+            /// `node` executable.
+            node: [:0]const u8,
+            /// `@deepseek-ai/dsh` entry script.
+            script: [:0]const u8,
+        },
+    };
+
+    /// Frees the paths of a runtime command.
+    pub fn deinit(self: Launch, allocator: std.mem.Allocator) void {
+        switch (self.command) {
+            .path => {},
+            .runtime => |runtime| {
+                allocator.free(runtime.node);
+                allocator.free(runtime.script);
+            },
+        }
     }
 };
 
@@ -364,7 +407,7 @@ pub fn readDaemonUrl(allocator: std.mem.Allocator, path: [:0]const u8) !?[:0]u8 
 }
 
 /// Starts `dsh web --no-open` in its own session, logging to `path`.
-pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8) !Spawned {
+pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8, launch: Launch) !Spawned {
     const launcher = gio.SubprocessLauncher.new(.{});
     defer gobject.Object.unref(@ptrCast(@alignCast(launcher)));
     gio.SubprocessLauncher.setStdinFilePath(launcher, "/dev/null");
@@ -377,9 +420,12 @@ pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8) !Spawned 
     // The URL is read back out of this log, so a line left by an earlier run
     // would be reported as a successful start of a server that never ran.
     if (glib.fileSetContents(path, "", 0, null) == 0) return error.SpawnFailed;
-    // Port 0 lets the kernel pick: 3080 often belongs to something else, and
-    // `dsh web` exits when its default port is taken.
-    const argv = [_]?[*:0]const u8{ "dsh", "web", "--no-open", "--port", "0", null };
+    const port_text = std.fmt.allocPrintSentinel(allocator, "{d}", .{launch.port}, 0) catch return error.OutOfMemory;
+    defer allocator.free(port_text);
+
+    var argv: [7]?[*:0]const u8 = @splat(null);
+    _ = fillArgv(launch, port_text, &argv);
+
     const process = gio.SubprocessLauncher.spawnv(launcher, @ptrCast(&argv), null) orelse return error.SpawnFailed;
     defer gobject.Object.unref(@ptrCast(@alignCast(process)));
     const identifier = gio.Subprocess.getIdentifier(process) orelse return error.SpawnFailed;
@@ -387,6 +433,47 @@ pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8) !Spawned 
         .pid = std.fmt.parseInt(i32, std.mem.span(identifier), 10) catch return error.SpawnFailed,
         .log_path = try std.fmt.allocPrintSentinel(allocator, "{s}", .{path}, 0),
     };
+}
+
+/// Fills the `dsh web` argument vector and returns the count before the null.
+fn fillArgv(launch: Launch, port: [*:0]const u8, argv: *[7]?[*:0]const u8) usize {
+    var index: usize = 0;
+    switch (launch.command) {
+        .path => {
+            argv[index] = "dsh";
+            index += 1;
+        },
+        .runtime => |runtime| {
+            argv[index] = runtime.node;
+            argv[index + 1] = runtime.script;
+            index += 2;
+        },
+    }
+    argv[index] = "web";
+    argv[index + 1] = "--no-open";
+    argv[index + 2] = "--port";
+    argv[index + 3] = port;
+    argv[index + 4] = null;
+    return index + 4;
+}
+
+test "fillArgv runs the host command or the image runtime" {
+    var buffer: [7]?[*:0]const u8 = undefined;
+    const count = fillArgv(.{}, "0", &buffer);
+    try std.testing.expectEqual(@as(usize, 5), count);
+    try std.testing.expectEqualStrings("dsh", std.mem.span(buffer[0].?));
+    try std.testing.expectEqualStrings("--port", std.mem.span(buffer[3].?));
+
+    const runtime = fillArgv(
+        .{ .command = .{ .runtime = .{ .node = "/app/node", .script = "/app/bin.js" } }, .port = 13080 },
+        "13080",
+        &buffer,
+    );
+    try std.testing.expectEqual(@as(usize, 6), runtime);
+    try std.testing.expectEqualStrings("/app/node", std.mem.span(buffer[0].?));
+    try std.testing.expectEqualStrings("/app/bin.js", std.mem.span(buffer[1].?));
+    try std.testing.expectEqualStrings("--port", std.mem.span(buffer[4].?));
+    try std.testing.expectEqualStrings("13080", std.mem.span(buffer[5].?));
 }
 
 /// Moves the daemon out of the terminal's session so it survives the client.

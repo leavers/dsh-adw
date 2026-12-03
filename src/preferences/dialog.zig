@@ -121,11 +121,12 @@ pub const PreferencesDialog = extern struct {
         data.syncing = true;
         gtk.Editable.setText(gobject.ext.as(gtk.Editable, manual_url), saved);
         data.syncing = false;
-        // The sandbox owns its own `dsh` and `~/.dsh`, so the host install is
-        // out of reach: keep the choice visible but unavailable, with a warning
-        // that says why. Only the radio is disabled, not the row, so the
-        // warning keeps its colour and its tooltip still shows.
-        if (user_dsh.flatpak) {
+        // Inside the sandbox the host install is out of reach until the user
+        // grants `~/.dsh`; then the image's own runtime runs against it. Keep
+        // the choice visible but unavailable otherwise, with a warning that
+        // says why. Only the radio is disabled, not the row, so the warning
+        // keeps its colour and its tooltip still shows.
+        if (user_dsh.flatpak and !user_dsh.hostAvailable()) {
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.user_dsh), 0);
             gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, data.sandbox_hint), 1);
             gtk.Widget.addCssClass(gobject.ext.as(gtk.Widget, data.user_dsh_row), "sandbox-blocked");
@@ -158,8 +159,8 @@ pub const PreferencesDialog = extern struct {
         data.syncing = true;
         gtk.CheckButton.setActive(switch (mode) {
             .manual => data.manual,
-            // A saved host mode cannot resolve inside the sandbox.
-            .user_dsh => if (user_dsh.flatpak) data.ask else data.user_dsh,
+            // A saved host mode only resolves once the host data is reachable.
+            .user_dsh => if (user_dsh.flatpak and !user_dsh.hostAvailable()) data.ask else data.user_dsh,
             .builtin_dsh => data.builtin_dsh,
             .none => data.ask,
         }, 1);

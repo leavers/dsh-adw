@@ -16,81 +16,88 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:336
+#: src/connect/coordinator.zig:395
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 
-#: src/connect/coordinator.zig:337
+#: src/connect/coordinator.zig:396
 msgid "That address is not a dsh web server."
 msgstr ""
 
-#: src/connect/coordinator.zig:338
+#: src/connect/coordinator.zig:397
 msgid "That address could not be reached."
 msgstr ""
 
-#: src/connect/coordinator.zig:339
+#: src/connect/coordinator.zig:398
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:340 src/connect/init_page.zig:252
+#: src/connect/coordinator.zig:399 src/connect/init_page.zig:249
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:341
+#: src/connect/coordinator.zig:400
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:342
+#: src/connect/coordinator.zig:401
 msgid "There is no free port between 13080 and 13179."
 msgstr ""
 
-#: src/connect/coordinator.zig:343
+#: src/connect/coordinator.zig:402
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:344
+#: src/connect/coordinator.zig:403
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:345
+#: src/connect/coordinator.zig:404
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:346 src/share/dialog.zig:112
+#: src/connect/coordinator.zig:405 src/share/dialog.zig:112
 #: src/share/dialog.zig:260
 msgid "Not enough memory."
 msgstr ""
 
-#: src/connect/init_page.zig:251
+#: src/connect/init_page.zig:242
 msgid "Install dsh to use this option."
 msgstr ""
 
-#: src/connect/init_page.zig:261
+#: src/connect/init_page.zig:247 src/ui/preferences-dialog.blp:125
+#: src/ui/preferences-dialog.blp:134
+msgid ""
+"Grant access with: flatpak override --user --filesystem=~/.dsh "
+"io.github.leavers.dsh-adw"
+msgstr ""
+
+#: src/connect/init_page.zig:258
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr ""
 
-#: src/connect/init_page.zig:396
+#: src/connect/init_page.zig:383
 msgid "Locating the Node.js release…"
 msgstr ""
 
-#: src/connect/init_page.zig:397
+#: src/connect/init_page.zig:384
 msgid "Downloading Node.js…"
 msgstr ""
 
-#: src/connect/init_page.zig:398
+#: src/connect/init_page.zig:385
 msgid "Unpacking Node.js…"
 msgstr ""
 
-#: src/connect/init_page.zig:399
+#: src/connect/init_page.zig:386
 msgid "Installing dsh…"
 msgstr ""
 
-#: src/connect/init_page.zig:400
+#: src/connect/init_page.zig:387
 msgid "Finishing the installation…"
 msgstr ""
 
-#: src/connect/init_page.zig:410
+#: src/connect/init_page.zig:397
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
@@ -98,7 +105,7 @@ msgstr ""
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences/dialog.zig:186 src/preferences/dialog.zig:200
+#: src/preferences/dialog.zig:187 src/preferences/dialog.zig:201
 msgid "Could not save the startup settings."
 msgstr ""
 
@@ -206,21 +213,11 @@ msgstr ""
 msgid "Run a private dsh web inside dsh-adw"
 msgstr ""
 
-#: src/ui/init-page.blp:115
-msgid "Share the dsh web of this computer"
-msgstr ""
-
-#: src/ui/init-page.blp:117
-msgid ""
-"Run dsh web --no-open --port 3080 in a terminal outside the sandbox, then "
-"paste http://127.0.0.1:3080 above."
-msgstr ""
-
-#: src/ui/init-page.blp:140
+#: src/ui/init-page.blp:126
 msgid "Set as Default"
 msgstr ""
 
-#: src/ui/init-page.blp:141
+#: src/ui/init-page.blp:127
 msgid "Open this connection automatically next time"
 msgstr ""
 
@@ -282,11 +279,6 @@ msgstr ""
 
 #: src/ui/preferences-dialog.blp:81
 msgid "A saved address may need an existing session cookie."
-msgstr ""
-
-#: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
-msgid ""
-"Unavailable inside Flatpak: reaching the host dsh needs flatpak-spawn access."
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:152
