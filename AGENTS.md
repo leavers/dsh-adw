@@ -34,7 +34,9 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── .agents/
 │   ├── docs/standards/   # tracked rules for the team
 │   └── local/            # untracked local overrides; highest priority
-├── data/                 # desktop entry, app icon, and GSettings schema installed by the build
+├── data/                 # desktop entry, metainfo, app icon, and GSettings schema
+├── flatpak/              # manifest, npm lock, and generated offline npm sources;
+│                         # see flatpak/AGENTS.md
 ├── .github/
 │   └── workflows/        # release on a version tag, runtime compatibility
 ├── po/
@@ -84,6 +86,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
   `-alpha`, `-beta`, or `-rc` in it publishes a pre-release that does not
   become `latest`; any other tag, including `-post1`, becomes the latest.
 - Do not edit `README.md` without the user's permission; it is user-facing.
+- The Flatpak image has its own rules: read [flatpak/AGENTS.md](flatpak/AGENTS.md) before changing the manifest, its npm sources, or any code that branches on `-Dflatpak=true`.
 - Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed.
 
 ## Workflow
@@ -97,6 +100,7 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 ```sh
 just build # compile and install into zig-out/
 just run # build, then run the installed binary
+just run --target flatpak # build the Flatpak image, install it, then run that
 just clean # remove .zig-cache, zig-out, and zig-pkg
 just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt
 just format-check # verify the same files without modifying them

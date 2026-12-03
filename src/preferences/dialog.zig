@@ -7,6 +7,7 @@ const gtk = @import("gtk");
 const pango = @import("pango");
 const i18n = @import("../i18n.zig");
 const settings = @import("settings.zig");
+const user_dsh = @import("../connect/user_dsh.zig");
 const template = @import("../host/template.zig");
 const UrlEntryRow = @import("../widgets/url_entry_row.zig").UrlEntryRow;
 
@@ -65,6 +66,11 @@ pub const PreferencesDialog = extern struct {
         inline for (.{ "manual", "user_dsh", "builtin_dsh", "ask", "status" }) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
+        // `getTemplateChild` only finds children this class bound, so every
+        // child `init` looks up needs its own entry.
+        inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "hide_header", "system_tray", "startup", "manual_url", "user_dsh_row", "sandbox_hint" }) |name| {
+            class.bindTemplateChild(name);
+        }
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
         class.bindTemplateCallback("on_url_changed", &onUrlChanged);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
@@ -116,6 +122,18 @@ pub const PreferencesDialog = extern struct {
         data.syncing = true;
         gtk.Editable.setText(gobject.ext.as(gtk.Editable, manual_url), saved);
         data.syncing = false;
+        // Inside the sandbox the host install is out of reach until the user
+        // grants `~/.dsh`; then the image's own runtime runs against it. Keep
+        // the choice visible but unavailable otherwise, with a warning that
+        // says why. Only the radio is disabled, not the row, so the warning
+        // keeps its colour and its tooltip still shows.
+        if (user_dsh.flatpak and !user_dsh.hostAvailable()) {
+            const user_row = C.templateChild(self, "user_dsh_row", adw.ActionRow);
+            const hint = C.templateChild(self, "sandbox_hint", gtk.Image);
+            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.user_dsh), 0);
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, hint), 1);
+            gtk.Widget.addCssClass(gobject.ext.as(gtk.Widget, user_row), "sandbox-blocked");
+        }
         self.selectMode(store.readMode());
     }
 
@@ -144,7 +162,8 @@ pub const PreferencesDialog = extern struct {
         data.syncing = true;
         gtk.CheckButton.setActive(switch (mode) {
             .manual => data.manual,
-            .user_dsh => data.user_dsh,
+            // A saved host mode only resolves once the host data is reachable.
+            .user_dsh => if (user_dsh.flatpak and !user_dsh.hostAvailable()) data.ask else data.user_dsh,
             .builtin_dsh => data.builtin_dsh,
             .none => data.ask,
         }, 1);

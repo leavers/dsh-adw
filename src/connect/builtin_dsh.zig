@@ -16,6 +16,9 @@ const last_port: u16 = 13179;
 /// Marks a runtime whose download and install both finished.
 const complete_marker = ".complete";
 
+/// Runtime that the Flatpak image ships, read-only and already installed.
+const packaged_runtime = "/app/lib/dsh-adw/runtime";
+
 /// Progress reported while preparing the runtime.
 pub const Progress = struct {
     /// Stages in the order they run.
@@ -91,24 +94,29 @@ fn dataDir(allocator: std.mem.Allocator) ![:0]u8 {
     return path;
 }
 
-/// Returns the runtime layout inside the data directory.
+/// Returns the runtime layout: the image copy when there is one, else the one
+/// installed in the data directory. The image pins `dsh`, so a data directory
+/// copy never shadows it; upgrading means a new release of the application.
 pub fn runtime(allocator: std.mem.Allocator) !Runtime {
     const base = try dataDir(allocator);
     defer allocator.free(base);
+    const root = if (user_dsh.flatpak) packaged_runtime else try std.fmt.allocPrintSentinel(
+        allocator,
+        "{s}/runtime",
+        .{base},
+        0,
+    );
+    defer if (!user_dsh.flatpak) allocator.free(root);
     return .{
-        .node = try std.fmt.allocPrintSentinel(allocator, "{s}/runtime/node/bin/node", .{base}, 0),
-        .dsh = try std.fmt.allocPrintSentinel(
-            allocator,
-            "{s}/runtime/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js",
-            .{base},
-            0,
-        ),
+        .node = try std.fmt.allocPrintSentinel(allocator, "{s}/node/bin/node", .{root}, 0),
+        .dsh = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js", .{root}, 0),
         .home = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh-home", .{base}, 0),
     };
 }
 
 /// Returns whether the runtime has been fully installed before.
 pub fn isInstalled(allocator: std.mem.Allocator) bool {
+    if (user_dsh.flatpak) return true;
     const runtime_paths = runtime(allocator) catch return false;
     defer runtime_paths.deinit(allocator);
     const base = dataDir(allocator) catch return false;
@@ -117,12 +125,14 @@ pub fn isInstalled(allocator: std.mem.Allocator) bool {
         return false;
     defer allocator.free(marker);
     return glib.fileTest(marker, .{ .exists = true }) != 0 and
-        glib.fileTest(runtime_paths.node, .{ .is_regular = true }) != 0;
+        glib.fileTest(runtime_paths.dsh, .{ .is_regular = true }) != 0;
 }
 
 /// Downloads Node.js and installs `dsh` into the data directory. Blocking, and
-/// safe to repeat after an interrupted run.
+/// safe to repeat after an interrupted run. The image ships both, so it has
+/// nothing to install: the release that carries it fixes the `dsh` version.
 pub fn install(allocator: std.mem.Allocator, reporter: Reporter) !void {
+    if (user_dsh.flatpak) return error.NotInstallable;
     const base = try dataDir(allocator);
     defer allocator.free(base);
     const runtime_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/runtime", .{base}, 0);
@@ -148,6 +158,7 @@ pub fn install(allocator: std.mem.Allocator, reporter: Reporter) !void {
 
     reporter.send(.{ .stage = .extract, .fraction = null });
     try run(allocator, &.{ "tar", "-xJf", tarball, "--strip-components=1", "-C", node_dir });
+    _ = glib.unlink(tarball);
 
     reporter.send(.{ .stage = .install, .fraction = null });
     try runNpm(allocator, node_dir, dsh_dir);
@@ -155,10 +166,9 @@ pub fn install(allocator: std.mem.Allocator, reporter: Reporter) !void {
     reporter.send(.{ .stage = .finish, .fraction = null });
     const marker = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ runtime_dir, complete_marker }, 0);
     defer allocator.free(marker);
-    if (glib.fileSetContents(marker, node_version.ptr, node_version.len, null) == 0) {
+    if (glib.fileSetContents(marker, dsh_version.ptr, dsh_version.len, null) == 0) {
         return error.WriteFailed;
     }
-    _ = glib.unlink(tarball);
 }
 
 /// Returns the Node.js archive name for the host architecture.
@@ -278,7 +288,7 @@ fn runNpm(allocator: std.mem.Allocator, node_dir: []const u8, prefix: [:0]const 
     if (gio.Subprocess.waitCheck(process, null, null) == 0) return error.CommandFailed;
 }
 
-/// Exports the bundled Node.js and the system proxy for npm.
+/// Exports the bundled Node.js, a writable npm cache, and the system proxy.
 fn setEnv(allocator: std.mem.Allocator, launcher: *gio.SubprocessLauncher, bin_dir: []const u8) void {
     const inherited = validate: {
         const current = glib.getenv("PATH");
@@ -287,6 +297,17 @@ fn setEnv(allocator: std.mem.Allocator, launcher: *gio.SubprocessLauncher, bin_d
     };
     defer allocator.free(inherited);
     gio.SubprocessLauncher.setenv(launcher, "PATH", inherited, 1);
+    // The sandbox makes $HOME read-only, so npm cannot use its default ~/.npm.
+    const cache = std.fmt.allocPrintSentinel(
+        allocator,
+        "{s}/dsh-adw/npm",
+        .{std.mem.span(glib.getUserCacheDir())},
+        0,
+    ) catch return;
+    defer allocator.free(cache);
+    if (glib.mkdirWithParents(cache, 0o700) == 0) {
+        gio.SubprocessLauncher.setenv(launcher, "npm_config_cache", cache, 1);
+    }
     const proxy = proxyUri(allocator) orelse return;
     defer allocator.free(proxy);
     for ([_][*:0]const u8{ "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy" }) |name| {

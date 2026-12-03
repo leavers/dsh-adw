@@ -16,54 +16,61 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:336
+#: src/connect/coordinator.zig:398
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 
-#: src/connect/coordinator.zig:337
+#: src/connect/coordinator.zig:399
 msgid "That address is not a dsh web server."
 msgstr ""
 
-#: src/connect/coordinator.zig:338
+#: src/connect/coordinator.zig:400
 msgid "That address could not be reached."
 msgstr ""
 
-#: src/connect/coordinator.zig:339
+#: src/connect/coordinator.zig:401
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:340 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:402 src/connect/init_page.zig:243
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:341
+#: src/connect/coordinator.zig:403
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:342
+#: src/connect/coordinator.zig:404
 msgid "There is no free port between 13080 and 13179."
 msgstr ""
 
-#: src/connect/coordinator.zig:343
+#: src/connect/coordinator.zig:405
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:344
+#: src/connect/coordinator.zig:406
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:345
+#: src/connect/coordinator.zig:407
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:346 src/share/dialog.zig:112
-#: src/share/dialog.zig:260
+#: src/connect/coordinator.zig:408 src/share/dialog.zig:108
+#: src/share/dialog.zig:256
 msgid "Not enough memory."
 msgstr ""
 
-#: src/connect/init_page.zig:242
+#: src/connect/init_page.zig:236
 msgid "Install dsh to use this option."
+msgstr ""
+
+#: src/connect/init_page.zig:241 src/ui/preferences-dialog.blp:125
+#: src/ui/preferences-dialog.blp:134
+msgid ""
+"Grant access with: flatpak override --user --filesystem=~/.dsh "
+"io.github.leavers.dsh-adw"
 msgstr ""
 
 #: src/connect/init_page.zig:252
@@ -94,39 +101,39 @@ msgstr ""
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
-#: src/preferences/dialog.zig:98
+#: src/preferences/dialog.zig:96
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences/dialog.zig:171 src/preferences/dialog.zig:185
+#: src/preferences/dialog.zig:182 src/preferences/dialog.zig:196
 msgid "Could not save the startup settings."
 msgstr ""
 
-#: src/share/dialog.zig:255
+#: src/share/dialog.zig:251
 msgid "The credentials of the local dsh web could not be read."
 msgstr ""
 
-#: src/share/dialog.zig:256
+#: src/share/dialog.zig:252
 msgid "There is no free port between 13180 and 13279."
 msgstr ""
 
-#: src/share/dialog.zig:257
+#: src/share/dialog.zig:253
 msgid "Only a local dsh web can be shared."
 msgstr ""
 
-#: src/share/dialog.zig:258
+#: src/share/dialog.zig:254
 msgid "This computer is not connected to a network."
 msgstr ""
 
-#: src/share/dialog.zig:259
+#: src/share/dialog.zig:255
 msgid "Sharing could not be started."
 msgstr ""
 
-#: src/tray.zig:447 src/ui/chrome.blp:51 src/ui/init-page.blp:19
+#: src/tray.zig:453 src/ui/chrome.blp:51 src/ui/init-page.blp:19
 msgid "Quit"
 msgstr ""
 
-#: src/tray.zig:447
+#: src/tray.zig:453
 msgid "Show Window"
 msgstr ""
 
@@ -198,19 +205,19 @@ msgstr ""
 msgid "Open the Default dsh web"
 msgstr ""
 
-#: src/ui/init-page.blp:94 src/ui/preferences-dialog.blp:124
+#: src/ui/init-page.blp:94 src/ui/preferences-dialog.blp:140
 msgid "Use the Built-in dsh web"
 msgstr ""
 
-#: src/ui/init-page.blp:95
-msgid "Install a private copy of Node.js and dsh inside dsh-adw"
-msgstr ""
-
-#: src/ui/init-page.blp:125
-msgid "Set as Default"
+#: src/ui/init-page.blp:96
+msgid "Run a private dsh web inside dsh-adw"
 msgstr ""
 
 #: src/ui/init-page.blp:126
+msgid "Set as Default"
+msgstr ""
+
+#: src/ui/init-page.blp:127
 msgid "Open this connection automatically next time"
 msgstr ""
 
@@ -274,7 +281,7 @@ msgstr ""
 msgid "A saved address may need an existing session cookie."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:136
+#: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
 msgstr ""
 
@@ -328,27 +335,27 @@ msgstr ""
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:268
+#: src/window.zig:269
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:275
+#: src/window.zig:276
 msgid "Zig GObject bindings"
 msgstr ""
 
-#: src/window.zig:319
+#: src/window.zig:328
 msgid "Stop the dsh web you started?"
 msgstr ""
 
-#: src/window.zig:320
+#: src/window.zig:329
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 
-#: src/window.zig:323
+#: src/window.zig:331
 msgid "_Keep Running"
 msgstr ""
 
-#: src/window.zig:324
+#: src/window.zig:332
 msgid "_Stop Server"
 msgstr ""

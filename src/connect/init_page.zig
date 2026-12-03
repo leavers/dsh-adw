@@ -234,7 +234,13 @@ pub const InitPage = extern struct {
         const hint: ?[:0]const u8 = switch (user_dsh.Prereq.check()) {
             .ready => null,
             .missing_command => i18n._("Install dsh to use this option."),
-            .missing_home => i18n._("There is no ~/.dsh directory yet."),
+            // The sandbox reaches the host data once the user grants it: the
+            // image then runs its own runtime against it, so no `dsh` command
+            // is needed on `PATH`.
+            .missing_home => if (user_dsh.flatpak)
+                i18n._("Grant access with: flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-adw")
+            else
+                i18n._("There is no ~/.dsh directory yet."),
         };
         gtk.Widget.setSensitive(
             gobject.ext.as(gtk.Widget, row),

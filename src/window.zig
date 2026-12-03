@@ -7,6 +7,7 @@ const gtk = @import("gtk");
 const build_options = @import("build_options");
 const actions = @import("actions.zig");
 const coordinator = @import("connect/coordinator.zig");
+const user_dsh = @import("connect/user_dsh.zig");
 const job = @import("connect/job.zig");
 const names = @import("names.zig");
 const settings = @import("preferences/settings.zig");
@@ -144,7 +145,8 @@ pub const Window = extern struct {
         const request: job.Request = switch (store.readMode()) {
             .none => return self.showInitPage(),
             .manual => .{ .manual = store.readManualUrl() },
-            .user_dsh => .user,
+            // The sandbox reaches the host data only while `~/.dsh` is granted.
+            .user_dsh => if (user_dsh.flatpak and !user_dsh.hostAvailable()) return self.showInitPage() else .user,
             .builtin_dsh => .builtin,
         };
         job.start(self.widget(), self, request, &onStartupOutcome, null);
@@ -314,16 +316,29 @@ pub const Window = extern struct {
             releaseClaim(data);
             return 0;
         }
+        // Inside the sandbox the daemon exists only for this window: the port is
+        // one we picked and only this process knows the token, so nothing else
+        // can be using it and there is nothing to confirm.
+        if (user_dsh.flatpak) {
+            coordinator.stopDaemon();
+            releaseClaim(data);
+            return 0;
+        }
         const dialog = adw.AlertDialog.new(
             i18n._("Stop the dsh web you started?"),
             i18n._("This session started a dsh web server. Closing it also stops the server."),
         );
-        defer dialog.unref();
         adw.AlertDialog.addResponse(dialog, "keep", i18n._("_Keep Running"));
         adw.AlertDialog.addResponse(dialog, "stop", i18n._("_Stop Server"));
         adw.AlertDialog.setResponseAppearance(dialog, "stop", .destructive);
         adw.AlertDialog.setDefaultResponse(dialog, "stop");
         adw.AlertDialog.setCloseResponse(dialog, "keep");
+        // Not `defer dialog.unref()`: `choose` sinks the floating reference that
+        // `new` returns into the dialog host, which then owns it. Dropping it
+        // here disposed the dialog while it was still presented and left the
+        // response callback with a freed one ("has a parent GtkWindow during
+        // dispose"), which aborted on the next type check.
+        // defer dialog.unref();
         adw.AlertDialog.choose(dialog, gobject.ext.as(gtk.Widget, window), null, &onCloseResponse, data);
         return 1;
     }
