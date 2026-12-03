@@ -15,49 +15,49 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/connect/coordinator.zig:395
+#: src/connect/coordinator.zig:398
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 
-#: src/connect/coordinator.zig:396
+#: src/connect/coordinator.zig:399
 msgid "That address is not a dsh web server."
 msgstr "That address is not a dsh web server."
 
-#: src/connect/coordinator.zig:397
+#: src/connect/coordinator.zig:400
 msgid "That address could not be reached."
 msgstr "That address could not be reached."
 
-#: src/connect/coordinator.zig:398
+#: src/connect/coordinator.zig:401
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
-#: src/connect/coordinator.zig:399 src/connect/init_page.zig:249
+#: src/connect/coordinator.zig:402 src/connect/init_page.zig:249
 msgid "There is no ~/.dsh directory yet."
 msgstr "There is no ~/.dsh directory yet."
 
-#: src/connect/coordinator.zig:400
+#: src/connect/coordinator.zig:403
 msgid "The built-in runtime does not support this processor."
 msgstr "The built-in runtime does not support this processor."
 
-#: src/connect/coordinator.zig:401
+#: src/connect/coordinator.zig:404
 msgid "There is no free port between 13080 and 13179."
 msgstr "There is no free port between 13080 and 13179."
 
-#: src/connect/coordinator.zig:402
+#: src/connect/coordinator.zig:405
 msgid "The dsh web server did not start."
 msgstr "The dsh web server did not start."
 
-#: src/connect/coordinator.zig:403
+#: src/connect/coordinator.zig:406
 msgid "The built-in runtime could not be installed."
 msgstr "The built-in runtime could not be installed."
 
-#: src/connect/coordinator.zig:404
+#: src/connect/coordinator.zig:407
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "The credentials in ~/.dsh could not be read."
 
-#: src/connect/coordinator.zig:405 src/share/dialog.zig:112
+#: src/connect/coordinator.zig:408 src/share/dialog.zig:112
 #: src/share/dialog.zig:260
 msgid "Not enough memory."
 msgstr "Not enough memory."
@@ -347,21 +347,21 @@ msgstr "DeepSeek Harness wrapped with libadwaita."
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 
-#: src/window.zig:321
+#: src/window.zig:329
 msgid "Stop the dsh web you started?"
 msgstr "Stop the dsh web you started?"
 
-#: src/window.zig:322
+#: src/window.zig:330
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 "This session started a dsh web server. Closing it also stops the server."
 
-#: src/window.zig:325
+#: src/window.zig:332
 msgid "_Keep Running"
 msgstr "_Keep Running"
 
-#: src/window.zig:326
+#: src/window.zig:333
 msgid "_Stop Server"
 msgstr "_Stop Server"
 

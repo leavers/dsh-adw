@@ -316,16 +316,26 @@ pub const Window = extern struct {
             releaseClaim(data);
             return 0;
         }
+        // Inside the sandbox the daemon exists only for this window: the port is
+        // one we picked and only this process knows the token, so nothing else
+        // can be using it and there is nothing to confirm.
+        if (user_dsh.flatpak) {
+            coordinator.stopDaemon();
+            releaseClaim(data);
+            return 0;
+        }
         const dialog = adw.AlertDialog.new(
             i18n._("Stop the dsh web you started?"),
             i18n._("This session started a dsh web server. Closing it also stops the server."),
         );
-        defer dialog.unref();
         adw.AlertDialog.addResponse(dialog, "keep", i18n._("_Keep Running"));
         adw.AlertDialog.addResponse(dialog, "stop", i18n._("_Stop Server"));
         adw.AlertDialog.setResponseAppearance(dialog, "stop", .destructive);
         adw.AlertDialog.setDefaultResponse(dialog, "stop");
         adw.AlertDialog.setCloseResponse(dialog, "keep");
+        // `choose` sinks the floating reference `new` returns into the dialog
+        // host, so this window owns nothing and must not unref: a dialog dropped
+        // while it is presented leaves the response callback with a freed one.
         adw.AlertDialog.choose(dialog, gobject.ext.as(gtk.Widget, window), null, &onCloseResponse, data);
         return 1;
     }

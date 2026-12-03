@@ -16,48 +16,48 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:395
+#: src/connect/coordinator.zig:398
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 
-#: src/connect/coordinator.zig:396
+#: src/connect/coordinator.zig:399
 msgid "That address is not a dsh web server."
 msgstr ""
 
-#: src/connect/coordinator.zig:397
+#: src/connect/coordinator.zig:400
 msgid "That address could not be reached."
 msgstr ""
 
-#: src/connect/coordinator.zig:398
+#: src/connect/coordinator.zig:401
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:399 src/connect/init_page.zig:249
+#: src/connect/coordinator.zig:402 src/connect/init_page.zig:249
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:400
+#: src/connect/coordinator.zig:403
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:401
+#: src/connect/coordinator.zig:404
 msgid "There is no free port between 13080 and 13179."
 msgstr ""
 
-#: src/connect/coordinator.zig:402
+#: src/connect/coordinator.zig:405
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:403
+#: src/connect/coordinator.zig:406
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:404
+#: src/connect/coordinator.zig:407
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:405 src/share/dialog.zig:112
+#: src/connect/coordinator.zig:408 src/share/dialog.zig:112
 #: src/share/dialog.zig:260
 msgid "Not enough memory."
 msgstr ""
@@ -343,19 +343,19 @@ msgstr ""
 msgid "Zig GObject bindings"
 msgstr ""
 
-#: src/window.zig:321
+#: src/window.zig:329
 msgid "Stop the dsh web you started?"
 msgstr ""
 
-#: src/window.zig:322
+#: src/window.zig:330
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 
-#: src/window.zig:325
+#: src/window.zig:332
 msgid "_Keep Running"
 msgstr ""
 
-#: src/window.zig:326
+#: src/window.zig:333
 msgid "_Stop Server"
 msgstr ""
