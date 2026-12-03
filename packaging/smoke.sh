@@ -45,7 +45,13 @@ in_container() {
   esac
 
   # Only these downloads take the mirror; the tests see the real sources.
-  [ -f /cn-mirror.sh ] && sh /cn-mirror.sh apply
+  # Absent in CI, where the image keeps its own sources.
+  if [ -f /cn-mirror.sh ]; then
+    sh /cn-mirror.sh apply
+    restore_sources="sh /cn-mirror.sh restore"
+  else
+    restore_sources=:
+  fi
   case $install in
     apt)
       export DEBIAN_FRONTEND=noninteractive
@@ -68,7 +74,7 @@ in_container() {
       pacman -S --noconfirm --needed weston dbus glib2 at-spi2-core >/dev/null
       ;;
   esac
-  sh /cn-mirror.sh restore
+  $restore_sources
 
   # Every test gets its own session buses, including the accessibility one.
   # -m pytest, never bin/pytest: that shebang names a path on the caller's host.

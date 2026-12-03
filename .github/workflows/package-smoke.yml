@@ -137,6 +137,14 @@ jobs:
           name: rpm
           path: /pkg/rpm
 
+      # The cache is a zstd tarball and Debian and Ubuntu do not ship the
+      # decoder, so the restores below fail without this.
+      - name: Install zstd for the cache
+        run: |
+          case "${{ matrix.install }}" in
+            apt) apt-get update -qq && apt-get install -y -qq zstd ;;
+            dnf) dnf -y -q install zstd ;;
+          esac
       # v4.3.0
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
