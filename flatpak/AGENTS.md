@@ -45,4 +45,15 @@ flatpak run --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.loca
 
 Delete `flatpak/build-dir` (about 1.4 GB) afterwards; `just format-check` walks the tree and stalls on it. Two builders must never run at once: one `Emptying app dir` deletes the other's install.
 
-Check the installed image with `flatpak run io.github.leavers.dsh-adw`, and stop it with `flatpak kill io.github.leavers.dsh-adw`. `flatpak ps --columns=pid,app` lists instances; the `command` column errors.
+## 5. Checking it without seizing the screen
+
+Never run the image on the user's desktop. `scripts/flatpak-session.sh <mode> [command]` starts a private headless GNOME Shell on its own bus and private `HOME`, links only `~/.local/share/flatpak` in, and runs the image against it. It prints the window classes and the app's CRITICAL count, and runs `command` while the app is up.
+
+```sh
+just flatpak-check # none mode: the init page, window classes, CRITICAL count
+just flatpak-check builtin-dsh 'ss -ltn | grep 1308' # drives the running app
+```
+
+The mode must be a schema value: `none`, `manual`, `user-dsh`, or `builtin-dsh`. `flatpak run` locates installations through `$HOME`, so the script links the real `~/.local/share/flatpak` instead of copying it; everything the app writes stays under the temporary `HOME`. Accessibility stays off (`GTK_A11Y=none`) because a private bus has no registry and GTK aborts without one.
+
+`flatpak ps --columns=pid,app` lists instances and `flatpak kill io.github.leavers.dsh-adw` stops one; the `command` column errors.
