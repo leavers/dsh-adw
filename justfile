@@ -14,9 +14,33 @@ default:
 build:
     zig build
 
-# Build, then run the final artifact.
-run: build
-    zig-out/bin/dsh-adw
+# Build, then run the final artifact. `--target flatpak` builds and runs the image.
+run *args:
+    #!/bin/sh
+    set -eu
+    target=host
+    while [ $# -gt 0 ]; do
+        case "$1" in
+        --target) target=${2:?--target needs host or flatpak}; shift 2 ;;
+        --target=*) target=${1#--target=}; shift ;;
+        *) target=$1; shift ;;
+        esac
+    done
+    case "$target" in
+    host)
+        zig build
+        zig-out/bin/dsh-adw
+        ;;
+    flatpak)
+        cd flatpak
+        flatpak run --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
+        flatpak run io.github.leavers.dsh-adw
+        ;;
+    *)
+        echo "unknown target: $target (expected host or flatpak)" >&2
+        exit 2
+        ;;
+    esac
 
 # Prepare offline GNOME E2E dependencies; pass --host for the local toolchain.
 e2e-prepare *args:

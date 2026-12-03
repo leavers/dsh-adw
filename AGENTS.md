@@ -100,6 +100,7 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 ```sh
 just build # compile and install into zig-out/
 just run # build, then run the installed binary
+just run --target flatpak # build the Flatpak image, install it, then run that
 just clean # remove .zig-cache, zig-out, and zig-pkg
 just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt
 just format-check # verify the same files without modifying them

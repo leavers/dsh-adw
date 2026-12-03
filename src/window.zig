@@ -333,9 +333,12 @@ pub const Window = extern struct {
         adw.AlertDialog.setResponseAppearance(dialog, "stop", .destructive);
         adw.AlertDialog.setDefaultResponse(dialog, "stop");
         adw.AlertDialog.setCloseResponse(dialog, "keep");
-        // `choose` sinks the floating reference `new` returns into the dialog
-        // host, so this window owns nothing and must not unref: a dialog dropped
-        // while it is presented leaves the response callback with a freed one.
+        // Not `defer dialog.unref()`: `choose` sinks the floating reference that
+        // `new` returns into the dialog host, which then owns it. Dropping it
+        // here disposed the dialog while it was still presented and left the
+        // response callback with a freed one ("has a parent GtkWindow during
+        // dispose"), which aborted on the next type check.
+        // defer dialog.unref();
         adw.AlertDialog.choose(dialog, gobject.ext.as(gtk.Widget, window), null, &onCloseResponse, data);
         return 1;
     }
