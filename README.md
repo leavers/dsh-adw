@@ -74,7 +74,7 @@ just build
 
 ```sh
 # Build all three packages into dist/
-just package
+just package all
 ```
 
 ```sh

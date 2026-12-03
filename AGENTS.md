@@ -36,9 +36,13 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   └── local/            # untracked local overrides; highest priority
 ├── data/                 # desktop entry, app icon, and GSettings schema installed by the build
 ├── .github/
-│   └── workflows/        # release on a version tag, runtime compatibility, packaging
+│   └── workflows/        # release on a version tag, packaging check and runtime compatibility, CI image
 ├── packaging/
-│   ├── nfpm.yaml         # one manifest for deb, rpm, and pacman
+│   ├── build-deb.sh      # write the .deb out of an install tree
+│   ├── build-rpm.sh      # write the .rpm out of an install tree
+│   ├── build-pacman.sh   # write the .pkg.tar.zst out of an install tree
+│   ├── common.sh         # version and architecture mapping shared by the three
+│   ├── ci/               # the toolchain image the packaging check runs in
 │   └── smoke.sh          # install each package on its distribution and start it
 ├── po/
 │   └── native/           # gettext template and Chinese catalog
@@ -105,8 +109,8 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 ```sh
 just build # compile and install into zig-out/
 just run # build, then run the installed binary
-just package [format] # build all three packages into dist/, or one of deb, rpm, pacman
-just package-check [format] # assert the archives carry the right files, without installing them
+just package deb [rpm|pacman|all] # build the packages into dist/<format>/, in a container when the host lacks the tool
+just package-check deb # build, then assert the archives carry the right files
 just package-smoke # install each package on its distribution and start it; slow
 just clean # remove .zig-cache, zig-out, zig-pkg, and dist
 just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt

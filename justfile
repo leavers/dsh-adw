@@ -18,132 +18,203 @@ build:
 run: build
     zig-out/bin/dsh-adw
 
-# The optional argument picks one format; it defaults to all of them.
-# Example: just package rpm
-# Build deb, rpm, and Arch Linux packages into dist/. Needs nfpm.
+# The targets say which formats to build; they are required.
+# Example: just package deb
+# Example: just package deb rpm --runtime podman
+# Build deb, rpm, and pacman packages into dist/<format>/.
 [linux]
-package format="all":
+package *args:
     #!/bin/sh
     set -eu
-    case $1 in
-        all) formats="deb rpm archlinux" ;;
-        # nfpm calls the third one archlinux; the container and the docs say pacman.
-        pacman) formats=archlinux ;;
-        deb | rpm | archlinux) formats=$1 ;;
+    targets=""
+    runtime=auto
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --runtime)
+                [ $# -ge 2 ] || { echo "--runtime needs a value" >&2; exit 1; }
+                runtime=$2
+                shift 2
+                ;;
+            --runtime=*)
+                runtime=${1#--runtime=}
+                shift
+                ;;
+            -*)
+                echo "unknown option: $1" >&2
+                exit 1
+                ;;
+            *)
+                targets="$targets $1"
+                shift
+                ;;
+        esac
+    done
+    [ -n "$targets" ] || {
+        echo "usage: just package <deb|rpm|pacman|all>... [--runtime auto|host|podman]" >&2
+        exit 1
+    }
+    case $runtime in
+        auto | host | podman) ;;
         *)
-            echo "unknown format: $1 (use all, deb, rpm, or pacman)" >&2
+            echo "unknown runtime: $runtime (use auto, host, or podman)" >&2
             exit 1
             ;;
     esac
-    version=$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' build.zig.zon)
-    [ -n "$version" ] || { echo "cannot read .version from build.zig.zon" >&2; exit 1; }
-    # Every version scheme marks a pre-release below the release and a post
-    # release above it, with its own separator: `~rc.1` / `+post1` for deb and
-    # rpm, `rc.1` / `.post1` for pacman. nfpm only rewrites the leading hyphen
-    # to `~`, which inverts `-post1`, and drops a pre-release from .PKGINFO.
-    deb_version=$(printf '%s\n' "$version" | sed 's/-post/+post/')
-    arch_version=$(printf '%s\n' "$version" | sed -e 's/-\(alpha\|beta\|rc\)/\1/' -e 's/-post/.post/')
+    formats=""
+    for target in $targets; do
+        case $target in
+            all) formats="$formats deb rpm pacman" ;;
+            deb | rpm | pacman) formats="$formats $target" ;;
+            *)
+                echo "unknown target: $target (use deb, rpm, pacman, or all)" >&2
+                exit 1
+                ;;
+        esac
+    done
+    # auto keeps the whole run on one side: a host missing one tool would
+    # otherwise build two formats there and the third somewhere else.
+    if [ "$runtime" = auto ]; then
+        runtime=host
+        for format in $formats; do
+            case $format in
+                deb) tool=dpkg-deb ;;
+                rpm) tool=rpmbuild ;;
+                pacman) tool=makepkg ;;
+            esac
+            command -v $tool >/dev/null || runtime=podman
+        done
+    fi
+    if [ "$runtime" = host ]; then
+        for format in $formats; do
+            case $format in
+                deb) tool=dpkg-deb ;;
+                rpm) tool=rpmbuild ;;
+                pacman) tool=makepkg ;;
+            esac
+            command -v $tool >/dev/null || {
+                echo "$tool is not installed; pass --runtime podman" >&2
+                exit 1
+            }
+        done
+    fi
     # A clean tree every time: the install step only adds files, so a removed
     # icon or catalog would otherwise stay behind and still be packaged.
-    rm -rf zig-out
+    rm -rf zig-out dist
     zig build -Dcpu=baseline -Doptimize=ReleaseSafe
-    # The packages land outside zig-out, which the build above just wiped.
-    rm -rf dist
     mkdir -p dist
-    # nfpm writes whole seconds into the tar header but the fractional part into
-    # .MTREE, and pacman compares the two, so every file reads as modified.
-    # Pin one whole second for the whole archive, as reproducible builds do.
-    SOURCE_DATE_EPOCH=$(find zig-out -type f -exec stat -c %Y {} + | sort -n | tail -1)
-    export SOURCE_DATE_EPOCH
     for format in $formats; do
+        out=dist/$format
+        if [ "$runtime" = host ]; then
+            sh packaging/build-$format.sh zig-out "$out"
+            continue
+        fi
+        # Each script needs the tool of its own distribution's package manager,
+        # so the container is chosen per format rather than once for the run.
         case $format in
-            archlinux) package_version=$arch_version ;;
-            *) package_version=$deb_version ;;
+            deb)
+                image=registry.fedoraproject.org/fedora:42
+                # Rootless podman maps the container's root onto the host user,
+                # so the archives come back owned by them.
+                setup='dnf -y -q install dpkg binutils'
+                build='sh packaging/build-deb.sh zig-out /dist/deb'
+                ;;
+            rpm)
+                image=registry.fedoraproject.org/fedora:42
+                setup='dnf -y -q install rpm-build binutils cpio'
+                build='sh packaging/build-rpm.sh zig-out /dist/rpm'
+                ;;
+            pacman)
+                image=archlinux:base
+                # makepkg refuses to run as root, so the container starts as
+                # root to install fakeroot, then hands a copy of the tree to a
+                # normal user. /dist has to be theirs too, or the staging
+                # directory root just created cannot be cleaned up.
+                setup='pacman -Syu --noconfirm -q fakeroot && useradd -m builder &&
+                    cp -a /src /tmp/src && chown -R builder /tmp/src /dist'
+                build='su builder -c "sh /tmp/src/packaging/build-pacman.sh /tmp/src/zig-out /dist/pacman"; chown -R 0:0 /dist'
+                ;;
         esac
-        # uname -m rather than a variable: a prebuilt binary can only be packaged
-        # for the machine that built it, so a separate label only lies.
-        DSH_ADW_VERSION=$package_version DSH_ADW_PKG_ARCH=$(uname -m) \
-            nfpm package -p $format -t dist -f packaging/nfpm.yaml
+        podman run --rm \
+            -e HOME=/tmp \
+            -e "DSH_ADW_CN_MIRROR=${DSH_ADW_CN_MIRROR:-}" \
+            -v "$PWD:/src:ro" \
+            -v "$PWD/dist:/dist" \
+            -w /src \
+            "$image" \
+            sh -c "sh /src/packaging/cn-mirror.sh apply; $setup; sh /src/packaging/cn-mirror.sh restore; $build"
     done
+    ls -l dist/*
 
-# Takes the same format argument as `package`.
-# Verify the install tree and the archives made from it, without installing.
+# Takes the same targets and --runtime arguments as `package`.
+# Verify the archives without installing them; always builds first.
 [linux]
-package-check format="all": (package format)
+package-check *args:
     #!/bin/sh
     set -eu
-    cd zig-out
-    case $1 in
-        all) formats="deb rpm archlinux" ;;
-        pacman) formats=archlinux ;;
-        deb | rpm | archlinux) formats=$1 ;;
-        *)
-            echo "unknown format: $1 (use all, deb, rpm, or pacman)" >&2
-            exit 1
-            ;;
-    esac
-    deb=""
-    rpm=""
-    arch=""
-    for want in $formats; do
-        case $want in
-            deb) deb=$(set -- ../dist/*.deb && echo "$1") ;;
-            rpm) rpm=$(set -- ../dist/*.rpm && echo "$1") ;;
-            archlinux) arch=$(set -- ../dist/*.pkg.tar.zst && echo "$1") ;;
+    # Not a dependency: `(package args)` joins the variadic arguments into one,
+    # so `--runtime` would arrive glued to the targets.
+    just --justfile "{{ justfile() }}" package "$@"
+    formats=""
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --runtime) shift 2 ;;
+            --runtime=*) shift ;;
+            all) formats="$formats deb rpm pacman"; shift ;;
+            deb | rpm | pacman)
+                formats="$formats $1"
+                shift
+                ;;
+            *) shift ;;
         esac
     done
-    for package in $deb $rpm $arch; do
-        [ -s "$package" ] || { echo "$package is missing or empty" >&2; exit 1; }
+    [ -n "$formats" ] || formats="deb rpm pacman"
+    # The three archives list their contents differently; strip the prefix each
+    # one uses so the paths compare against one list.
+    list() {
+        case $1 in
+            *.deb) ar p "$1" data.tar.xz | tar -tJf - | sed 's|^\./||' ;;
+            *.rpm)
+                if command -v rpm >/dev/null; then
+                    rpm -qlp "$1" | sed 's|^/||'
+                else
+                    bsdtar -tf "$1" | sed 's|^\./||'
+                fi
+                ;;
+            *) tar -tf "$1" ;;
+        esac
+    }
+    for format in $formats; do
+        case $format in
+            deb) pattern='dsh-adw_*.deb' ;;
+            rpm) pattern='dsh-adw-*.rpm' ;;
+            pacman) pattern='dsh-adw-*.pkg.tar.zst' ;;
+        esac
+        set -- dist/$format/$pattern
+        [ -s "$1" ] || {
+            echo "dist/$format/$pattern is missing or empty" >&2
+            exit 1
+        }
+        files=$(list "$1")
+        for path in \
+            usr/bin/dsh-adw \
+            usr/share/applications/io.github.leavers.dsh-adw.desktop \
+            usr/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml \
+            usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg \
+            usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg \
+            usr/share/locale/en/LC_MESSAGES/dsh-adw.mo \
+            usr/share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo; do
+            printf '%s\n' "$files" | grep -qx "$path" || {
+                echo "$1 lacks $path" >&2
+                exit 1
+            }
+        done
+        # The compiled schema covers every schema on the system and is unowned.
+        if printf '%s\n' "$files" | grep -q gschemas.compiled; then
+            echo "$1 ships the compiled schema" >&2
+            exit 1
+        fi
+        echo "$1 ok"
     done
-    # The install tree is shared, so asserting it once covers all three archives.
-    for path in \
-        bin/dsh-adw \
-        share/applications/io.github.leavers.dsh-adw.desktop \
-        share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml \
-        share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg \
-        share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg \
-        share/locale/en/LC_MESSAGES/dsh-adw.mo \
-        share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo; do
-        [ -f "$path" ] || { echo "$path is missing from the install tree" >&2; exit 1; }
-    done
-    # The compiled schema covers every schema on the system and is unowned, so
-    # it must stay out of the archives even though the build leaves it in the
-    # install tree for `just run`.
-    if [ -n "$arch" ]; then
-        tar -tf "$arch" | grep -q gschemas.compiled && { echo "$arch ships the compiled schema" >&2; exit 1; }
-    fi
-    if [ -n "$deb" ]; then
-        ar p "$deb" data.tar.gz | tar -tzf - | grep -q gschemas.compiled && {
-            echo "$deb ships the compiled schema" >&2
-            exit 1
-        }
-    fi
-    if [ -n "$rpm" ] && command -v rpm >/dev/null; then
-        rpm -qlp "$rpm" | grep -q gschemas.compiled && { echo "$rpm ships the compiled schema" >&2; exit 1; }
-    fi
-    # The install tree is shared, but its mapping into each archive is not.
-    # rpm is absent on an Arch host, where the recipe also runs.
-    if [ -n "$arch" ]; then
-        tar -tf "$arch" | grep -qx usr/bin/dsh-adw || { echo "$arch lacks the binary" >&2; exit 1; }
-        tar -tf "$arch" | grep -qx usr/share/applications/io.github.leavers.dsh-adw.desktop || {
-            echo "$arch put the desktop entry in the wrong place" >&2
-            exit 1
-        }
-    fi
-    if [ -n "$deb" ]; then
-        ar p "$deb" data.tar.gz | tar -tzf - | grep -qx ./usr/bin/dsh-adw || {
-            echo "$deb lacks the binary" >&2
-            exit 1
-        }
-    fi
-    if [ -n "$rpm" ] && command -v rpm >/dev/null; then
-        rpm -qlp "$rpm" | grep -qx /usr/bin/dsh-adw || { echo "$rpm lacks the binary" >&2; exit 1; }
-        rpm -qlp "$rpm" | grep -qx /usr/share/applications/io.github.leavers.dsh-adw.desktop || {
-            echo "$rpm put the desktop entry in the wrong place" >&2
-            exit 1
-        }
-    fi
-    ls ../dist
 
 # Install each package in its distribution's container and start it headless.
 # Slow, so packaging.yml runs it on dispatch only.
@@ -221,11 +292,11 @@ format-toml:
 
 # Format shell scripts and Git hooks.
 format-sh:
-    shfmt -w -i 2 -ci scripts/install.sh scripts/i18n.sh packaging/smoke.sh .githooks/pre-commit .githooks/pre-push
+    shfmt -w -i 2 -ci scripts/install.sh scripts/i18n.sh packaging/*.sh .githooks/pre-commit .githooks/pre-push
 
-# Format the E2E Dockerfile.
+# Format the E2E and CI Dockerfiles.
 format-dockerfile:
-    dockerfmt --write tests/e2e/Dockerfile
+    dockerfmt --write tests/e2e/Dockerfile packaging/ci/fedora.Dockerfile
 
 # Check Zig, Blueprint, Python, TOML, shell, and Dockerfile formatting.
 [linux]
@@ -239,8 +310,8 @@ format-check:
     uv run --locked --directory scripts/just ruff format --check || failed=1
     uv run --project scripts/code-health --frozen ruff format --check scripts/code-health/src scripts/code-health/tests || failed=1
     tombi format --check --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
-    shfmt -d -i 2 -ci scripts/install.sh scripts/i18n.sh packaging/smoke.sh .githooks/pre-commit .githooks/pre-push || failed=1
-    dockerfmt --diff tests/e2e/Dockerfile || failed=1
+    shfmt -d -i 2 -ci scripts/install.sh scripts/i18n.sh packaging/*.sh .githooks/pre-commit .githooks/pre-push || failed=1
+    dockerfmt --diff tests/e2e/Dockerfile packaging/ci/fedora.Dockerfile || failed=1
     if [ "$failed" -ne 0 ]; then
         echo "Formatting check failed. Run 'just format' to format the files." >&2
         exit 1

@@ -33,8 +33,9 @@ jobs:
       - name: Install build dependencies
         run: >
           dnf -y --setopt=install_weak_deps=False install
-          blueprint-compiler gettext git gtk4-devel libadwaita-devel
-          libsoup3-devel pkgconf-pkg-config tar webkitgtk6.0-devel xz
+          binutils blueprint-compiler cpio dpkg gettext git gtk4-devel
+          libadwaita-devel libsoup3-devel pkgconf-pkg-config rpm-build tar
+          webkitgtk6.0-devel xz
       # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Check the tag matches the manifest
@@ -73,12 +74,23 @@ jobs:
           set -eu
           archive="dsh-adw-linux-${{ matrix.arch }}.tar.gz"
           tar czf "$archive" -C stage .
+          # deb and rpm only: a pacman package cannot be installed without the
+          # pacman database, and Arch users build it from the clone anyway.
+          sh packaging/build-deb.sh stage dist/deb
+          sh packaging/build-rpm.sh stage dist/rpm
+          # install.sh fetches this next to the archive, so it stays per file.
           sha256sum "$archive" > "$archive.sha256"
+          # The packages get one list of their own.
+          (cd dist && sha256sum deb/*.deb rpm/*.rpm) > SHA256SUMS
       # v7.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: dsh-adw-linux-${{ matrix.arch }}
-          path: dsh-adw-linux-${{ matrix.arch }}.tar.gz*
+          path: |
+            dsh-adw-linux-${{ matrix.arch }}.tar.gz*
+            dist/deb/*.deb
+            dist/rpm/*.rpm
+            SHA256SUMS
           if-no-files-found: error
 
   release:
@@ -105,4 +117,5 @@ jobs:
             *) prerelease= ;;
           esac
           gh release create "$GITHUB_REF_NAME" --generate-notes $prerelease \
-            dsh-adw-linux-*.tar.gz dsh-adw-linux-*.tar.gz.sha256
+            dsh-adw-linux-*.tar.gz dsh-adw-linux-*.tar.gz.sha256 \
+            *.deb *.rpm SHA256SUMS
