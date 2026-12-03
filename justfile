@@ -34,6 +34,8 @@ run *args:
     flatpak)
         cd flatpak
         flatpak run --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
+        # `--force-clean` discards it next build, and `just format-check` walks it.
+        rm -rf build-dir
         flatpak run io.github.leavers.dsh-adw
         ;;
     *)
