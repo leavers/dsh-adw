@@ -32,5 +32,7 @@ jobs:
           set -eu
           image="ghcr.io/$OWNER/dsh-adw-ci:fedora42"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          docker build -t "$image" packaging/ci
+          # The context is packaging/, so the Dockerfile can COPY cn-mirror.sh
+          # from the directory above it.
+          docker build -f packaging/ci/fedora.Dockerfile -t "$image" packaging
           docker push "$image"
