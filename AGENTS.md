@@ -36,14 +36,16 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   └── local/            # untracked local overrides; highest priority
 ├── data/                 # desktop entry, app icon, and GSettings schema installed by the build
 ├── .github/
-│   └── workflows/        # release on a version tag, packaging check and runtime compatibility, CI image
+│   └── workflows/        # release on a version tag, package smoke test, CI image
 ├── packaging/
 │   ├── build-deb.sh      # write the .deb out of an install tree
 │   ├── build-rpm.sh      # write the .rpm out of an install tree
 │   ├── build-pacman.sh   # write the .pkg.tar.zst out of an install tree
 │   ├── common.sh         # version and architecture mapping shared by the three
 │   ├── ci/               # the toolchain image the packaging check runs in
-│   └── smoke.sh          # install each package on its distribution and start it
+│   ├── smoke/            # pytest suite: the installed app renders its web page
+│   ├── smoke-prepare.sh  # interpreter and test dependencies for the suite
+│   └── smoke.sh          # install each package on its distribution, run the suite
 ├── po/
 │   └── native/           # gettext template and Chinese catalog
 ├── scripts/
@@ -75,7 +77,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 - Keep the gobject dependency pinned to the version in `build.zig.zon`.
 - The released binary supports libadwaita 1.7 and later. Do not use newer
   Adwaita or GTK symbols without raising the floor in `README.md` and
-  `.github/workflows/compat.yml`.
+  `.github/workflows/package-smoke.yml`.
 - Release archives are built in the Fedora container from
   `.github/workflows/release.yml`, never on the release runner host, so the
   binary keeps the glibc floor it reports.
@@ -111,7 +113,7 @@ just build # compile and install into zig-out/
 just run # build, then run the installed binary
 just package deb [rpm|pacman|all] # build the packages into dist/<format>/, in a container when the host lacks the tool
 just package-check deb # build, then assert the archives carry the right files
-just package-smoke # install each package on its distribution and start it; slow
+just package-smoke # install each package and render the built-in page; slow
 just clean # remove .zig-cache, zig-out, zig-pkg, and dist
 just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt
 just format-check # verify the same files without modifying them

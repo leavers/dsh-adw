@@ -216,8 +216,8 @@ package-check *args:
         echo "$1 ok"
     done
 
-# Install each package in its distribution's container and start it headless.
-# Slow, so packaging.yml runs it on dispatch only.
+# Install each package on its distribution and render the built-in page there.
+# Slow, so package-smoke.yml runs it on pull requests only.
 [linux]
 package-smoke:
     sh packaging/smoke.sh
@@ -282,7 +282,7 @@ format-blp:
 
 # Format Python sources in the helper packages and E2E tests.
 format-py:
-    uv run --locked ruff format tests
+    uv run --locked ruff format tests packaging/smoke
     uv run --locked --directory scripts/just ruff format
     uv run --project scripts/code-health --frozen ruff format scripts/code-health/src scripts/code-health/tests
 
@@ -306,7 +306,7 @@ format-check:
     failed=0
     zig fmt --check --exclude .zig-cache --exclude zig-out --exclude zig-pkg --exclude scripts/just/.venv . || failed=1
     git ls-files -z --cached --others --exclude-standard '*.blp' | xargs -0 -r blueprint-compiler format || failed=1
-    uv run --locked ruff format --check tests || failed=1
+    uv run --locked ruff format --check tests packaging/smoke || failed=1
     uv run --locked --directory scripts/just ruff format --check || failed=1
     uv run --project scripts/code-health --frozen ruff format --check scripts/code-health/src scripts/code-health/tests || failed=1
     tombi format --check --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
@@ -319,7 +319,7 @@ format-check:
 
 # Lint Python sources and type-check the helper packages.
 check-py:
-    uv run --locked ruff check tests
+    uv run --locked ruff check tests packaging/smoke
     uv run --locked --directory scripts/just ruff check
     uv run --locked --directory scripts/just ty check
     uv run --project scripts/code-health --frozen ruff check scripts/code-health/src scripts/code-health/tests

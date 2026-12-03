@@ -33,7 +33,7 @@ jobs:
       - name: Install build dependencies
         run: >
           dnf -y --setopt=install_weak_deps=False install
-          binutils blueprint-compiler cpio dpkg gettext git gtk4-devel
+          binutils blueprint-compiler cpio dpkg gettext git gtk4-devel just
           libadwaita-devel libsoup3-devel pkgconf-pkg-config rpm-build tar
           webkitgtk6.0-devel xz
       # v7.0.1
@@ -62,22 +62,19 @@ jobs:
           mkdir -p /opt/zig
           tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
           echo /opt/zig >> "$GITHUB_PATH"
-      - name: Build
-        # baseline: the runners emit AVX-512 for the default `native` target
-        # unless the CPU is pinned, and the binary must run on any x86_64.
-        # ReleaseSafe: keep the overflow and bounds checks users hit.
-        run: zig build --prefix stage -Dcpu=baseline -Doptimize=ReleaseSafe
       - name: Test
         run: zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
       - name: Package
+        # The same command package-smoke.yml runs, so a release is built the way
+        # the pull request proved. Host runtime: this image has the tools.
+        # deb and rpm only: a pacman package cannot be installed without the
+        # pacman database, and Arch users build it from the clone.
+        run: just package deb rpm --runtime host
+      - name: Archive
         run: |
           set -eu
           archive="dsh-adw-linux-${{ matrix.arch }}.tar.gz"
-          tar czf "$archive" -C stage .
-          # deb and rpm only: a pacman package cannot be installed without the
-          # pacman database, and Arch users build it from the clone anyway.
-          sh packaging/build-deb.sh stage dist/deb
-          sh packaging/build-rpm.sh stage dist/rpm
+          tar czf "$archive" -C zig-out .
           # install.sh fetches this next to the archive, so it stays per file.
           sha256sum "$archive" > "$archive.sha256"
           # The packages get one list of their own. Named per arch: both
