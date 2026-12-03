@@ -122,12 +122,18 @@ jobs:
         with:
           persist-credentials: false
 
+      # Same layout as dist/: one directory per format. The artifact contents
+      # land directly in the given path, so each is named in full.
       # v7.0.2
       - uses: actions/download-artifact@9000827c14e5d3fb6a3d8aeadf1a9d87c9f0a5b8
         with:
-          pattern: '*'
-          path: /pkg
-          merge-multiple: true
+          name: deb
+          path: /pkg/deb
+      # v7.0.2
+      - uses: actions/download-artifact@9000827c14e5d3fb6a3d8aeadf1a9d87c9f0a5b8
+        with:
+          name: rpm
+          path: /pkg/rpm
 
       - uses: actions/cache/restore@v4
         with:
