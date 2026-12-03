@@ -19,6 +19,7 @@ flatpak/
 - The image ships Node.js and dsh under `/app/lib/dsh-adw/runtime`, so the code must keep the download path working for the plain tarball.
 - `-Dflatpak=true` is set only by this manifest and decides two facts at compile time: the sandbox hides the host `dsh`, and the image ships a runtime. `just static-check` compiles that branch.
 - Inside the image a copy under the data directory wins over `/app`, which is how `dsh` upgrades without a new release.
+- `node_modules` is trimmed before it is copied into `/app`: source maps, markdown, non-declaration TypeScript and the packages' own `test`/`docs` directories go, about 400 MB of the 640 MB. They are reachable only through the `source` export condition, which Node never selects. Keep the `*.d.ts` files and the licence files; dropping the `libreoffice-kit-wasm` assets breaks office previews, so leave them.
 - The manifest grants no filesystem access. "Open the Default dsh web" therefore needs `flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-adw` from the user; until then it stays greyed out with that command as its hint. Never add this grant to `finish-args`.
 - Once `~/.dsh` is granted, the image's own runtime runs against the host directory on a port from 13080–13179 — never 3080, which is `dsh web`'s own default and often taken.
 - An already running `dsh web` is reused by reading the URL back from the daemon log, because `/proc` inside the sandbox cannot see a host process. Do not replace that with a `/proc` scan.
@@ -42,6 +43,6 @@ Build from `flatpak/` with the builder app. It only maps the system installation
 flatpak run --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
 ```
 
-Delete `flatpak/build-dir` (about 1.4 GB) afterwards; `just format-check` walks the tree and stalls on it.
+Delete `flatpak/build-dir` (about 1.4 GB) afterwards; `just format-check` walks the tree and stalls on it. Two builders must never run at once: one `Emptying app dir` deletes the other's install.
 
 Check the installed image with `flatpak run io.github.leavers.dsh-adw`, and stop it with `flatpak kill io.github.leavers.dsh-adw`. `flatpak ps --columns=pid,app` lists instances; the `command` column errors.
