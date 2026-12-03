@@ -231,6 +231,7 @@ package-check *args:
             usr/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml \
             usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg \
             usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg \
+            usr/share/metainfo/io.github.leavers.dsh-adw.metainfo.xml \
             usr/share/locale/en/LC_MESSAGES/dsh-adw.mo \
             usr/share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo; do
             printf '%s\n' "$files" | grep -qx "$path" || {

@@ -18,6 +18,7 @@ def test_binary_reports_a_version():
 def test_desktop_entry_and_schema_are_installed():
     """The launcher and the settings schema reach the system directories."""
     assert (SHARE / f"applications/{SCHEMA}.desktop").is_file()
+    assert (SHARE / f"metainfo/{SCHEMA}.metainfo.xml").is_file()
     assert (SHARE / f"glib-2.0/schemas/{SCHEMA}.gschema.xml").is_file()
     listings = run(
         ["gsettings", "list-keys", SCHEMA], capture_output=True, text=True, check=True

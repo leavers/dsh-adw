@@ -52,6 +52,7 @@ cp -a %{_tree}/. %{buildroot}/
 %attr(644,root,root) /usr/share/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml
 %attr(644,root,root) /usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg
 %attr(644,root,root) /usr/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg
+%attr(644,root,root) /usr/share/metainfo/io.github.leavers.dsh-adw.metainfo.xml
 %attr(644,root,root) /usr/share/locale/en/LC_MESSAGES/dsh-adw.mo
 %attr(644,root,root) /usr/share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo
 EOF
