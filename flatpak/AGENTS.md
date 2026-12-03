@@ -18,7 +18,8 @@ flatpak/
 - The image builds from `org.gnome.Platform//49` and bundles every build and run dependency: Node.js, dsh, and pnpm all end up under `/app`. There is no network access during the build.
 - The image ships Node.js and dsh under `/app/lib/dsh-adw/runtime`, so the code must keep the download path working for the plain tarball.
 - `-Dflatpak=true` is set only by this manifest and decides two facts at compile time: the sandbox hides the host `dsh`, and the image ships a runtime. `just static-check` compiles that branch.
-- Inside the image a copy under the data directory wins over `/app`, which is how `dsh` upgrades without a new release.
+- The image pins `dsh`: upgrading it means a new release of the application. The data directory holds only `dsh-home`, the user's own state, and never a runtime copy that could shadow `/app`.
+- `dsh` therefore has two version numbers: this `package.json` and `dsh_version` in `src/connect/builtin_dsh.zig`. `just static-check` fails when they disagree, so change both in the same commit.
 - `node_modules` is trimmed before it is copied into `/app`: source maps, markdown, non-declaration TypeScript and the packages' own `test`/`docs` directories go, about 400 MB of the 640 MB. They are reachable only through the `source` export condition, which Node never selects. Keep the `*.d.ts` files and the licence files; dropping the `libreoffice-kit-wasm` assets breaks office previews, so leave them.
 - The manifest grants no filesystem access. "Open the Default dsh web" therefore needs `flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-adw` from the user; until then it stays greyed out with that command as its hint. Never add this grant to `finish-args`.
 - Once `~/.dsh` is granted, the image's own runtime runs against the host directory on a port from 13080–13179 — never 3080, which is `dsh web`'s own default and often taken.

@@ -94,42 +94,24 @@ fn dataDir(allocator: std.mem.Allocator) ![:0]u8 {
     return path;
 }
 
-/// Returns the runtime layout, preferring a copy in the data directory over the
-/// one in the image so `dsh` can be upgraded without a new release.
+/// Returns the runtime layout: the image copy when there is one, else the one
+/// installed in the data directory. The image pins `dsh`, so a data directory
+/// copy never shadows it; upgrading means a new release of the application.
 pub fn runtime(allocator: std.mem.Allocator) !Runtime {
     const base = try dataDir(allocator);
     defer allocator.free(base);
-    const local = try std.fmt.allocPrintSentinel(allocator, "{s}/runtime", .{base}, 0);
-    defer allocator.free(local);
-    // A plain tarball install has no image copy to fall back to.
-    const fallback = if (user_dsh.flatpak) packaged_runtime else local;
+    const root = if (user_dsh.flatpak) packaged_runtime else try std.fmt.allocPrintSentinel(
+        allocator,
+        "{s}/runtime",
+        .{base},
+        0,
+    );
+    defer if (!user_dsh.flatpak) allocator.free(root);
     return .{
-        .node = try prefer(allocator, local, fallback, "/node/bin/node"),
-        .dsh = try prefer(allocator, local, fallback, "/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"),
+        .node = try std.fmt.allocPrintSentinel(allocator, "{s}/node/bin/node", .{root}, 0),
+        .dsh = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js", .{root}, 0),
         .home = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh-home", .{base}, 0),
     };
-}
-
-/// Returns `local ++ suffix` when the file exists, else `fallback ++ suffix`.
-fn prefer(
-    allocator: std.mem.Allocator,
-    local: []const u8,
-    fallback: []const u8,
-    suffix: []const u8,
-) ![:0]u8 {
-    const candidate = try std.fmt.allocPrintSentinel(allocator, "{s}{s}", .{ local, suffix }, 0);
-    if (glib.fileTest(candidate, .{ .is_regular = true }) != 0) return candidate;
-    allocator.free(candidate);
-    return std.fmt.allocPrintSentinel(allocator, "{s}{s}", .{ fallback, suffix }, 0);
-}
-
-test "prefer uses the local file only when it exists" {
-    const present = try prefer(std.testing.allocator, "/proc/self", "/nonexistent", "/exe");
-    defer std.testing.allocator.free(present);
-    try std.testing.expectEqualStrings("/proc/self/exe", present);
-    const absent = try prefer(std.testing.allocator, "/proc/self", "/nonexistent", "/missing");
-    defer std.testing.allocator.free(absent);
-    try std.testing.expectEqualStrings("/nonexistent/missing", absent);
 }
 
 /// Returns whether the runtime has been fully installed before.
@@ -147,42 +129,36 @@ pub fn isInstalled(allocator: std.mem.Allocator) bool {
 }
 
 /// Downloads Node.js and installs `dsh` into the data directory. Blocking, and
-/// safe to repeat after an interrupted run. When the image ships Node.js, only
-/// `dsh` is fetched, which upgrades over the bundled copy.
+/// safe to repeat after an interrupted run. The image ships both, so it has
+/// nothing to install: the release that carries it fixes the `dsh` version.
 pub fn install(allocator: std.mem.Allocator, reporter: Reporter) !void {
+    if (user_dsh.flatpak) return error.NotInstallable;
     const base = try dataDir(allocator);
     defer allocator.free(base);
     const runtime_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/runtime", .{base}, 0);
     defer allocator.free(runtime_dir);
-    const node_dir = if (user_dsh.flatpak) packaged_runtime ++ "/node" else try std.fmt.allocPrintSentinel(
-        allocator,
-        "{s}/node",
-        .{runtime_dir},
-        0,
-    );
-    defer if (!user_dsh.flatpak) allocator.free(node_dir);
+    const node_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/node", .{runtime_dir}, 0);
+    defer allocator.free(node_dir);
     const dsh_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh", .{runtime_dir}, 0);
     defer allocator.free(dsh_dir);
     for ([_][:0]const u8{ runtime_dir, node_dir, dsh_dir }) |path| {
         if (glib.mkdirWithParents(path, 0o700) != 0) return error.DirectoryCreateFailed;
     }
 
-    if (!user_dsh.flatpak) {
-        reporter.send(.{ .stage = .resolve, .fraction = null });
-        const archive = try archiveName(allocator);
-        defer allocator.free(archive);
-        const expected = try fetchChecksum(allocator, archive);
-        defer allocator.free(expected);
+    reporter.send(.{ .stage = .resolve, .fraction = null });
+    const archive = try archiveName(allocator);
+    defer allocator.free(archive);
+    const expected = try fetchChecksum(allocator, archive);
+    defer allocator.free(expected);
 
-        reporter.send(.{ .stage = .download, .fraction = null });
-        const tarball = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ runtime_dir, archive }, 0);
-        defer allocator.free(tarball);
-        try download(allocator, archive, tarball, expected);
+    reporter.send(.{ .stage = .download, .fraction = null });
+    const tarball = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ runtime_dir, archive }, 0);
+    defer allocator.free(tarball);
+    try download(allocator, archive, tarball, expected);
 
-        reporter.send(.{ .stage = .extract, .fraction = null });
-        try run(allocator, &.{ "tar", "-xJf", tarball, "--strip-components=1", "-C", node_dir });
-        _ = glib.unlink(tarball);
-    }
+    reporter.send(.{ .stage = .extract, .fraction = null });
+    try run(allocator, &.{ "tar", "-xJf", tarball, "--strip-components=1", "-C", node_dir });
+    _ = glib.unlink(tarball);
 
     reporter.send(.{ .stage = .install, .fraction = null });
     try runNpm(allocator, node_dir, dsh_dir);

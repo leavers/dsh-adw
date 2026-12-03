@@ -151,8 +151,19 @@ check-py:
     uv run --project scripts/code-health --frozen ruff check scripts/code-health/src scripts/code-health/tests
     uv run --project scripts/code-health --frozen ty check scripts/code-health
 
+# The image's dsh and the one the tarball installer fetches must not drift apart.
+check-dsh-version:
+    #!/bin/sh
+    set -eu
+    packaged=$(sed -n 's/.*"@deepseek-ai\/dsh": "\^\{0,1\}\([^"]*\)".*/\1/p' flatpak/package.json)
+    fetched=$(sed -n 's/.*const dsh_version = "\([^"]*\)".*/\1/p' src/connect/builtin_dsh.zig)
+    if [ -z "$packaged" ] || [ "$packaged" != "$fetched" ]; then
+        echo "dsh version drift: package.json has '$packaged', builtin_dsh.zig has '$fetched'" >&2
+        exit 1
+    fi
+
 # Run static checks across Python packages and Zig sources.
-static-check: check-py
+static-check: check-py check-dsh-version
     zig build
     zig build test
     zig build -Dflatpak=true --prefix /tmp/dsh-adw-flatpak-check
