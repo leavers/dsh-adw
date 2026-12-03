@@ -8,6 +8,9 @@ on:
 
 permissions:
   contents: read
+  # The job container is a private GHCR package; without this the pull fails
+  # with "manifest unknown".
+  packages: read
 
 jobs:
   package:
