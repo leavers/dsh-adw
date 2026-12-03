@@ -41,10 +41,6 @@ pub const PreferencesDialog = extern struct {
         manual: *gtk.CheckButton = undefined,
         /// Radio choosing the user's own `dsh web`.
         user_dsh: *gtk.CheckButton = undefined,
-        /// Row holding `user_dsh`, dimmed inside the Flatpak sandbox.
-        user_dsh_row: *adw.ActionRow = undefined,
-        /// Warning shown beside `user_dsh` inside the Flatpak sandbox.
-        sandbox_hint: *gtk.Image = undefined,
         /// Radio choosing the built-in `dsh web` runtime.
         builtin_dsh: *gtk.CheckButton = undefined,
         /// Radio choosing to ask on every start.
@@ -67,7 +63,7 @@ pub const PreferencesDialog = extern struct {
         _ = UrlEntryRow.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/preferences-dialog.ui");
-        inline for (.{ "manual", "user_dsh", "user_dsh_row", "sandbox_hint", "builtin_dsh", "ask", "status" }) |name| {
+        inline for (.{ "manual", "user_dsh", "builtin_dsh", "ask", "status" }) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
@@ -127,9 +123,11 @@ pub const PreferencesDialog = extern struct {
         // says why. Only the radio is disabled, not the row, so the warning
         // keeps its colour and its tooltip still shows.
         if (user_dsh.flatpak and !user_dsh.hostAvailable()) {
+            const user_row = C.templateChild(self, "user_dsh_row", adw.ActionRow);
+            const hint = C.templateChild(self, "sandbox_hint", gtk.Image);
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.user_dsh), 0);
-            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, data.sandbox_hint), 1);
-            gtk.Widget.addCssClass(gobject.ext.as(gtk.Widget, data.user_dsh_row), "sandbox-blocked");
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, hint), 1);
+            gtk.Widget.addCssClass(gobject.ext.as(gtk.Widget, user_row), "sandbox-blocked");
         }
         self.selectMode(store.readMode());
     }
