@@ -11,3 +11,5 @@ __pycache__/
 .gtrconfig
 .flatpak-builder/
 build-dir/
+node_modules/
+pnpm-workspace.yaml

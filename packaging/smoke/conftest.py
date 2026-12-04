@@ -18,6 +18,7 @@ from a11y import app, connect, wait_for
 
 DISPLAY = "wayland-smoke"
 MODES = "io.github.leavers.dsh-adw"
+TITLE = "DeepSeek Harness"
 BUDGET = 30  # seconds for the page to render once the app is running
 
 

@@ -149,13 +149,19 @@ jobs:
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: smoke
-          key: smoke-${{ hashFiles('uv.lock') }}
+          # The prepare script is what fills this, so it belongs in the key: a
+          # changed script with an unchanged key would test the old environment.
+          key: smoke-${{ hashFiles('uv.lock', 'packaging/smoke-prepare.sh') }}
           fail-on-cache-miss: true
       # v4.3.0
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: cache/dsh-adw/runtime
-          key: runtime-${{ hashFiles('build.zig', 'build.zig.zon') }}
+          # builtin_dsh.zig holds the node and dsh versions the runtime is.
+          key: >-
+            runtime-${{ hashFiles(
+              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
+            ) }}
           fail-on-cache-miss: true
 
       - name: Install the package and run the tests

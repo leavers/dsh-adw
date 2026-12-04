@@ -14,6 +14,8 @@ fedora_mirror=https://mirrors.aliyun.com/fedora
 arch_mirror=https://mirrors.aliyun.com/archlinux
 debian_mirror=https://mirrors.tuna.tsinghua.edu.cn/debian
 debian_security_mirror=https://mirrors.tuna.tsinghua.edu.cn/debian-security
+ubuntu_mirror=https://mirrors.tuna.tsinghua.edu.cn/ubuntu
+ubuntu_security_mirror=https://mirrors.tuna.tsinghua.edu.cn/ubuntu
 # One "<saved> <original>" line per rewritten file, so restore needs no guessing.
 manifest=/tmp/cn-mirror.manifest
 
@@ -39,6 +41,14 @@ apply() {
     sed -i -e "s|http://deb.debian.org/debian-security|$debian_security_mirror|" \
       -e "s|http://deb.debian.org/debian|$debian_mirror|" \
       /etc/apt/sources.list.d/debian.sources
+  fi
+  if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+    save /etc/apt/sources.list.d/ubuntu.sources
+    # Ubuntu keeps both archives in one file, and security is a subpath here
+    # too, so it is replaced first.
+    sed -i -e "s|http://security.ubuntu.com/ubuntu|$ubuntu_security_mirror|" \
+      -e "s|http://archive.ubuntu.com/ubuntu|$ubuntu_mirror|" \
+      /etc/apt/sources.list.d/ubuntu.sources
   fi
   if [ -f /etc/pacman.d/mirrorlist ]; then
     save /etc/pacman.d/mirrorlist

@@ -4,6 +4,7 @@ set dotenv-load
 set dotenv-filename := ".agents/local/.env"
 
 forward := '"$@"'
+biome := './node_modules/.bin/biome'
 
 # List root commands.
 [default]
@@ -298,10 +299,10 @@ worktree-remove *args:
 code-health *args:
     uv run --project scripts/code-health --frozen code-health {{ forward }}
 
-# Format Zig, Blueprint, Python, TOML, shell, and Dockerfile sources.
+# Format Zig, Blueprint, Python, TOML, YAML, shell, and Dockerfile sources.
 [linux]
 [parallel]
-format: format-zig format-blp format-py format-toml format-sh format-dockerfile
+format: format-zig format-blp format-py format-toml format-yaml format-sh format-dockerfile
 
 # Format all Zig sources.
 format-zig:
@@ -321,6 +322,12 @@ format-py:
 format-toml:
     tombi format --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml
 
+# Format every tracked YAML file. Local only: prefers YAML over the flatpak
+# manifest's line breaks, so it must not rewrite that file in CI. `pnpm install`
+# once puts biome in node_modules, keeping the checkout free of a global tool.
+format-yaml:
+    {{ biome }} format --write $(git ls-files --cached --others --exclude-standard '*.yml' '*.yaml')
+
 # Format shell scripts and Git hooks.
 format-sh:
     shfmt -w -i 2 -ci scripts/install.sh scripts/i18n.sh scripts/flatpak-session.sh packaging/*.sh .githooks/pre-commit .githooks/pre-push
@@ -329,7 +336,7 @@ format-sh:
 format-dockerfile:
     dockerfmt --write tests/e2e/Dockerfile packaging/ci/fedora.Dockerfile
 
-# Check Zig, Blueprint, Python, TOML, shell, and Dockerfile formatting.
+# Check Zig, Blueprint, Python, TOML, YAML, shell, and Dockerfile formatting.
 [linux]
 format-check:
     #!/bin/sh
@@ -341,6 +348,7 @@ format-check:
     uv run --locked --directory scripts/just ruff format --check || failed=1
     uv run --project scripts/code-health --frozen ruff format --check scripts/code-health/src scripts/code-health/tests || failed=1
     tombi format --check --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
+    {{ biome }} format $(git ls-files --cached --others --exclude-standard '*.yml' '*.yaml') || failed=1
     shfmt -d -i 2 -ci scripts/install.sh scripts/i18n.sh scripts/flatpak-session.sh packaging/*.sh .githooks/pre-commit .githooks/pre-push || failed=1
     dockerfmt --diff tests/e2e/Dockerfile packaging/ci/fedora.Dockerfile || failed=1
     if [ "$failed" -ne 0 ]; then

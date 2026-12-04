@@ -56,22 +56,27 @@ in_container() {
     apt)
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -qq
-      # libglib2.0-bin is this script's gsettings, not the app's dependency.
+      # The rest is this script's, not the app's: gsettings and the a11y bus
+      # for the tests, and ca-certificates because a cold run downloads the
+      # runtime and glib-networking refuses TLS with an empty trust store.
       apt-get install -y -qq --no-install-recommends \
-        $pattern weston dbus libglib2.0-bin at-spi2-core >/dev/null
+        $pattern weston dbus libglib2.0-bin at-spi2-core \
+        ca-certificates >/dev/null
       ;;
     dnf)
       # at-spi2-core carries the accessibility bus; dbus-run-session lives in
       # dbus-daemon on Fedora and in dbus elsewhere.
       dnf -y -q --setopt=install_weak_deps=False install \
-        $pattern weston dbus-daemon glib2 at-spi2-core >/dev/null
+        $pattern weston dbus-daemon glib2 at-spi2-core \
+        ca-certificates >/dev/null
       ;;
     pacman)
       # -Syu, not -Sy: a rolling mirror drops the versions it no longer serves.
       pacman -Syu --noconfirm >/dev/null
       # -U: the package is a local file, not a repository target.
       pacman -U --noconfirm --needed $pattern >/dev/null
-      pacman -S --noconfirm --needed weston dbus glib2 at-spi2-core >/dev/null
+      pacman -S --noconfirm --needed weston dbus glib2 at-spi2-core \
+        ca-certificates >/dev/null
       ;;
   esac
   $restore_sources
@@ -113,18 +118,31 @@ if [ ! -d "$prepared/python/current" ]; then
   sh "$here/smoke-prepare.sh" "$prepared"
 fi
 
-# A warm runtime cache is optional: without it the app downloads 1.4 GB.
+# The built-in runtime, prepared the way package-smoke.yml's prepare job does
+# it. The 30 s budget measures the page, not a 1.4 GB download, so the download
+# happens here and every run afterwards starts warm.
+runtime_cache=${RUNTIME_CACHE:-$prepared/seed/dsh-adw/runtime}
+case $runtime_cache in
+  */dsh-adw/runtime) ;;
+  *)
+    echo "RUNTIME_CACHE must end in /dsh-adw/runtime: $runtime_cache" >&2
+    exit 1
+    ;;
+esac
+if [ ! -f "$runtime_cache/.complete" ]; then
+  echo "preparing the runtime in $runtime_cache"
+  XDG_DATA_HOME=${runtime_cache%/dsh-adw/runtime} zig build e2e-runtime
+fi
+
 set -- run --rm \
   -v "$here/smoke.sh:/smoke.sh:ro" \
   -v "$here/cn-mirror.sh:/cn-mirror.sh:ro" \
   -v "$here/smoke:/smoke:ro" \
   -v "$dist:/pkg:ro" \
   -v "$prepared:/opt/smoke:ro" \
+  -v "$runtime_cache:/runtime-cache:ro" \
+  -e RUNTIME_CACHE=/runtime-cache \
   -e "DSH_ADW_CN_MIRROR=${DSH_ADW_CN_MIRROR:-}"
-if [ -n "${RUNTIME_CACHE:-}" ]; then
-  # Read-write on purpose: a cold run installs straight into this directory.
-  set -- "$@" -v "$RUNTIME_CACHE:/runtime-cache" -e RUNTIME_CACHE=/runtime-cache
-fi
 
 failed=
 while IFS= read -r entry; do

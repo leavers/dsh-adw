@@ -8,8 +8,10 @@ everything here stays on AT-SPI:
     root = app(bus, "dsh-adw")
     page = wait_for(lambda: document(bus, root), "the page to render")
 
-A rendered page is what ``document`` returns: WebKit publishes a node with the
-Document interface and the size it painted.
+A rendered page is the window taking the page title: ``src/window.zig`` copies
+WebKit's title onto the window, so any document that is not the built-in page
+leaves the title alone. ``document`` below is the weaker check the same file
+offers for callers that only need "WebKit painted something".
 
 The page shows a ``Continue`` button in a preview dialog on some first runs and
 no dialog at all on others, so callers press it when it is there and skip it
@@ -118,6 +120,15 @@ def document(bus: DBusConnection, root: Node) -> Node | None:
         if DOCUMENT in interfaces(bus, node) and extents(bus, node)[2] > 0:
             return node
     return None
+
+
+def titled(bus: DBusConnection, root: Node, title: str) -> Node | None:
+    """The node the page titled itself, i.e. the window once it has a document.
+
+    ``src/window.zig`` copies the web view's title onto the window, so the
+    window name is the page title and nothing else can produce it.
+    """
+    return next((node for node in walk(bus, root) if name(bus, node) == title), None)
 
 
 def press(bus: DBusConnection, root: Node, label: str) -> bool:

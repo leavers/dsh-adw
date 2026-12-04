@@ -5,8 +5,8 @@ from subprocess import Popen
 from time import monotonic
 
 from a11y import app as application
-from a11y import document, text, wait_for
-from conftest import BUDGET
+from a11y import titled, wait_for
+from conftest import BUDGET, TITLE
 from jeepney.io.blocking import DBusConnection
 
 
@@ -16,15 +16,14 @@ def test_builtin_page_renders(
     """The web view paints the built-in page within the budget."""
     started = monotonic()
     root = wait_for(lambda: application(bus, "dsh-adw"), "dsh-adw to register")
-
-    def painted():
-        # WebKit publishes the document node as soon as it starts, so the text
-        # is what separates a rendering page from a blank one.
-        page = document(bus, root)
-        return page if page and text(bus, page).strip() else None
-
+    # The title, not just any document: WebKit's error page and a wrong URL
+    # both paint a document with text, and neither is the built-in page.
     try:
-        wait_for(painted, "the built-in page to render", timeout=BUDGET)
+        wait_for(
+            lambda: titled(bus, root, TITLE),
+            "the built-in page to render",
+            timeout=BUDGET,
+        )
     except AssertionError:
         # The app log says why no page appeared, and it is the only evidence a
         # CI run leaves behind.

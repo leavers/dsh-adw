@@ -77,18 +77,21 @@ jobs:
           tar czf "$archive" -C zig-out .
           # install.sh fetches this next to the archive, so it stays per file.
           sha256sum "$archive" > "$archive.sha256"
-          # The packages get one list of their own. Named per arch: both
-          # artifacts land in one directory, where a plain name would collide.
-          (cd dist && sha256sum deb/*.deb rpm/*.rpm) \
-            > "SHA256SUMS-${{ matrix.arch }}"
+          # Copied to the root: the upload takes the deepest directory the
+          # listed paths share, and the release publishes every file flat.
+          # The names carry the architecture, so the two matrix jobs cannot
+          # collide when the release job merges their artifacts.
+          cp dist/deb/*.deb dist/rpm/*.rpm .
+          # Named per arch: both artifacts land in one directory.
+          sha256sum *.deb *.rpm > "SHA256SUMS-${{ matrix.arch }}"
       # v7.0.2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: dsh-adw-linux-${{ matrix.arch }}
           path: |
             dsh-adw-linux-${{ matrix.arch }}.tar.gz*
-            dist/deb/*.deb
-            dist/rpm/*.rpm
+            *.deb
+            *.rpm
             SHA256SUMS-${{ matrix.arch }}
           if-no-files-found: error
 

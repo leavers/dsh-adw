@@ -67,6 +67,9 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── build.zig.zon
 ├── code-health.toml      # repository-specific code-health thresholds
 ├── justfile
+├── package.json          # local-only dev dependencies and biome config
+├── pnpm-lock.yaml
+├── pnpm-workspace.yaml
 ├── pyproject.toml        # Python test tooling and dependencies
 └── uv.lock
 ```
@@ -119,7 +122,7 @@ just package deb [rpm|pacman|all] # build the packages into dist/<format>/, in a
 just package-check deb # build, then assert the archives carry the right files
 just package-smoke # install each package and render the built-in page; slow
 just clean # remove .zig-cache, zig-out, zig-pkg, dist, and the Flatpak build trees
-just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt
+just format # format sources, scripts, YAML, and the Dockerfiles; requires dockerfmt and pnpm
 just format-check # verify the same files without modifying them
 just code-health check # run the repository structure checker
 just check-py # lint and type-check the helper packages

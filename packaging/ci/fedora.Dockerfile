@@ -1,4 +1,4 @@
-# Toolchain for packaging-check.yml, so every run skips the dnf install and the
+# Toolchain for package-smoke.yml, so every run skips the dnf install and the
 # Zig download. Rebuilt by ci-image.yml only when this file changes.
 FROM registry.fedoraproject.org/fedora:42
 
