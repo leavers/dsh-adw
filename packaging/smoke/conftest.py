@@ -36,6 +36,9 @@ def runtime(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
         "GSETTINGS_BACKEND": "keyfile",
         "GTK_A11Y": "atspi",
         "ATSPI_DBUS_IMPLEMENTATION": "dbus-daemon",
+        # A GitHub job container has no CAP_SYS_ADMIN, so bwrap cannot create
+        # the namespaces WebKit's sandbox needs and the app dies in the proxy.
+        "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS": "1",
         "WAYLAND_DISPLAY": DISPLAY,
     }
     if prepared := os.environ.get("RUNTIME_CACHE"):
