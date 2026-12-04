@@ -22,14 +22,13 @@ jobs:
     outputs:
       images: ${{ steps.matrix.outputs.images }}
     steps:
-      # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           # The packages are uploaded as artifacts; keep the token out of them.
           persist-credentials: false
 
       - name: Cache Zig
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache@v6
         with:
           path: |
             .zig-cache
@@ -43,14 +42,12 @@ jobs:
         # already runs inside the toolchain image.
         run: just package-check deb rpm --runtime host
 
-      # v7.0.2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@v7
         with:
           name: deb
           path: dist/deb
           if-no-files-found: error
-      # v7.0.2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@v7
         with:
           name: rpm
           path: dist/rpm
@@ -73,7 +70,7 @@ jobs:
     runs-on: ubuntu-26.04
     container: ghcr.io/leavers/dsh-adw-ci:fedora42
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -81,7 +78,7 @@ jobs:
         run: dnf -y -q install uv
 
       - name: Cache Zig
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache@v6
         with:
           path: |
             .zig-cache
@@ -98,13 +95,15 @@ jobs:
           zig build --fetch=all
           zig build e2e-runtime
 
-      # v4.3.0
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache/save@v6
         with:
           path: smoke
-          key: smoke-${{ hashFiles('uv.lock') }}
-      # v4.3.0
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+          # Must match the smoke job's restore key, script included.
+          key: >-
+            smoke-${{ hashFiles(
+              'uv.lock', 'packaging/smoke-prepare.sh'
+            ) }}
+      - uses: actions/cache/save@v6
         with:
           path: cache/dsh-adw/runtime
           key: runtime-${{ hashFiles('build.zig', 'build.zig.zon') }}
@@ -119,20 +118,17 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.package.outputs.images) }}
     steps:
-      # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       # Same layout as dist/: one directory per format. The artifact contents
       # land directly in the given path, so each is named in full.
-      # v8.0.2
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@v8
         with:
           name: deb
           path: /pkg/deb
-      # v8.0.2
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@v8
         with:
           name: rpm
           path: /pkg/rpm
@@ -145,16 +141,14 @@ jobs:
             apt) apt-get update -qq && apt-get install -y -qq zstd ;;
             dnf) dnf -y -q install zstd ;;
           esac
-      # v4.3.0
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache/restore@v6
         with:
           path: smoke
           # The prepare script is what fills this, so it belongs in the key: a
           # changed script with an unchanged key would test the old environment.
           key: smoke-${{ hashFiles('uv.lock', 'packaging/smoke-prepare.sh') }}
           fail-on-cache-miss: true
-      # v4.3.0
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache/restore@v6
         with:
           path: cache/dsh-adw/runtime
           # builtin_dsh.zig holds the node and dsh versions the runtime is.

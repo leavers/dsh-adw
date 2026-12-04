@@ -21,8 +21,7 @@ jobs:
     name: Push fedora42
     runs-on: ubuntu-26.04
     steps:
-      # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7
       # Plain docker: the image is a rare rebuild on one platform, so buildx and
       # its action chain would add pins without adding anything.
       - name: Build and push
