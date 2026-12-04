@@ -105,17 +105,22 @@ command -v "$runtime" >/dev/null || {
   exit 1
 }
 
-# Assemble the mounts once. A prepared interpreter and a warm runtime cache are
-# optional: without them nothing runs and the app downloads 1.4 GB.
+# The interpreter and the test dependencies are built here and mounted in: the
+# images carry neither, and installing them once per image would be slower.
+prepared=${SMOKE_PREPARED_HOST:-${XDG_CACHE_HOME:-$HOME/.cache}/dsh-adw/smoke}
+if [ ! -d "$prepared/python/current" ]; then
+  echo "preparing $prepared"
+  sh "$here/smoke-prepare.sh" "$prepared"
+fi
+
+# A warm runtime cache is optional: without it the app downloads 1.4 GB.
 set -- run --rm \
   -v "$here/smoke.sh:/smoke.sh:ro" \
   -v "$here/cn-mirror.sh:/cn-mirror.sh:ro" \
   -v "$here/smoke:/smoke:ro" \
   -v "$dist:/pkg:ro" \
+  -v "$prepared:/opt/smoke:ro" \
   -e "DSH_ADW_CN_MIRROR=${DSH_ADW_CN_MIRROR:-}"
-if [ -n "${SMOKE_PREPARED_HOST:-}" ]; then
-  set -- "$@" -v "$SMOKE_PREPARED_HOST:/opt/smoke:ro"
-fi
 if [ -n "${RUNTIME_CACHE:-}" ]; then
   # Read-write on purpose: a cold run installs straight into this directory.
   set -- "$@" -v "$RUNTIME_CACHE:/runtime-cache" -e RUNTIME_CACHE=/runtime-cache
