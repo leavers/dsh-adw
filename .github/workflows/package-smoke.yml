@@ -106,7 +106,11 @@ jobs:
       - uses: actions/cache/save@v6
         with:
           path: cache/dsh-adw/runtime
-          key: runtime-${{ hashFiles('build.zig', 'build.zig.zon') }}
+          # Same files as the smoke job's restore key, builtin_dsh.zig included.
+          key: >-
+            runtime-${{ hashFiles(
+              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
+            ) }}
 
   smoke:
     name: Install and start the package
