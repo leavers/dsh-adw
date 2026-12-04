@@ -1,0 +1,4 @@
+{"image": "debian:13", "install": "apt"}
+{"image": "ubuntu:26.10", "install": "apt"}
+{"image": "registry.fedoraproject.org/fedora:42", "install": "dnf"}
+{"image": "registry.fedoraproject.org/fedora:45", "install": "dnf"}

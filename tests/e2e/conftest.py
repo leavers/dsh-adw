@@ -155,11 +155,16 @@ def app(desktop: Desktop, tmp_path: Path, request: pytest.FixtureRequest):
         "GSETTINGS_SCHEMA_DIR": str(prefix / "share/glib-2.0/schemas"),
     }
     with ExitStack() as stack:
-        process, _ = start(stack, request.node.name, [prefix / "bin/dsh-adw"], env)
+        process, log = start(stack, request.node.name, [prefix / "bin/dsh-adw"], env)
         try:
             wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
             yield process
         finally:
+            # A critical is a call GTK or GLib refused to honour, and the widget
+            # it names keeps its wrong state without an error of its own, so the
+            # tree below can look right while the window is broken.
+            text = log_tail(log)
+            assert "CRITICAL" not in text, f"the application logged a critical:\n{text}"
             root = desktop.application()
             tree = "\n".join(
                 f"{'  ' * level}{role}: {name}"

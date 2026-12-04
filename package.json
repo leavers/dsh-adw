@@ -1,0 +1,6 @@
+{
+  "name": "dsh-adw-dev",
+  "private": true,
+  "description": "Local-only formatting tools. Nothing here is shipped or used by CI.",
+  "devDependencies": { "@biomejs/biome": "2.6.10" }
+}

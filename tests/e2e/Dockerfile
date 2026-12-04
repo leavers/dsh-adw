@@ -1,11 +1,20 @@
 FROM registry.fedoraproject.org/fedora:44@sha256:34e4a13a72b22d77fdc6c03f73a0943fa415c1414ab8e03c9a8ed27954c96a87
 
-RUN dnf -y --setopt=install_weak_deps=False install \
-    at-spi2-core blueprint-compiler bubblewrap ca-certificates curl dbus-daemon \
-    dbus-tools dejavu-sans-fonts gettext glib2-devel glibc-langpack-en gnome-shell \
-    gtk4-devel libadwaita-devel libatomic libsoup3-devel mesa-dri-drivers mutter-devkit \
-    pipewire pipewire-gstreamer pkgconf-pkg-config python3.15 tar uv webkitgtk6.0-devel \
-    wireplumber xz && dnf clean all
+# Set to 1 to download through a mirror in mainland China. The restore in the
+# same layer puts Fedora's own sources back: this image runs on GitHub.
+ARG CN_MIRROR=
+# cn-mirror.sh is the same one the packaging check and just package use.
+COPY packaging/cn-mirror.sh /tmp/cn-mirror.sh
+
+RUN DSH_ADW_CN_MIRROR="$CN_MIRROR" sh /tmp/cn-mirror.sh apply \
+    && dnf -y --setopt=install_weak_deps=False install \
+        at-spi2-core blueprint-compiler bubblewrap ca-certificates curl dbus-daemon \
+        dbus-tools dejavu-sans-fonts gettext glib2-devel glibc-langpack-en gnome-shell \
+        gtk4-devel libadwaita-devel libatomic libsoup3-devel mesa-dri-drivers mutter-devkit \
+        pipewire pipewire-gstreamer pkgconf-pkg-config python3.15 tar uv webkitgtk6.0-devel \
+        wireplumber xz \
+    && sh /tmp/cn-mirror.sh restore \
+    && dnf clean all
 
 RUN set -eu; arch=$(uname -m); case "$arch" in \
       x86_64) sha=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;; \

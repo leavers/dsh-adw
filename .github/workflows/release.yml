@@ -22,9 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             arch: x86_64
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-26.04-arm
             arch: aarch64
     runs-on: ${{ matrix.runner }}
     # Fedora 42 is the oldest release with the libadwaita 1.7 headers.
@@ -33,10 +33,10 @@ jobs:
       - name: Install build dependencies
         run: >
           dnf -y --setopt=install_weak_deps=False install
-          blueprint-compiler gettext git gtk4-devel libadwaita-devel
-          libsoup3-devel pkgconf-pkg-config tar webkitgtk6.0-devel xz
-      # v7.0.1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+          binutils blueprint-compiler cpio dpkg gettext git gtk4-devel just
+          libadwaita-devel libsoup3-devel pkgconf-pkg-config rpm-build tar
+          webkitgtk6.0-devel xz
+      - uses: actions/checkout@v7
       - name: Check the tag matches the manifest
         if: github.ref_type == 'tag'
         run: |
@@ -61,24 +61,36 @@ jobs:
           mkdir -p /opt/zig
           tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
           echo /opt/zig >> "$GITHUB_PATH"
-      - name: Build
-        # baseline: the runners emit AVX-512 for the default `native` target
-        # unless the CPU is pinned, and the binary must run on any x86_64.
-        # ReleaseSafe: keep the overflow and bounds checks users hit.
-        run: zig build --prefix stage -Dcpu=baseline -Doptimize=ReleaseSafe
       - name: Test
         run: zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
       - name: Package
+        # The same command package-smoke.yml runs, so a release is built the way
+        # the pull request proved. Host runtime: this image has the tools.
+        # deb and rpm only: a pacman package cannot be installed without the
+        # pacman database, and Arch users build it from the clone.
+        run: just package deb rpm --runtime host
+      - name: Archive
         run: |
           set -eu
           archive="dsh-adw-linux-${{ matrix.arch }}.tar.gz"
-          tar czf "$archive" -C stage .
+          tar czf "$archive" -C zig-out .
+          # install.sh fetches this next to the archive, so it stays per file.
           sha256sum "$archive" > "$archive.sha256"
-      # v7.0.2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+          # Copied to the root: the upload takes the deepest directory the
+          # listed paths share, and the release publishes every file flat.
+          # The names carry the architecture, so the two matrix jobs cannot
+          # collide when the release job merges their artifacts.
+          cp dist/deb/*.deb dist/rpm/*.rpm .
+          # Named per arch: both artifacts land in one directory.
+          sha256sum *.deb *.rpm > "SHA256SUMS-${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v7
         with:
           name: dsh-adw-linux-${{ matrix.arch }}
-          path: dsh-adw-linux-${{ matrix.arch }}.tar.gz*
+          path: |
+            dsh-adw-linux-${{ matrix.arch }}.tar.gz*
+            *.deb
+            *.rpm
+            SHA256SUMS-${{ matrix.arch }}
           if-no-files-found: error
 
   release:
@@ -86,10 +98,9 @@ jobs:
     needs: build
     # A manual dispatch has no tag, so it stops after building the archives.
     if: github.ref_type == 'tag'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
-      # v8.0.2
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
       - name: Create the release
@@ -105,4 +116,5 @@ jobs:
             *) prerelease= ;;
           esac
           gh release create "$GITHUB_REF_NAME" --generate-notes $prerelease \
-            dsh-adw-linux-*.tar.gz dsh-adw-linux-*.tar.gz.sha256
+            dsh-adw-linux-*.tar.gz dsh-adw-linux-*.tar.gz.sha256 \
+            *.deb *.rpm SHA256SUMS-*

@@ -13,13 +13,19 @@ die() {
   exit 1
 }
 
+# Removal takes the same layout and prefix as the install that created the files.
+action=install
+case ${1:-} in
+  --uninstall) action=uninstall ;;
+  --purge) action=purge ;;
+  "") ;;
+  *) die "usage: install.sh [--uninstall | --purge]" ;;
+esac
+
 # tree keeps the whole install in one directory; xdg spreads it over the
 # standard prefix directories so other tools see the files where they expect.
 case "$layout" in
-  tree)
-    app_dir=$prefix/opt/dsh-adw
-    mkdir -p "$prefix/opt"
-    ;;
+  tree) app_dir=$prefix/opt/dsh-adw ;;
   xdg) app_dir= ;;
   *) die "DSH_ADW_LAYOUT must be 'tree' or 'xdg', not '$layout'" ;;
 esac
@@ -32,6 +38,63 @@ case "$prefix" in
   *"&"*) die "DSH_ADW_PREFIX must not contain '&': $prefix" ;;
   *"\\"*) die "DSH_ADW_PREFIX must not contain '\\': $prefix" ;;
 esac
+
+# The application's own directories, wherever the prefix put the files.
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+cache_home=${XDG_CACHE_HOME:-$HOME/.cache}
+desktop=$prefix/share/applications/io.github.leavers.dsh-adw.desktop
+schemas=$prefix/share/glib-2.0/schemas
+schema=$schemas/io.github.leavers.dsh-adw.gschema.xml
+
+# Removal needs the layout and the prefix, not a download or a full runtime.
+if [ "$action" != install ]; then
+  # The tree only exists under that layout; an empty operand is an error in some rm.
+  rm -rf "$prefix/bin/dsh-adw"
+  if [ -n "$app_dir" ]; then rm -rf "$app_dir"; fi
+  rm -f "$desktop" "$schema"
+  rm -f "$prefix/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg" \
+    "$prefix/share/icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg"
+  # The catalogues live inside the tree, but beside it under the xdg layout.
+  if [ "$layout" = xdg ]; then
+    rm -f "$prefix/share/locale/en/LC_MESSAGES/dsh-adw.mo" \
+      "$prefix/share/locale/zh_CN/LC_MESSAGES/dsh-adw.mo"
+  fi
+  # The application publishes the same schema into the data home at runtime, so
+  # an install under another prefix leaves a second copy behind.
+  rm -f "$data_home/glib-2.0/schemas/io.github.leavers.dsh-adw.gschema.xml"
+  # Recompiling reads the directory that still exists; a directory we emptied
+  # would otherwise keep a cache listing a schema that is gone.
+  recompile() {
+    if [ -z "$(find "$1" -maxdepth 1 -name '*.gschema.xml' 2>/dev/null || true)" ]; then
+      rm -f "$1/gschemas.compiled"
+      return 0
+    fi
+    command -v glib-compile-schemas >/dev/null 2>&1 || return 0
+    glib-compile-schemas "$1" || true
+  }
+  recompile "$schemas"
+  recompile "$data_home/glib-2.0/schemas"
+  # Regenerate the icon cache from whatever is left, so it stops listing an
+  # icon that is gone; without the tool, only a cache we alone filled goes.
+  icons=$prefix/share/icons/hicolor
+  if [ -d "$icons" ]; then
+    if command -v gtk4-update-icon-cache >/dev/null 2>&1; then
+      gtk4-update-icon-cache -f -t "$icons" >/dev/null 2>&1 || rm -f "$icons/icon-theme.cache"
+    elif [ -z "$(find "$icons" -mindepth 2 -name '*.svg' 2>/dev/null || true)" ]; then
+      rm -f "$icons/icon-theme.cache"
+    fi
+  fi
+  # Only the user data and cache are ours alone; the settings themselves live
+  # in dconf and are left for the user to clear.
+  if [ "$action" = purge ]; then
+    rm -rf "$data_home/dsh-adw" "$cache_home/dsh-adw"
+  fi
+  echo "Removed dsh-adw from $prefix"
+  if [ "$action" = purge ]; then
+    echo "Removed $data_home/dsh-adw and $cache_home/dsh-adw"
+  fi
+  exit 0
+fi
 
 # Maps a requirement to the package that provides it, for the detected manager.
 package_of() {
@@ -146,6 +209,7 @@ schemas=$prefix/share/glib-2.0/schemas
 mkdir -p "$prefix/bin" "$prefix/share/applications" "$prefix/share/icons/hicolor/scalable/apps" "$schemas"
 
 if [ "$layout" = tree ]; then
+  mkdir -p "$prefix/opt"
   # Move the old tree aside first, so an interrupted install leaves a usable copy.
   previous=$prefix/.dsh-adw.old
   rm -rf "$previous"

@@ -12,7 +12,8 @@ from . import base
 from .base import BaseRuntime
 
 DOCKERFILE = Path("tests/e2e/Dockerfile")
-IMAGE_INPUTS = (DOCKERFILE, Path("pyproject.toml"), Path("uv.lock"))
+CN_MIRROR = Path("packaging/cn-mirror.sh")
+IMAGE_INPUTS = (DOCKERFILE, Path("pyproject.toml"), Path("uv.lock"), CN_MIRROR)
 PODMAN = ("podman", "--remote=false")
 PYTHON = "/opt/e2e-venv/bin/python"
 
@@ -129,11 +130,19 @@ class PodmanRuntime(BaseRuntime):
             context = state / "context"
             context.mkdir()
             for path in IMAGE_INPUTS:
-                shutil.copyfile(base.ROOT / path, context / path.name)
+                # Keep the relative path: the Dockerfile COPYs it by that name.
+                target = context / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(base.ROOT / path, target)
             podman(
                 "build",
                 "--layers",
                 "--pull=missing",
+                *(
+                    ("--build-arg", f"CN_MIRROR={os.environ['DSH_ADW_CN_MIRROR']}")
+                    if os.environ.get("DSH_ADW_CN_MIRROR")
+                    else ()
+                ),
                 "--tag",
                 self.image,
                 str(context),

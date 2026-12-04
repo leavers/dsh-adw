@@ -1,0 +1,171 @@
+name: Package smoke
+
+on:
+  # Only PRs: a branch without one does not need the minutes, and the push to
+  # main repeats what the merged PR already proved.
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # The job container is a private GHCR package; without this the pull fails
+  # with "manifest unknown".
+  packages: read
+
+jobs:
+  package:
+    name: Build and inspect the packages
+    # The image carries Zig, dpkg, and rpmbuild: packaging/ci/fedora.Dockerfile,
+    # rebuilt by ci-image.yml.
+    runs-on: ubuntu-26.04
+    container: ghcr.io/leavers/dsh-adw-ci:fedora42
+    outputs:
+      images: ${{ steps.matrix.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The packages are uploaded as artifacts; keep the token out of them.
+          persist-credentials: false
+
+      - name: Cache Zig
+        uses: actions/cache@v6
+        with:
+          path: |
+            .zig-cache
+            zig-pkg
+          key: zig-${{ hashFiles('build.zig', 'build.zig.zon') }}
+          restore-keys: zig-
+
+      - name: Build the packages and check the payload
+        # package-check builds first: baseline matches the release build, so the
+        # packaged binary is the users get. --runtime host because this job
+        # already runs inside the toolchain image.
+        run: just package-check deb rpm --runtime host
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: dist/deb
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rpm
+          path: dist/rpm
+          if-no-files-found: error
+
+      # A matrix entry per image, read from the file a local run uses too, so
+      # the two lists cannot drift. Each line is already one entry.
+      - name: Read the image list
+        id: matrix
+        run: |
+          printf 'images={"include":[%s]}\n' \
+            "$(paste -sd, packaging/smoke/images.jsonl)" >>"$GITHUB_OUTPUT"
+
+  # The interpreter, the test dependencies, and the built-in runtime are the
+  # same for every image, so they are prepared once and restored by each smoke
+  # job instead of downloaded four times.
+  prepare:
+    name: Prepare the shared caches
+    needs: package
+    runs-on: ubuntu-26.04
+    container: ghcr.io/leavers/dsh-adw-ci:fedora42
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        run: dnf -y -q install uv
+
+      - name: Cache Zig
+        uses: actions/cache@v6
+        with:
+          path: |
+            .zig-cache
+            zig-pkg
+          key: zig-${{ hashFiles('build.zig', 'build.zig.zon') }}
+          restore-keys: zig-
+
+      - name: Prepare the test environment
+        run: sh packaging/smoke-prepare.sh "$PWD/smoke"
+
+      - name: Install the built-in runtime
+        run: |
+          export XDG_DATA_HOME="$PWD/cache"
+          zig build --fetch=all
+          zig build e2e-runtime
+
+      - uses: actions/cache/save@v6
+        with:
+          path: smoke
+          # Must match the smoke job's restore key, script included.
+          key: >-
+            smoke-${{ hashFiles(
+              'uv.lock', 'packaging/smoke-prepare.sh'
+            ) }}
+      - uses: actions/cache/save@v6
+        with:
+          path: cache/dsh-adw/runtime
+          # Same files as the smoke job's restore key, builtin_dsh.zig included.
+          key: >-
+            runtime-${{ hashFiles(
+              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
+            ) }}
+
+  smoke:
+    name: Install and start the package
+    needs: [package, prepare]
+    runs-on: ubuntu-26.04
+    container: ${{ matrix.image }}
+    # One image failing must not hide the others: the matrix is the point.
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.package.outputs.images) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Same layout as dist/: one directory per format. The artifact contents
+      # land directly in the given path, so each is named in full.
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: /pkg/deb
+      - uses: actions/download-artifact@v8
+        with:
+          name: rpm
+          path: /pkg/rpm
+
+      # The cache is a zstd tarball and Debian and Ubuntu do not ship the
+      # decoder, so the restores below fail without this.
+      - name: Install zstd for the cache
+        run: |
+          case "${{ matrix.install }}" in
+            apt) apt-get update -qq && apt-get install -y -qq zstd ;;
+            dnf) dnf -y -q install zstd ;;
+          esac
+      - uses: actions/cache/restore@v6
+        with:
+          path: smoke
+          # The prepare script is what fills this, so it belongs in the key: a
+          # changed script with an unchanged key would test the old environment.
+          key: smoke-${{ hashFiles('uv.lock', 'packaging/smoke-prepare.sh') }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v6
+        with:
+          path: cache/dsh-adw/runtime
+          # builtin_dsh.zig holds the node and dsh versions the runtime is.
+          key: >-
+            runtime-${{ hashFiles(
+              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
+            ) }}
+          fail-on-cache-miss: true
+
+      - name: Install the package and run the tests
+        # A cache restores under the work directory, which these images mount
+        # at /__w/dsh-adw/dsh-adw; smoke.sh reads the absolute path.
+        run: sh packaging/smoke.sh "${{ matrix.install }}" /pkg
+        env:
+          SMOKE_PREPARED: ${{ github.workspace }}/smoke
+          RUNTIME_CACHE: ${{ github.workspace }}/cache/dsh-adw/runtime

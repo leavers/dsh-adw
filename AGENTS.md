@@ -38,14 +38,23 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── flatpak/              # manifest, npm lock, and generated offline npm sources;
 │                         # see flatpak/AGENTS.md
 ├── .github/
-│   └── workflows/        # release on a version tag, runtime compatibility
+│   └── workflows/        # release on a version tag, package smoke test, CI image
+├── packaging/
+│   ├── build-deb.sh      # write the .deb out of an install tree
+│   ├── build-rpm.sh      # write the .rpm out of an install tree
+│   ├── build-pacman.sh   # write the .pkg.tar.zst out of an install tree
+│   ├── common.sh         # version and architecture mapping shared by the three
+│   ├── ci/               # the toolchain image the packaging check runs in
+│   ├── smoke/            # pytest suite: the installed app renders its web page
+│   ├── smoke-prepare.sh  # interpreter and test dependencies for the suite
+│   └── smoke.sh          # install each package on its distribution, run the suite
 ├── po/
 │   └── native/           # gettext template and Chinese catalog
 ├── scripts/
 │   ├── code-health/      # vendored repository structure checker
 │   ├── just/             # Python worktree helper used by the justfile
 │   ├── i18n.sh           # extract and check native catalogs
-│   └── install.sh        # install a release archive into ~/.local/opt
+│   └── install.sh        # install, uninstall, or purge a release archive under ~/.local
 ├── src/                  # Zig sources and Blueprint templates
 ├── tests/                # Python end-to-end tests
 ├── .gitignore
@@ -58,6 +67,9 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── build.zig.zon
 ├── code-health.toml      # repository-specific code-health thresholds
 ├── justfile
+├── package.json          # local-only dev dependencies and biome config
+├── pnpm-lock.yaml
+├── pnpm-workspace.yaml
 ├── pyproject.toml        # Python test tooling and dependencies
 └── uv.lock
 ```
@@ -70,7 +82,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 - Keep the gobject dependency pinned to the version in `build.zig.zon`.
 - The released binary supports libadwaita 1.7 and later. Do not use newer
   Adwaita or GTK symbols without raising the floor in `README.md` and
-  `.github/workflows/compat.yml`.
+  `.github/workflows/package-smoke.yml`.
 - Release archives are built in the Fedora container from
   `.github/workflows/release.yml`, never on the release runner host, so the
   binary keeps the glibc floor it reports.
@@ -81,6 +93,11 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
   tree) and `xdg` (a real binary in `bin/`, data under `share/`). Any code
   that derives the install prefix from `/proc/self/exe` must work for both, so
   the executable is never a symlink in the `xdg` layout.
+- The same script removes an install: `--uninstall` deletes every file it
+  wrote, `--purge` also deletes `$XDG_DATA_HOME/dsh-adw` and
+  `$XDG_CACHE_HOME/dsh-adw`. Both honour `DSH_ADW_LAYOUT` and
+  `DSH_ADW_PREFIX`, so they must stay in step with the install paths, and
+  they never touch dconf: the settings are the user's.
 - A release tag must match `.version` in `build.zig.zon`, and both change in
   the same commit. The release workflow fails when they disagree. A tag with
   `-alpha`, `-beta`, or `-rc` in it publishes a pre-release that does not
@@ -101,8 +118,11 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 just build # compile and install into zig-out/
 just run # build, then run the installed binary
 just run --target flatpak # build the Flatpak image, install it, then run that
-just clean # remove .zig-cache, zig-out, and zig-pkg
-just format # format sources, scripts, and the E2E Dockerfile; requires dockerfmt
+just package deb [rpm|pacman|all] # build the packages into dist/<format>/, in a container when the host lacks the tool
+just package-check deb # build, then assert the archives carry the right files
+just package-smoke # install each package and render the built-in page; slow
+just clean # remove .zig-cache, zig-out, zig-pkg, dist, and the Flatpak build trees
+just format # format sources, scripts, YAML, and the Dockerfiles; requires dockerfmt and pnpm
 just format-check # verify the same files without modifying them
 just code-health check # run the repository structure checker
 just check-py # lint and type-check the helper packages

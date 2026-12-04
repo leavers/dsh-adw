@@ -6,6 +6,7 @@ const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
 const actions = @import("actions.zig");
+const build_options = @import("build_options");
 const coordinator = @import("connect/coordinator.zig");
 const names = @import("names.zig");
 const settings = @import("preferences/settings.zig");
@@ -18,6 +19,7 @@ const resources = @import("native_resources");
 
 const choose_option = "choose";
 const new_window_option = "new-window";
+const version_option = "version";
 
 const reload_accels = [_]?[*:0]const u8{ "F5", null };
 const bypass_cache_accels = [_]?[*:0]const u8{ "<Control>F5", null };
@@ -74,6 +76,7 @@ pub const Application = extern struct {
         gio.Application.virtual_methods.startup.implement(class, &startup);
         gio.Application.virtual_methods.activate.implement(class, &activate);
         gio.Application.virtual_methods.command_line.implement(class, &commandLine);
+        gio.Application.virtual_methods.handle_local_options.implement(class, &handleLocalOptions);
         gio.Application.virtual_methods.shutdown.implement(class, &shutdown);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
@@ -103,6 +106,15 @@ pub const Application = extern struct {
             .{},
             .none,
             "Open a new window instead of reusing the active one",
+            null,
+        );
+        gio.Application.addMainOption(
+            app,
+            version_option,
+            'V',
+            .{},
+            .none,
+            "Print the version and exit",
             null,
         );
     }
@@ -146,6 +158,17 @@ pub const Application = extern struct {
     fn addIconResourcePath() void {
         const display = gdk.Display.getDefault() orelse return;
         gtk.IconTheme.addResourcePath(gtk.IconTheme.getForDisplay(display), names.resource_icons_path);
+    }
+
+    /// Answers `--version` before GTK starts, so it works without a display.
+    fn handleLocalOptions(self: *Self, options: *glib.VariantDict) callconv(.c) c_int {
+        _ = self;
+        if (glib.VariantDict.lookupValue(options, version_option, null) == null) {
+            // -1 leaves the options for GApplication, which then activates.
+            return -1;
+        }
+        glib.print("dsh-adw %s\n", build_options.version.ptr);
+        return 0;
     }
 
     /// Presents the window for a plain activation.

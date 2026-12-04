@@ -1,6 +1,7 @@
 .zig-cache/
 zig-out/
 zig-pkg/
+dist/
 *.o
 .agents/local/
 .venv/
@@ -10,3 +11,5 @@ __pycache__/
 .gtrconfig
 .flatpak-builder/
 build-dir/
+node_modules/
+pnpm-workspace.yaml
