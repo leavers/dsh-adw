@@ -34,7 +34,9 @@ run *args:
         ;;
     flatpak)
         cd flatpak
-        flatpak run --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
+        # FLATPAK_BINARY=flatpak: the builder's /app/bin/flatpak would be baked
+        # into the exported desktop entry, where no host PATH can resolve it.
+        flatpak run --env=FLATPAK_BINARY=flatpak --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
         # `--force-clean` discards it next build, and `just format-check` walks it.
         rm -rf build-dir
         flatpak run io.github.leavers.dsh-adw
@@ -136,7 +138,7 @@ package *args:
     for format in $formats; do
         out=dist/$format
         if [ "$runtime" = host ]; then
-            sh packaging/build-$format.sh zig-out "$out"
+            sh ci/build-$format.sh zig-out "$out"
             continue
         fi
         # Each script needs the tool of its own distribution's package manager,
@@ -147,12 +149,12 @@ package *args:
                 # Rootless podman maps the container's root onto the host user,
                 # so the archives come back owned by them.
                 setup='dnf -y -q install dpkg binutils'
-                build='sh packaging/build-deb.sh zig-out /dist/deb'
+                build='sh ci/build-deb.sh zig-out /dist/deb'
                 ;;
             rpm)
                 image=registry.fedoraproject.org/fedora:42
                 setup='dnf -y -q install rpm-build binutils cpio'
-                build='sh packaging/build-rpm.sh zig-out /dist/rpm'
+                build='sh ci/build-rpm.sh zig-out /dist/rpm'
                 ;;
             pacman)
                 image=archlinux:base
@@ -162,7 +164,7 @@ package *args:
                 # directory root just created cannot be cleaned up.
                 setup='pacman -Syu --noconfirm -q fakeroot && useradd -m builder &&
                     cp -a /src /tmp/src && chown -R builder /tmp/src /dist'
-                build='su builder -c "sh /tmp/src/packaging/build-pacman.sh /tmp/src/zig-out /dist/pacman"; chown -R 0:0 /dist'
+                build='su builder -c "sh /tmp/src/ci/build-pacman.sh /tmp/src/zig-out /dist/pacman"; chown -R 0:0 /dist'
                 ;;
         esac
         podman run --rm \
@@ -172,7 +174,7 @@ package *args:
             -v "$PWD/dist:/dist" \
             -w /src \
             "$image" \
-            sh -c "sh /src/packaging/cn-mirror.sh apply; $setup; sh /src/packaging/cn-mirror.sh restore; $build"
+            sh -c "sh /src/ci/cn-mirror.sh apply; $setup; sh /src/ci/cn-mirror.sh restore; $build"
     done
     ls -l dist/*
 
@@ -252,7 +254,7 @@ package-check *args:
 # Slow, so package-smoke.yml runs it on pull requests only.
 [linux]
 package-smoke:
-    sh packaging/smoke.sh
+    sh ci/smoke.sh
 
 # Prepare offline GNOME E2E dependencies; pass --host for the local toolchain.
 e2e-prepare *args:
@@ -299,10 +301,10 @@ worktree-remove *args:
 code-health *args:
     uv run --project scripts/code-health --frozen code-health {{ forward }}
 
-# Format Zig, Blueprint, Python, TOML, YAML, shell, and Dockerfile sources.
+# Format Zig, Blueprint, Python, TOML, YAML, shell, Dockerfile, and just sources.
 [linux]
 [parallel]
-format: format-zig format-blp format-py format-toml format-yaml format-sh format-dockerfile
+format: format-zig format-blp format-py format-toml format-yaml format-sh format-dockerfile format-just
 
 # Format all Zig sources.
 format-zig:
@@ -314,7 +316,7 @@ format-blp:
 
 # Format Python sources in the helper packages and E2E tests.
 format-py:
-    uv run --locked ruff format tests packaging/smoke
+    uv run --locked ruff format tests ci/smoke
     uv run --locked --directory scripts/just ruff format
     uv run --project scripts/code-health --frozen ruff format scripts/code-health/src scripts/code-health/tests
 
@@ -330,11 +332,15 @@ format-yaml:
 
 # Format shell scripts and Git hooks.
 format-sh:
-    shfmt -w -i 2 -ci scripts/install.sh scripts/i18n.sh scripts/flatpak-session.sh packaging/*.sh .githooks/pre-commit .githooks/pre-push
+    shfmt -w -i 2 -ci scripts/install.sh scripts/i18n.sh scripts/flatpak-session.sh ci/*.sh .githooks/pre-commit .githooks/pre-push
+
+# Format the justfile. shfmt cannot: it parses a recipe body as shell.
+format-just:
+    just --fmt
 
 # Format the E2E and CI Dockerfiles.
 format-dockerfile:
-    dockerfmt --write tests/e2e/Dockerfile packaging/ci/fedora.Dockerfile
+    dockerfmt --write tests/e2e/Dockerfile ci/fedora.Dockerfile
 
 # Check Zig, Blueprint, Python, TOML, YAML, shell, and Dockerfile formatting.
 [linux]
@@ -344,13 +350,14 @@ format-check:
     failed=0
     zig fmt --check --exclude .zig-cache --exclude zig-out --exclude zig-pkg --exclude flatpak/build-dir --exclude flatpak/.flatpak-builder --exclude scripts/just/.venv . || failed=1
     git ls-files -z --cached --others --exclude-standard '*.blp' | xargs -0 -r blueprint-compiler format || failed=1
-    uv run --locked ruff format --check tests packaging/smoke || failed=1
+    uv run --locked ruff format --check tests ci/smoke || failed=1
     uv run --locked --directory scripts/just ruff format --check || failed=1
     uv run --project scripts/code-health --frozen ruff format --check scripts/code-health/src scripts/code-health/tests || failed=1
     tombi format --check --offline pyproject.toml scripts/just/pyproject.toml scripts/code-health/pyproject.toml code-health.toml || failed=1
     {{ biome }} format $(git ls-files --cached --others --exclude-standard '*.yml' '*.yaml') || failed=1
-    shfmt -d -i 2 -ci scripts/install.sh scripts/i18n.sh scripts/flatpak-session.sh packaging/*.sh .githooks/pre-commit .githooks/pre-push || failed=1
-    dockerfmt --diff tests/e2e/Dockerfile packaging/ci/fedora.Dockerfile || failed=1
+    shfmt -d -i 2 -ci scripts/install.sh scripts/i18n.sh scripts/flatpak-session.sh ci/*.sh .githooks/pre-commit .githooks/pre-push || failed=1
+    dockerfmt --diff tests/e2e/Dockerfile ci/fedora.Dockerfile || failed=1
+    just --fmt --check || failed=1
     if [ "$failed" -ne 0 ]; then
         echo "Formatting check failed. Run 'just format' to format the files." >&2
         exit 1
@@ -358,7 +365,7 @@ format-check:
 
 # Lint Python sources and type-check the helper packages.
 check-py:
-    uv run --locked ruff check tests packaging/smoke
+    uv run --locked ruff check tests ci/smoke
     uv run --locked --directory scripts/just ruff check
     uv run --locked --directory scripts/just ty check
     uv run --project scripts/code-health --frozen ruff check scripts/code-health/src scripts/code-health/tests

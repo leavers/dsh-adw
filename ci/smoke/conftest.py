@@ -1,6 +1,6 @@
 """Run the installed app on a headless compositor spaced away from the host.
 
-The package is already installed before these tests run: ``packaging/smoke.sh``
+The package is already installed before these tests run: ``ci/smoke.sh``
 installs it and then starts pytest under ``dbus-run-session``, which gives every
 test its own private buses.
 

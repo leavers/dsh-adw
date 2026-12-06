@@ -1,14 +1,15 @@
-name: CI image
+name: Packaging image
 
 # The packaging check runs in this image so every run skips the dnf install and
 # the Zig download. Rebuild only when the Dockerfile changes, or on demand.
+# The PR checks do not use it: they run on the runner itself.
 #
 # Every branch, not just main: the image has to exist before a pull request can
 # use it, and workflow_dispatch is unavailable until the workflow is on main.
 on:
   push:
     paths:
-      - packaging/ci/**
+      - ci/**
       - .github/workflows/ci-image.yml
   workflow_dispatch:
 
@@ -31,9 +32,9 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           set -eu
-          image="ghcr.io/$OWNER/dsh-adw-ci:fedora42"
+          image="ghcr.io/$OWNER/dsh-adw-packaging:fedora42"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          # The context is packaging/, so the Dockerfile can COPY cn-mirror.sh
-          # from the directory above it.
-          docker build -f packaging/ci/fedora.Dockerfile -t "$image" packaging
+          # The context is ci/, so the Dockerfile can COPY cn-mirror.sh from
+          # the directory above it.
+          docker build -f ci/fedora.Dockerfile -t "$image" ci
           docker push "$image"

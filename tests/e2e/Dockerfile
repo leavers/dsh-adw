@@ -4,7 +4,7 @@ FROM registry.fedoraproject.org/fedora:44@sha256:34e4a13a72b22d77fdc6c03f73a0943
 # same layer puts Fedora's own sources back: this image runs on GitHub.
 ARG CN_MIRROR=
 # cn-mirror.sh is the same one the packaging check and just package use.
-COPY packaging/cn-mirror.sh /tmp/cn-mirror.sh
+COPY ci/cn-mirror.sh /tmp/cn-mirror.sh
 
 RUN DSH_ADW_CN_MIRROR="$CN_MIRROR" sh /tmp/cn-mirror.sh apply \
     && dnf -y --setopt=install_weak_deps=False install \

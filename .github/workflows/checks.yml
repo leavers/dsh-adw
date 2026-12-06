@@ -1,0 +1,94 @@
+name: Checks
+
+# Formatting, static analysis, and repository structure, run in parallel on the
+# runner itself. The Fedora image is for packaging against the supported
+# library floor, so these checks must not run in it: they need newer tools
+# than it carries.
+on:
+  # Only PRs: the pre-push hook already ran these, and the push to main repeats
+  # what the merged PR proved.
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the downloaded dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+          key: >-
+            deps-${{ hashFiles(
+              'ci/ci-setup.sh', '**/uv.lock', 'pnpm-lock.yaml'
+            ) }}
+          restore-keys: deps-
+
+      # biome is the one formatter that comes from the lockfile rather than a
+      # pinned binary, so it needs a pnpm of its own. The version is required
+      # because package.json does not name one; it matches what the repository
+      # was developed against.
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.3.4
+          cache: true
+          cache-dependency-path: pnpm-lock.yaml
+
+      - run: sh ci/ci-setup.sh format
+      - run: pnpm install --frozen-lockfile
+      - run: just format-check
+
+  static:
+    name: Static checks
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the downloaded dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+            .zig-cache
+            zig-pkg
+          key: deps-${{ hashFiles('ci/ci-setup.sh', '**/uv.lock') }}
+          restore-keys: deps-
+
+      - run: sh ci/ci-setup.sh static
+      - run: just static-check
+
+  health:
+    name: Code health
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the downloaded dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+          key: deps-${{ hashFiles('ci/ci-setup.sh', '**/uv.lock') }}
+          restore-keys: deps-
+
+      - run: sh ci/ci-setup.sh health
+      - run: just code-health check

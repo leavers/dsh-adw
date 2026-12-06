@@ -15,10 +15,10 @@ permissions:
 jobs:
   package:
     name: Build and inspect the packages
-    # The image carries Zig, dpkg, and rpmbuild: packaging/ci/fedora.Dockerfile,
+    # The image carries Zig, dpkg, and rpmbuild: ci/fedora.Dockerfile,
     # rebuilt by ci-image.yml.
     runs-on: ubuntu-26.04
-    container: ghcr.io/leavers/dsh-adw-ci:fedora42
+    container: ghcr.io/leavers/dsh-adw-packaging:fedora42
     outputs:
       images: ${{ steps.matrix.outputs.images }}
     steps:
@@ -59,7 +59,7 @@ jobs:
         id: matrix
         run: |
           printf 'images={"include":[%s]}\n' \
-            "$(paste -sd, packaging/smoke/images.jsonl)" >>"$GITHUB_OUTPUT"
+            "$(paste -sd, ci/smoke/images.jsonl)" >>"$GITHUB_OUTPUT"
 
   # The interpreter, the test dependencies, and the built-in runtime are the
   # same for every image, so they are prepared once and restored by each smoke
@@ -68,7 +68,7 @@ jobs:
     name: Prepare the shared caches
     needs: package
     runs-on: ubuntu-26.04
-    container: ghcr.io/leavers/dsh-adw-ci:fedora42
+    container: ghcr.io/leavers/dsh-adw-packaging:fedora42
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,7 +87,7 @@ jobs:
           restore-keys: zig-
 
       - name: Prepare the test environment
-        run: sh packaging/smoke-prepare.sh "$PWD/smoke"
+        run: sh ci/smoke-prepare.sh "$PWD/smoke"
 
       - name: Install the built-in runtime
         run: |
@@ -101,7 +101,7 @@ jobs:
           # Must match the smoke job's restore key, script included.
           key: >-
             smoke-${{ hashFiles(
-              'uv.lock', 'packaging/smoke-prepare.sh'
+              'uv.lock', 'ci/smoke-prepare.sh'
             ) }}
       - uses: actions/cache/save@v6
         with:
@@ -150,7 +150,7 @@ jobs:
           path: smoke
           # The prepare script is what fills this, so it belongs in the key: a
           # changed script with an unchanged key would test the old environment.
-          key: smoke-${{ hashFiles('uv.lock', 'packaging/smoke-prepare.sh') }}
+          key: smoke-${{ hashFiles('uv.lock', 'ci/smoke-prepare.sh') }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v6
         with:
@@ -165,7 +165,29 @@ jobs:
       - name: Install the package and run the tests
         # A cache restores under the work directory, which these images mount
         # at /__w/dsh-adw/dsh-adw; smoke.sh reads the absolute path.
-        run: sh packaging/smoke.sh "${{ matrix.install }}" /pkg
+        run: sh ci/smoke.sh "${{ matrix.install }}" /pkg
         env:
           SMOKE_PREPARED: ${{ github.workspace }}/smoke
           RUNTIME_CACHE: ${{ github.workspace }}/cache/dsh-adw/runtime
+
+  # One context to require: the matrix names change with images.jsonl, so
+  # requiring those six directly would strand a pull request on the first
+  # image edit. This fails unless every job above succeeded.
+  all:
+    name: All packages
+    needs: [package, prepare, smoke]
+    if: always()
+    runs-on: ubuntu-26.04
+    env:
+      PACKAGE: ${{ needs.package.result }}
+      PREPARE: ${{ needs.prepare.result }}
+      SMOKE: ${{ needs.smoke.result }}
+    steps:
+      - name: Fail unless every job succeeded
+        run: |
+          case "$PACKAGE $PREPARE $SMOKE" in
+            *failure* | *cancelled* | *skipped*)
+              echo "not every job succeeded: $PACKAGE $PREPARE $SMOKE" >&2
+              exit 1
+              ;;
+          esac
