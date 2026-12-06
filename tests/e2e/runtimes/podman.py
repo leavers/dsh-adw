@@ -12,7 +12,7 @@ from . import base
 from .base import BaseRuntime
 
 DOCKERFILE = Path("tests/e2e/Dockerfile")
-CN_MIRROR = Path("packaging/cn-mirror.sh")
+CN_MIRROR = Path("ci/cn-mirror.sh")
 IMAGE_INPUTS = (DOCKERFILE, Path("pyproject.toml"), Path("uv.lock"), CN_MIRROR)
 PODMAN = ("podman", "--remote=false")
 PYTHON = "/opt/e2e-venv/bin/python"

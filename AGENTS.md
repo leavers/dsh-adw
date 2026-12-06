@@ -38,13 +38,14 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 ├── flatpak/              # manifest, npm lock, and generated offline npm sources;
 │                         # see flatpak/AGENTS.md
 ├── .github/
-│   └── workflows/        # release on a version tag, package smoke test, CI image
-├── packaging/
+│   └── workflows/        # release on a version tag, PR checks, package smoke test, packaging image
+├── ci/                  # everything CI: packaging, the smoke suite, the checks
 │   ├── build-deb.sh      # write the .deb out of an install tree
 │   ├── build-rpm.sh      # write the .rpm out of an install tree
 │   ├── build-pacman.sh   # write the .pkg.tar.zst out of an install tree
+│   ├── ci-setup.sh       # install what one PR check needs on the runner
 │   ├── common.sh         # version and architecture mapping shared by the three
-│   ├── ci/               # the toolchain image the packaging check runs in
+│   ├── fedora.Dockerfile # the toolchain image the packaging check runs in
 │   ├── smoke/            # pytest suite: the installed app renders its web page
 │   ├── smoke-prepare.sh  # interpreter and test dependencies for the suite
 │   └── smoke.sh          # install each package on its distribution, run the suite
@@ -122,7 +123,7 @@ just package deb [rpm|pacman|all] # build the packages into dist/<format>/, in a
 just package-check deb # build, then assert the archives carry the right files
 just package-smoke # install each package and render the built-in page; slow
 just clean # remove .zig-cache, zig-out, zig-pkg, dist, and the Flatpak build trees
-just format # format sources, scripts, YAML, and the Dockerfiles; requires dockerfmt and pnpm
+just format # format sources, scripts, YAML, the Dockerfiles, and the justfile; requires dockerfmt and pnpm
 just format-check # verify the same files without modifying them
 just code-health check # run the repository structure checker
 just check-py # lint and type-check the helper packages

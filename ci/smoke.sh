@@ -1,13 +1,13 @@
 #!/bin/sh
-# Installs a package on its own distribution, then runs packaging/smoke under it.
+# Installs a package on its own distribution, then runs ci/smoke under it.
 # Slow by nature: `just package-smoke`, never a pre-push check.
 #
 # Two modes. With arguments it assumes it already runs inside that image and
 # installs there, which is how package-smoke.yml uses it: one matrix job per
 # distribution, no nested containers. With no argument it drives podman over
-# every entry of packaging/smoke/images.jsonl.
+# every entry of ci/smoke/images.jsonl.
 #
-# The assertions live in packaging/smoke, so CI and a local run check the same
+# The assertions live in ci/smoke, so CI and a local run check the same
 # things: the files the package installed, and that the app renders its WebKit
 # page on a headless compositor.
 set -eu

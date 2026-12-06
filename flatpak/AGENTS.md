@@ -41,8 +41,10 @@ flatpak-node-generator npm -o flatpak/node-sources.json flatpak/package-lock.jso
 Build from `flatpak/` with the builder app. It only maps the system installation, so `FLATPAK_USER_DIR` must be exported inside the same shell as `flatpak-builder`, or the build fails with `org.gnome.Sdk/x86_64/49 not installed`.
 
 ```sh
-flatpak run --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
+flatpak run --env=FLATPAK_BINARY=flatpak --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
 ```
+
+`FLATPAK_BINARY` must be the bare name `flatpak`, never a path. libflatpak writes it into the exported `.desktop` and launcher script, and without it the builder substitutes its own `/app/bin/flatpak`, which no host resolves: GLib then drops the entry, and because a desktop ID in a higher-priority directory masks the same ID below, the distro package's entry disappears with it. A path would work on common distributions but pins a `/nix/store` path on NixOS that dies at the next flatpak upgrade. The bare name also resolves through `PATH` there.
 
 Delete `flatpak/build-dir` (about 1.4 GB) afterwards; `just format-check` walks the tree and stalls on it. Two builders must never run at once: one `Emptying app dir` deletes the other's install.
 
