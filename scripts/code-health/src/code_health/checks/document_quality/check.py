@@ -15,9 +15,6 @@ _TOKEN = re.compile(r"\s+|[A-Za-z0-9'’_-]+|[^\sA-Za-z0-9'’_-]")
 _LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]+)\)")
 _FENCE = re.compile(r"```.*?```|~~~.*?~~~", re.S)
 _INLINE_CODE = re.compile(r"`[^`\n]*`")
-_TASK = re.compile(r"^\s*- \[[ xX]\] ")
-_HEADING = re.compile(r"^## ")
-_TAGS = re.compile(r"^\s+- \*\*Tags\*\*:")
 
 
 def _is_cjk(character: str) -> bool:
@@ -43,41 +40,6 @@ def readme_units(content: str) -> int:
         else:
             count += 1
     return round(count)
-
-
-def _flush_block(output: list[str], block: list[str] | None, draft: bool) -> None:
-    """Append a finished task block unless it was marked draft."""
-    if block is not None and not draft:
-        output.extend(block)
-
-
-def strip_draft_tasks(content: str) -> str:
-    """Drop task blocks whose Tags line marks them as draft."""
-    output: list[str] = []
-    block: list[str] | None = None
-    draft = False
-    for line in content.split("\n"):
-        task = bool(_TASK.match(line))
-        heading = bool(_HEADING.match(line))
-        if task or heading:
-            _flush_block(output, block, draft)
-            block = None
-            draft = False
-        if task:
-            block = [line]
-            continue
-        if heading:
-            output.append(line)
-            continue
-        if block is None:
-            output.append(line)
-            continue
-        block.append(line)
-        draft = draft or bool(
-            _TAGS.match(line) and ("*draft*" in line or "_draft_" in line)
-        )
-    _flush_block(output, block, draft)
-    return "\n".join(output)
 
 
 def _relative_href(path: str, href: str) -> str | None:
@@ -206,10 +168,9 @@ def _document_result(
     content = read_at(context.repo, context.head_revision, change.path)
     if content is None:
         return CheckResult()
-    checked = strip_draft_tasks(content) if change.path == "TASKS.md" else content
     blockers = [
         Blocker(id=f"broken-link|{broken}", kind="broken-link", detail=broken)
-        for broken in broken_links(change.path, checked, files)
+        for broken in broken_links(change.path, content, files)
     ]
     base_content = _base_document(context, change)
     candidates = _document_signals(
