@@ -38,21 +38,6 @@ class ParameterSanityLimits:
 
 
 @dataclass(slots=True)
-class HistoryLimits:
-    """Thresholds and ratios for historical function growth."""
-
-    min_function_lines: int = 100
-    growth_events: int = 3
-    growth_lines: int = 25
-    growth_ratio: float = 0.1
-    large_function_lines: int = 80
-    large_growth_ratio: float = 0.25
-    reset_ratio: float = 0.3
-    reset_lines: int = 100
-    excludes: list[str] = field(default_factory=list)
-
-
-@dataclass(slots=True)
 class DirectoryStructureLimits:
     """Bounds for code-file counts and directory exemptions."""
 
@@ -147,7 +132,6 @@ class Config:
     parameter_sanity: ParameterSanityLimits = field(
         default_factory=ParameterSanityLimits
     )
-    code_growth: HistoryLimits = field(default_factory=HistoryLimits)
     comment_coverage: CommentCoverageLimits = field(
         default_factory=CommentCoverageLimits
     )
@@ -201,24 +185,6 @@ def _validate_config(config: Config) -> None:
         ("max_handler_lines", readability.max_handler_lines),
     ):
         _positive(value, f"readability.{name}")
-
-    history = config.code_growth
-    for name, value in (
-        ("min_function_lines", history.min_function_lines),
-        ("growth_events", history.growth_events),
-        ("growth_lines", history.growth_lines),
-        ("large_function_lines", history.large_function_lines),
-        ("reset_lines", history.reset_lines),
-    ):
-        _positive(value, f"code-growth.{name}")
-    for name, value in (
-        ("growth_ratio", history.growth_ratio),
-        ("large_growth_ratio", history.large_growth_ratio),
-        ("reset_ratio", history.reset_ratio),
-    ):
-        _positive(value, f"code-growth.{name}")
-        if value >= 1:
-            raise ConfigError(f"code-growth.{name} must be below 1")
 
     if config.duplication.min_lines < 2:
         raise ConfigError("duplication.min_lines must be at least 2")

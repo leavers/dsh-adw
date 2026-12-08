@@ -30,7 +30,9 @@ def _scan_blueprint(tmp_path: Path, body: str):
         f"using Gtk 4.0;\nusing Adw 1;\ntemplate $DshPanel: Adw.Bin {{\n{body}}}\n",
         encoding="utf-8",
     )
-    config: Config = parse_config({"gtk-rules": gtk(**{"ui-scope": ["src/ui/*.blp"]})})
+    config: Config = parse_config(
+        {"gtk-rules": gtk(**{"includes": ["src/**/*.zig", "src/ui/*.blp"]})}
+    )
     return invoke(load_scan_context(tmp_path, config))
 
 

@@ -394,11 +394,3 @@ def test_readability_marks_unparsable_files_incomplete(tmp_path: Path) -> None:
 
     assert result.coverage is not None
     assert result.coverage.missing == ["src/a.py"]
-
-
-def test_code_growth_notes_missing_range(tmp_path: Path) -> None:
-    from code_health.checks.code_growth import invoke as code_growth
-
-    result = code_growth(_context(tmp_path))
-
-    assert result.notes == ["requires --base or --head"]

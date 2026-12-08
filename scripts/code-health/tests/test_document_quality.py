@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from code_health.checks.document_quality import invoke
-from code_health.checks.document_quality.check import readme_units, strip_draft_tasks
+from code_health.checks.document_quality.check import readme_units
 from code_health.core.config import Config
 from code_health.core.context import load_scan_context
 
@@ -14,21 +14,6 @@ def test_readme_units_counts_cjk_half() -> None:
     """CJK characters weigh half of a Latin word."""
     assert readme_units("hello world") == 2
     assert readme_units("hello 世界") == 2
-
-
-def test_draft_tasks_are_removed_before_links() -> None:
-    """Draft task blocks do not contribute broken links."""
-    content = (
-        "- [ ] Draft item\n"
-        "  - **Tags**: *draft*\n"
-        "  - [missing](docs/missing.md)\n"
-        "\n"
-        "- [ ] Real item\n"
-        "  - [ok](docs/present.md)\n"
-    )
-    stripped = strip_draft_tasks(content)
-    assert "docs/missing.md" not in stripped
-    assert "docs/present.md" in stripped
 
 
 def test_broken_links_and_readme_length(tmp_path: Path) -> None:

@@ -16,8 +16,7 @@ uv sync --project scripts/code-health --frozen
 | ------------------------- | --------------------------------------------------------------------- |
 | `check`                   | All checks, or the checks selected by `--metrics`                     |
 | `readability`             | Function/file/scope size, cognitive complexity, nesting, parameters   |
-| `parameter-sanity`        | Confusing same-type positions and narrow required option values      |
-| `code-growth`             | Function growth over Git history; skipped without a Git range         |
+| `parameter-sanity`        | Confusing same-type positions and narrow required option values       |
 | `comment-coverage`        | Documentation comments on changed declarations                        |
 | `duplication`             | Duplicate code blocks compared across the whole tree                  |
 | `directory-structure`     | Code-file count and single-file subdirectories                        |
@@ -107,10 +106,6 @@ if (condition) { // code-health:scope-off
 
 - `code-health:scope-off` skips scope-size checks for this scope and its nested scopes.
 - `code-health:scope-on` restores checking inside an inherited ignore range.
-
-### code-growth
-
-Uses `[code-growth]` thresholds and Git history to count function growth events. Without a range it passes silently. `--base` compares to the working tree, while `--head` compares to that commit's parent.
 
 ### comment-coverage
 
