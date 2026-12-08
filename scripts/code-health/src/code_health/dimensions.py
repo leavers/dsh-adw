@@ -19,7 +19,6 @@ Dimension = str
 _ORDER = (
     "readability",
     "parameter-sanity",
-    "code-growth",
     "comment-coverage",
     "duplication",
     "directory-structure",
@@ -35,7 +34,6 @@ DIMENSION_DESCRIPTIONS = {
     "parameter-sanity": (
         "same-type positional parameters and repeated optional argument values"
     ),
-    "code-growth": "historical function growth across the selected Git range",
     "comment-coverage": "documentation comments on changed declarations",
     "duplication": "duplicated blocks of code lines, compared across the tree",
     "directory-structure": "code-file counts and lone-file directories",

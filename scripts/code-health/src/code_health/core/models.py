@@ -12,7 +12,6 @@ Category = Literal[
     "nesting",
     "parameters",
     "scope-size",
-    "history",
     "documentation",
     "directory",
     "docs",

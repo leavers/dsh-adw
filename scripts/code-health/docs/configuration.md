@@ -26,17 +26,6 @@ max-loop-lines = 25
 max-handler-lines = 25
 excludes = []
 
-[code-growth]
-min-function-lines = 100
-growth-events = 3
-growth-lines = 25
-growth-ratio = 0.10
-large-function-lines = 80
-large-growth-ratio = 0.25
-reset-ratio = 0.30
-reset-lines = 100
-excludes = []
-
 [comment-coverage]
 excludes = []
 

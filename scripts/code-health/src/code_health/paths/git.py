@@ -179,18 +179,3 @@ def read_at(repo: Path, rev: str, path: str) -> str | None:
             return None
         return absolute.read_text(encoding="utf-8", errors="replace")
     return git_maybe(repo, ["show", f"{rev}:{path}"])
-
-
-def commits_touching(repo: Path, path: str) -> list[tuple[str, int]]:
-    """Return commits touching a path, oldest first."""
-    raw = git_maybe(repo, ["log", "--format=%H%x1f%ct", "-z", "--", path]) or ""
-    commits: list[tuple[str, int]] = []
-    for entry in raw.split("\0"):
-        entry = entry.strip()
-        if not entry:
-            continue
-        sha, _, timestamp = entry.partition("\x1f")
-        if sha:
-            commits.append((sha, int(timestamp or "0")))
-    commits.reverse()
-    return commits

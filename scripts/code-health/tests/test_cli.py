@@ -62,7 +62,7 @@ def test_json_report_contains_every_dimension(
     assert main(["--format", "json"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["command"] == "check"
-    assert len(report["dimensions"]) == 9
+    assert len(report["dimensions"]) == 8
     assert report["status"] == "complete"
 
 
@@ -103,7 +103,7 @@ def test_dimensions_are_discovered_in_order() -> None:
     assert DIMENSIONS[:3] == (
         "readability",
         "parameter-sanity",
-        "code-growth",
+        "comment-coverage",
     )
     assert "gtk-rules" in DIMENSIONS
     assert set(DIMENSIONS) <= set(DIMENSION_DESCRIPTIONS)
