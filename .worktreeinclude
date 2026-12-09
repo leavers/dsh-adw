@@ -3,3 +3,5 @@
 .agents/local/IDEAS.md
 .agents/local/references/**
 .agents/local/.env
+# Local Pi agent state, ignored by Git and copied into each new worktree.
+.pi/**
