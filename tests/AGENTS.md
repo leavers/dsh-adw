@@ -15,3 +15,4 @@
 - Drive pointer input through `Desktop.point`, `button`, and `click`, which go over the private Mutter RemoteDesktop session. Never use `xdotool` or any X11 tool.
 - Keyboard input bypasses the Shell's full-screen cover pane; pointer input does not. `Desktop` clears that pane at startup, so never start the Shell without it, or every click lands on the pane instead of the app.
 - Keep one scenario per `test_<behavior>.py` file. Use only test-local data, loopback connections and credentials-free flows. The runner keeps Podman's default restrictions; WebKitGTK may fall back to running without its inner sandbox in this container.
+- A killed launcher must not leak. Name every per-run directory with the launcher pid (`base.run_prefix`) and give the Podman container the same pid as a label, so the next run reclaims what a `kill -9` left running. A run keeps its logs only until the next run starts.
