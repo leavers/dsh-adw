@@ -9,7 +9,7 @@
 3. Develop.
 4. Review with an independent reviewer.
 5. Ask the user for a manual review; the user may skip it.
-6. Release: open a PR, merge, and remove worktrees and temporary files.
+6. Release: open a PR, wait for every required CI check, merge, and remove worktrees and temporary files.
 
 These steps are a menu, not a checklist. Only step 3 is mandatory.
 
