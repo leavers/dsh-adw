@@ -73,12 +73,8 @@ class PodmanRuntime(BaseRuntime):
     def __init__(self):
         rootless()
         self.image = f"localhost/dsh-adw-e2e:{fingerprint(*IMAGE_INPUTS)}"
-        cache_home = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-        self.cache = (
-            Path(cache_home)
-            / "dsh-adw/e2e"
-            / f"{os.uname().machine}-{fingerprint(DOCKERFILE)}"
-        )
+        cache_dir = f"{os.uname().machine}-{fingerprint(DOCKERFILE)}"
+        self.cache = base.cache_root() / cache_dir
         self.node, self.dsh = base.runtime_versions()
         self.runtime = self.cache / "runtime" / f"{self.node}-{self.dsh}"
         worktree = sha256(os.fsencode(base.ROOT)).hexdigest()[:16]

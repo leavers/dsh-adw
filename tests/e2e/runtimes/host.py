@@ -6,7 +6,7 @@ import subprocess
 import sys
 from hashlib import sha256
 from pathlib import Path
-from tempfile import TemporaryDirectory, mkdtemp
+from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 from typing import override
 
 from . import base
@@ -19,10 +19,9 @@ class HostRuntime(BaseRuntime):
     @override
     def run(self, prepare: bool, show: bool, args: tuple[str, ...]) -> int:
         """Prepare host caches or run pytest with Bubblewrap isolation."""
-        cache_home = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-        cache = Path(cache_home) / "dsh-adw/e2e" / f"host-{os.uname().machine}"
+        cache = base.cache_root() / f"host-{os.uname().machine}"
         base.reclaim(cache, "dsh-e2e", "logs")
-        base.reclaim(Path("/tmp"), "dsh-e2e")
+        base.reclaim(Path(gettempdir()), "dsh-e2e")
         node, dsh = base.runtime_versions()
         runtime = cache / "runtime" / f"{node}-{dsh}"
         worktree = sha256(os.fsencode(base.ROOT)).hexdigest()[:16]
@@ -40,7 +39,7 @@ class HostRuntime(BaseRuntime):
         if not prepare and not base.runtime_ready(runtime, node):
             raise ValueError("Host E2E runtime missing; run just e2e-prepare --host.")
         with TemporaryDirectory(
-            prefix=base.run_prefix("dsh-e2e"), dir=cache if prepare else "/tmp"
+            prefix=base.run_prefix("dsh-e2e"), dir=cache if prepare else gettempdir()
         ) as path:
             env["HOME"] = path
             if not prepare:
