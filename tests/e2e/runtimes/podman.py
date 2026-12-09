@@ -16,6 +16,7 @@ CN_MIRROR = Path("ci/cn-mirror.sh")
 IMAGE_INPUTS = (DOCKERFILE, Path("pyproject.toml"), Path("uv.lock"), CN_MIRROR)
 PODMAN = ("podman", "--remote=false")
 PYTHON = "/opt/e2e-venv/bin/python"
+LABEL = "dsh-adw-e2e"
 
 
 def fingerprint(*paths: str | Path):
@@ -30,6 +31,25 @@ def fingerprint(*paths: str | Path):
 def podman(*args: str, **options: Any):
     """Use the local Podman CLI, never the remote service."""
     return subprocess.run([*PODMAN, *args], **options)
+
+
+def reclaim():
+    """Stop containers left running by a killed launcher."""
+    listing = podman(
+        "ps",
+        "-a",
+        "--filter",
+        f"label={LABEL}",
+        "--format",
+        f'{{{{.ID}}}} {{{{.Label "{LABEL}"}}}}',
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+    for line in listing.stdout.splitlines():
+        cid, _, owner = line.partition(" ")
+        if cid and (not owner.isdigit() or not base.alive(int(owner))):
+            podman("rm", "-f", cid, stdout=subprocess.DEVNULL, check=False)
 
 
 def rootless():
@@ -96,6 +116,8 @@ class PodmanRuntime(BaseRuntime):
                 "--pull=never",
                 "--userns=keep-id",
                 "--http-proxy=false",
+                "--label",
+                f"{LABEL}={os.getpid()}",
                 "--workdir",
                 "/repo",
                 "--cidfile",
@@ -178,7 +200,7 @@ class PodmanRuntime(BaseRuntime):
                 "-e",
                 "E2E_PARENT_WAYLAND=/run/e2e-parent-wayland",
             ]
-        logs = Path(mkdtemp(prefix="logs.", dir=self.cache))
+        logs = Path(mkdtemp(prefix=base.run_prefix("logs"), dir=self.cache))
         status = 1
         try:
             status = self.container(
@@ -207,7 +229,9 @@ class PodmanRuntime(BaseRuntime):
     @override
     def run(self, prepare: bool, show: bool, args: tuple[str, ...]) -> int:
         """Run one preparation or test request with private temporary state."""
-        with TemporaryDirectory(prefix="run.", dir=self.cache) as state:
+        reclaim()
+        base.reclaim(self.cache, "run", "logs")
+        with TemporaryDirectory(prefix=base.run_prefix("run"), dir=self.cache) as state:
             if prepare:
                 return self.prepare(Path(state))
             return self.test(Path(state), show, args)

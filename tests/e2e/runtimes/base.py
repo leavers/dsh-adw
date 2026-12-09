@@ -40,6 +40,34 @@ def runtime_ready(runtime: Path, node: str):
     )
 
 
+def run_prefix(name: str):
+    """Name a per-run directory so a later run can reclaim it."""
+    return f"{name}.{os.getpid()}."
+
+
+def alive(pid: int):
+    """Check whether a launcher process still owns its temporary directories."""
+    if pid < 1:
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def reclaim(root: Path, *names: str):
+    """Remove per-run directories left behind by a killed launcher."""
+    for name in names:
+        for path in root.glob(f"{name}.*"):
+            parts = path.name.split(".")
+            if len(parts) < 3 or not parts[1].isdigit() or alive(int(parts[1])):
+                continue
+            shutil.rmtree(path, ignore_errors=True)
+
+
 def parent_socket():
     """Find the Wayland socket used only by the Devkit viewer."""
     display = os.environ.get("WAYLAND_DISPLAY")
