@@ -46,7 +46,9 @@ jobs:
         with:
           version: 12.3.4
           cache: true
-          cache-dependency-path: pnpm-lock.yaml
+          # Hyphens here are ignored with a warning, and the cache then falls
+          # back to the action's default path.
+          cache_dependency_path: pnpm-lock.yaml
 
       - run: sh ci/ci-setup.sh format
       - run: pnpm install --frozen-lockfile
