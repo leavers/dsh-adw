@@ -5,9 +5,12 @@ name: Checks
 # library floor, so these checks must not run in it: they need newer tools
 # than it carries.
 on:
-  # Only PRs: the pre-push hook already ran these, and the push to main repeats
-  # what the merged PR proved.
   pull_request:
+  # The merge commit is a new tree the PR checks never saw, so main runs the
+  # same checks. They are cheap, and main is the commit the next branch starts
+  # from.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
