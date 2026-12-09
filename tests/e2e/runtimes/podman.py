@@ -168,7 +168,7 @@ class PodmanRuntime(BaseRuntime):
             )
         seed = state / "seed"
         seed.mkdir()
-        cached = base.runtime_ready(self.runtime, self.node)
+        cached = base.runtime_ready(self.runtime, self.dsh)
         status = self.container(
             state,
             ["-v", f"{seed}:/seed:rw"],
@@ -178,7 +178,7 @@ class PodmanRuntime(BaseRuntime):
         if status or cached:
             return status
         staged = seed / "dsh-adw/runtime"
-        if not base.runtime_ready(staged, self.node):
+        if not base.runtime_ready(staged, self.dsh):
             raise ValueError("Runtime preparation did not finish.")
         self.runtime.parent.mkdir(exist_ok=True)
         staged.rename(self.runtime)
@@ -186,7 +186,7 @@ class PodmanRuntime(BaseRuntime):
 
     def test(self, state: Path, show: bool, args: tuple[str, ...]):
         """Run pytest offline and leave logs only on failure."""
-        if not self.image_exists() or not base.runtime_ready(self.runtime, self.node):
+        if not self.image_exists() or not base.runtime_ready(self.runtime, self.dsh):
             raise ValueError("E2E image or runtime missing; run just e2e-prepare.")
         visible = []
         if show:

@@ -75,13 +75,18 @@ pub const WebView = extern struct {
             .default = 100,
             .accessor = gobject.ext.typedAccessor(Self, c_uint, .{ .getter = &getZoomPercent }),
         });
+        /// URI of the document currently shown, for the tab that duplicates it.
+        pub const @"current-uri" = gobject.ext.defineProperty("current-uri", Self, ?[:0]const u8, .{
+            .default = null,
+            .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getCurrentUri }),
+        });
     };
 
     /// Registers the title signal and dispose hook.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         signals.title_changed.impl.register(.{});
-        gobject.ext.registerProperties(class, &.{properties.@"zoom-percent"});
+        gobject.ext.registerProperties(class, &.{ properties.@"zoom-percent", properties.@"current-uri" });
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
@@ -98,27 +103,19 @@ pub const WebView = extern struct {
         };
     }
 
+    /// Creates a WebKit view for a tab.
+    pub fn new() *Self {
+        return C.newInstance();
+    }
+
     /// Creates the WebKit view and its view-scoped actions.
     fn setup(self: *Self) !void {
-        const data_dir = try ensureSubdir(glib.getUserDataDir(), "dsh-adw/data");
-        defer allocator.free(data_dir);
-        const cache_dir = try ensureSubdir(glib.getUserCacheDir(), "dsh-adw");
-        defer allocator.free(cache_dir);
-
-        const session = webkit.webkit_network_session_new(data_dir, cache_dir);
-        const cookies = try std.fmt.allocPrintSentinel(allocator, "{s}/cookies.sqlite", .{data_dir}, 0);
-        defer allocator.free(cookies);
-        const manager = webkit.webkit_network_session_get_cookie_manager(session);
-        webkit.webkit_cookie_manager_set_persistent_storage(manager, cookies, webkit.persistent_storage_sqlite);
-        webkit.webkit_cookie_manager_set_accept_policy(manager, webkit.policy_accept_always);
-
         const object = gobject.Object.new(
             webkit.webkit_web_view_get_type(),
             "network-session",
-            session,
+            try sharedSession(),
             @as(?[*:0]const u8, null),
         );
-        gobject.Object.unref(@ptrCast(@alignCast(session)));
 
         const web_widget: *gtk.Widget = @ptrCast(@alignCast(object));
         gtk.Widget.setHexpand(web_widget, 1);
@@ -219,6 +216,29 @@ pub const WebView = extern struct {
         return path;
     }
 
+    /// One session for the whole process, so a tab opened from another tab
+    /// reuses its cookies instead of handshaking again. Never released: the
+    /// app owns it for its lifetime, like the tray flag in `src/tray.zig`.
+    var shared_session: ?*webkit.NetworkSession = null;
+
+    /// Returns the process-wide session, creating it and its cookie store once.
+    fn sharedSession() !*webkit.NetworkSession {
+        if (shared_session) |existing| return existing;
+        const data_dir = try ensureSubdir(glib.getUserDataDir(), "dsh-adw/data");
+        defer allocator.free(data_dir);
+        const cache_dir = try ensureSubdir(glib.getUserCacheDir(), "dsh-adw");
+        defer allocator.free(cache_dir);
+        const cookies = try std.fmt.allocPrintSentinel(allocator, "{s}/cookies.sqlite", .{data_dir}, 0);
+
+        const created = webkit.webkit_network_session_new(data_dir, cache_dir);
+        const manager = webkit.webkit_network_session_get_cookie_manager(created);
+        webkit.webkit_cookie_manager_set_persistent_storage(manager, cookies, webkit.persistent_storage_sqlite);
+        webkit.webkit_cookie_manager_set_accept_policy(manager, webkit.policy_accept_always);
+        allocator.free(cookies);
+        shared_session = created;
+        return created;
+    }
+
     /// Builds a reload action that delegates to `reload`.
     fn onReload(comptime reload: fn (*webkit.WebView) callconv(.c) void) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
         return struct {
@@ -267,6 +287,13 @@ pub const WebView = extern struct {
     fn getZoomPercent(self: *Self) c_uint {
         const child = self.childView() orelse return 100;
         return @intFromFloat(@round(webkit.webkit_web_view_get_zoom_level(child) * 100));
+    }
+
+    /// Returns the URI of the document currently shown, if any.
+    fn getCurrentUri(self: *Self) ?[:0]const u8 {
+        const child = self.childView() orelse return null;
+        const uri = webkit.webkit_web_view_get_uri(child) orelse return null;
+        return std.mem.span(uri);
     }
 
     /// Republishes the engine's zoom level as the `zoom-percent` property.

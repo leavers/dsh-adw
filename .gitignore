@@ -14,3 +14,4 @@ __pycache__/
 build-dir/
 node_modules/
 pnpm-workspace.yaml
+experiments/

@@ -28,6 +28,11 @@ const zoom_out_accels = [_]?[*:0]const u8{ "<Control>minus", "<Control>KP_Subtra
 const zoom_reset_accels = [_]?[*:0]const u8{ "<Control>0", "<Control>KP_0", null };
 const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
 const close_accels = [_]?[*:0]const u8{ "<control>w", null };
+const new_tab_accels = [_]?[*:0]const u8{ "<Control>t", null };
+const restore_tab_accels = [_]?[*:0]const u8{ "<Control><Shift>t", null };
+const overview_accels = [_]?[*:0]const u8{ "<Control><Shift>o", null };
+const move_tab_left_accels = [_]?[*:0]const u8{ "<Control><Shift>Page_Up", null };
+const move_tab_right_accels = [_]?[*:0]const u8{ "<Control><Shift>Page_Down", null };
 const about_accels = [_]?[*:0]const u8{ "F1", null };
 const new_window_accels = [_]?[*:0]const u8{ "<Control>n", null };
 const preferences_accels = [_]?[*:0]const u8{ "<Control>comma", null };
@@ -145,6 +150,7 @@ pub const Application = extern struct {
         }
         gtk.Window.setDefaultIconName(names.app_id);
         addIconResourcePath();
+        addTabBarCss();
         self.registerActions();
         self.registerAccels();
         const app = gobject.ext.as(gtk.Application, self);
@@ -158,6 +164,18 @@ pub const Application = extern struct {
     fn addIconResourcePath() void {
         const display = gdk.Display.getDefault() orelse return;
         gtk.IconTheme.addResourcePath(gtk.IconTheme.getForDisplay(display), names.resource_icons_path);
+    }
+
+    /// Shaves the tab bar's own vertical padding so a bar in the header bar
+    /// fits its 46px row instead of growing the header to 58px.
+    fn addTabBarCss() void {
+        const display = gdk.Display.getDefault() orelse return;
+        const provider = gtk.CssProvider.new();
+        gtk.CssProvider.loadFromString(provider,
+            \\tabbar.compact tabbox { padding-top: 0; padding-bottom: 0; }
+            \\tabbar.compact .start-action, tabbar.compact .end-action { padding: 0 5px; }
+        );
+        gtk.StyleContext.addProviderForDisplay(display, gobject.ext.as(gtk.StyleProvider, provider), gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
 
     /// Answers `--version` before GTK starts, so it works without a display.
@@ -342,7 +360,12 @@ pub const Application = extern struct {
         gtk.Application.setAccelsForAction(app, "win.zoom-out", @ptrCast(&zoom_out_accels));
         gtk.Application.setAccelsForAction(app, "win.zoom-reset", @ptrCast(&zoom_reset_accels));
         gtk.Application.setAccelsForAction(app, "win.fullscreen", @ptrCast(&fullscreen_accels));
-        gtk.Application.setAccelsForAction(app, "win.close", @ptrCast(&close_accels));
+        gtk.Application.setAccelsForAction(app, "win.close-current-view", @ptrCast(&close_accels));
+        gtk.Application.setAccelsForAction(app, "win.new-tab", @ptrCast(&new_tab_accels));
+        gtk.Application.setAccelsForAction(app, "win.restore-tab", @ptrCast(&restore_tab_accels));
+        gtk.Application.setAccelsForAction(app, "win.open-tab-overview", @ptrCast(&overview_accels));
+        gtk.Application.setAccelsForAction(app, "win.tab-move-left", @ptrCast(&move_tab_left_accels));
+        gtk.Application.setAccelsForAction(app, "win.tab-move-right", @ptrCast(&move_tab_right_accels));
         gtk.Application.setAccelsForAction(app, "win.about", @ptrCast(&about_accels));
         gtk.Application.setAccelsForAction(app, "win.new-window", @ptrCast(&new_window_accels));
         gtk.Application.setAccelsForAction(app, "win.preferences", @ptrCast(&preferences_accels));

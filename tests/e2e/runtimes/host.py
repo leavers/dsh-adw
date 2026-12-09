@@ -36,7 +36,7 @@ class HostRuntime(BaseRuntime):
             "ZIG_GLOBAL_CACHE_DIR": str(cache / "global"),
             "ZIG_LOCAL_PKG_DIR": str(cache / "packages"),
         }
-        if not prepare and not base.runtime_ready(runtime, node):
+        if not prepare and not base.runtime_ready(runtime, dsh):
             raise ValueError("Host E2E runtime missing; run just e2e-prepare --host.")
         with TemporaryDirectory(
             prefix=base.run_prefix("dsh-e2e"), dir=cache if prepare else gettempdir()
@@ -44,7 +44,7 @@ class HostRuntime(BaseRuntime):
             env["HOME"] = path
             if not prepare:
                 return self._test(cache, env, show, args)
-            cached = base.runtime_ready(runtime, node)
+            cached = base.runtime_ready(runtime, dsh)
             subprocess.run(
                 [
                     sys.executable,
@@ -58,7 +58,7 @@ class HostRuntime(BaseRuntime):
             )
             if not cached:
                 staged = Path(path) / "dsh-adw/runtime"
-                if not base.runtime_ready(staged, node):
+                if not base.runtime_ready(staged, dsh):
                     raise ValueError("Host runtime preparation did not finish.")
                 runtime.parent.mkdir(exist_ok=True)
                 staged.rename(runtime)

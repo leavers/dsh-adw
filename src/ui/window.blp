@@ -1,6 +1,49 @@
 using Gtk 4.0;
 using Adw 1;
 translation-domain "dsh-adw";
+// The tab context menu, same entries and order as Nautilus.
+menu tab_menu_model {
+  section {
+    item {
+      label: _("_New Tab");
+      action: "win.new-tab";
+    }
+
+    item {
+      label: _("Re_store Closed Tab");
+      action: "win.restore-tab";
+    }
+  }
+
+  section {
+    item {
+      label: _("Move Tab to New _Window");
+      action: "win.tab-move-new-window";
+    }
+
+    item {
+      label: _("Move Tab _Left");
+      action: "win.tab-move-left";
+    }
+
+    item {
+      label: _("Move Tab _Right");
+      action: "win.tab-move-right";
+    }
+  }
+
+  section {
+    item {
+      label: _("_Close Tab");
+      action: "win.close-current-view";
+    }
+
+    item {
+      label: _("Close _Other Tabs");
+      action: "win.close-other-tabs";
+    }
+  }
+}
 
 template $dsh-adw-window: Adw.ApplicationWindow {
   default-width: 1100;
@@ -31,13 +74,58 @@ template $dsh-adw-window: Adw.ApplicationWindow {
     Adw.ViewStackPage {
       name: "webview";
 
-      child: $dsh-adw-chrome {
-        fullscreened: bind template.fullscreened;
-        zoom-percent: bind web_view.zoom-percent;
+      child: Adw.TabOverview tab_overview {
+        view: tab_view;
+        enable-new-tab: true;
 
-        $dsh-adw-web-view web_view {
-          title-changed => $on_title_changed();
-        }
+        child: $dsh-adw-chrome chrome {
+          fullscreened: bind template.fullscreened;
+
+          [tab-view]
+          Adw.TabView tab_view {
+            menu-model: tab_menu_model;
+          }
+
+          [tab-bar]
+          // One row takes over the header bar's centre slot: the buttons keep
+          // their natural width and the tab bar takes whatever they leave, so
+          // adding or removing a button needs no other change.
+          Box tab_row {
+            hexpand: true;
+
+            Button {
+              icon-name: "tab-new-symbolic";
+              tooltip-text: _("New Tab (Ctrl+T)");
+              action-name: "win.new-tab";
+
+              styles [
+                "flat",
+              ]
+            }
+
+            Adw.TabBar tab_bar {
+              view: tab_view;
+              autohide: false;
+              expand-tabs: false;
+              hexpand: true;
+
+              styles [
+                "inline",
+                "compact",
+              ]
+            }
+
+            Button {
+              icon-name: "view-grid-symbolic";
+              tooltip-text: _("View Open Tabs");
+              action-name: "win.open-tab-overview";
+
+              styles [
+                "flat",
+              ]
+            }
+          }
+        };
       };
     }
   };

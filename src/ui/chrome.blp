@@ -77,13 +77,9 @@ template $dsh-adw-chrome: Adw.Bin {
       hexpand: true;
 
       child: Adw.HeaderBar header {
-        [start]
-        Button reload_button {
-          icon-name: "view-refresh-symbolic";
-          tooltip-text: _("Reload (F5)");
-          action-name: "win.reload";
-        }
-
+        // The new-tab and overview buttons live in the tab row that
+        // window.blp hands to this header as its title widget, next to the
+        // tab bar, so the bar always takes whatever width they leave.
         [end]
         Button {
           visible: bind template.fullscreened;

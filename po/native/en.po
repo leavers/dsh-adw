@@ -159,27 +159,23 @@ msgstr "Preferences"
 msgid "About dsh-adw"
 msgstr "About dsh-adw"
 
-#: src/ui/chrome.blp:83
-msgid "Reload (F5)"
-msgstr "Reload (F5)"
-
-#: src/ui/chrome.blp:91
+#: src/ui/chrome.blp:87
 msgid "Exit Fullscreen"
 msgstr "Exit Fullscreen"
 
-#: src/ui/chrome.blp:98 src/ui/chrome.blp:101 src/ui/init-page.blp:42
+#: src/ui/chrome.blp:94 src/ui/chrome.blp:97 src/ui/init-page.blp:42
 msgid "Main Menu"
 msgstr "Main Menu"
 
-#: src/ui/chrome.blp:119
+#: src/ui/chrome.blp:115
 msgid "Zoom Out"
 msgstr "Zoom Out"
 
-#: src/ui/chrome.blp:132 src/ui/chrome.blp:140
+#: src/ui/chrome.blp:128 src/ui/chrome.blp:136
 msgid "Reset Zoom"
 msgstr "Reset Zoom"
 
-#: src/ui/chrome.blp:146
+#: src/ui/chrome.blp:142
 msgid "Zoom In"
 msgstr "Zoom In"
 
@@ -335,35 +331,74 @@ msgstr "Dark"
 msgid "Connect"
 msgstr "Connect"
 
+#: src/ui/window.blp:8
+msgid "_New Tab"
+msgstr "_New Tab"
+
+#: src/ui/window.blp:13
+msgid "Re_store Closed Tab"
+msgstr "Re_store Closed Tab"
+
+#: src/ui/window.blp:20
+msgid "Move Tab to New _Window"
+msgstr "Move Tab to New _Window"
+
+#: src/ui/window.blp:25
+msgid "Move Tab _Left"
+msgstr "Move Tab _Left"
+
+#: src/ui/window.blp:30
+msgid "Move Tab _Right"
+msgstr "Move Tab _Right"
+
+#: src/ui/window.blp:37
+msgid "_Close Tab"
+msgstr "_Close Tab"
+
+#: src/ui/window.blp:42
+msgid "Close _Other Tabs"
+msgstr "Close _Other Tabs"
+
+#: src/ui/window.blp:98
+msgid "New Tab (Ctrl+T)"
+msgstr "New Tab (Ctrl+T)"
+
+#: src/ui/window.blp:120
+msgid "View Open Tabs"
+msgstr "View Open Tabs"
+
 #: src/widgets/url_entry_row.zig:207
 msgid "Enter a valid URL"
 msgstr "Enter a valid URL"
 
-#: src/window.zig:269
+#: src/window.zig:567
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "DeepSeek Harness wrapped with libadwaita."
 
-#: src/window.zig:276
+#: src/window.zig:574
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 
-#: src/window.zig:328
+#: src/window.zig:626
 msgid "Stop the dsh web you started?"
 msgstr "Stop the dsh web you started?"
 
-#: src/window.zig:329
+#: src/window.zig:627
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 "This session started a dsh web server. Closing it also stops the server."
 
-#: src/window.zig:331
+#: src/window.zig:629
 msgid "_Keep Running"
 msgstr "_Keep Running"
 
-#: src/window.zig:332
+#: src/window.zig:630
 msgid "_Stop Server"
 msgstr "_Stop Server"
+
+#~ msgid "Reload (F5)"
+#~ msgstr "Reload (F5)"
 
 #~ msgid "Open the dsh web that ships with dsh-adw"
 #~ msgstr "Open the dsh web that ships with dsh-adw"

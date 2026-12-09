@@ -71,7 +71,7 @@ pub const Chrome = extern struct {
     pub const properties = struct {
         /// Whether the window is fullscreen.
         pub const fullscreened = C.boolProperty("fullscreened", "fullscreened");
-        /// Mirrors the WebView percentage on the menu's reset button.
+        /// Mirrors the selected tab's WebView percentage on the menu's reset button.
         pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
             .minimum = 0,
             .maximum = 500,
@@ -159,7 +159,7 @@ pub const Chrome = extern struct {
         iface.f_add_child = @ptrCast(&addChild);
     }
 
-    /// Routes widget children declared on dsh-adw-chrome into the toolbar content.
+    /// Routes widget children declared on dsh-adw-chrome into the toolbar and header bar.
     fn addChild(
         buildable: *gtk.Buildable,
         builder: *gtk.Builder,
@@ -167,12 +167,20 @@ pub const Chrome = extern struct {
         child_type: ?[*:0]const u8,
     ) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(buildable));
-        if (child_type == null) {
-            if (gobject.ext.cast(gtk.Widget, child)) |child_widget| {
+        if (gobject.ext.cast(gtk.Widget, child)) |child_widget| {
+            if (child_type == null) {
                 if (private(self).toolbar) |toolbar| {
                     adw.ToolbarView.setContent(toolbar, child_widget);
                     return;
                 }
+            } else if (std.mem.eql(u8, std.mem.span(child_type.?), "tab-view")) {
+                if (private(self).toolbar) |toolbar| {
+                    adw.ToolbarView.setContent(toolbar, child_widget);
+                    return;
+                }
+            } else if (std.mem.eql(u8, std.mem.span(child_type.?), "tab-bar")) {
+                adw.HeaderBar.setTitleWidget(C.templateChild(self, "header", adw.HeaderBar), child_widget);
+                return;
             }
         }
         parent_buildable.f_add_child.?(buildable, builder, child, child_type);

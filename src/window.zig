@@ -24,6 +24,13 @@ const allocator = std.heap.page_allocator;
 
 const developers = [_]?[*:0]const u8{ "Leavers", null };
 
+/// URIs of tabs closed in this process, oldest first. Every window shares it, so
+/// a tab closed in one window can be restored from another.
+var closed_uris: std.ArrayList([:0]u8) = .empty;
+
+/// How many closed tabs stay restorable.
+const closed_uris_limit = 32;
+
 /// Main application window hosting the connection init page and WebView stack.
 pub const Window = extern struct {
     /// Embedded parent instance required at offset 0 for GObject subclassing.
@@ -43,6 +50,14 @@ pub const Window = extern struct {
         disposed: bool = false,
         /// Whether this window counted itself as a user of the shared servers.
         retained: bool = false,
+        /// Tab view holding one WebView per tab.
+        tab_view: ?*adw.TabView = null,
+        /// Overview grid toggled by the header bar's button.
+        tab_overview: ?*adw.TabOverview = null,
+        /// Browser chrome wrapping the tab view.
+        chrome: ?*Chrome = null,
+        /// Page the tab context menu was opened on, if any.
+        menu_page: ?*adw.TabPage = null,
 
         /// Byte offset populated by GObject for private instance data lookup.
         pub var offset: c_int = 0;
@@ -67,8 +82,9 @@ pub const Window = extern struct {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/window.ui");
         class.bindTemplateChild("stack");
-        class.bindTemplateChild("web_view");
-        class.bindTemplateCallback("on_title_changed", &onTitleChanged);
+        class.bindTemplateChildPrivate("chrome", .{});
+        class.bindTemplateChildPrivate("tab_view", .{});
+        class.bindTemplateChildPrivate("tab_overview", .{});
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
@@ -85,9 +101,21 @@ pub const Window = extern struct {
         return C.templateChild(self, "stack", adw.ViewStack);
     }
 
-    /// Returns the embedded WebView widget declared in the window template.
-    fn webView(self: *Self) *gtk.Widget {
-        return C.templateChild(self, "web_view", gtk.Widget);
+    /// Returns the tab view declared in the window template.
+    fn tabs(self: *Self) *adw.TabView {
+        return private(self).tab_view.?;
+    }
+
+    /// Returns the WebView of the selected tab, if the window has any tab.
+    fn webView(self: *Self) ?*WebView {
+        const page = adw.TabView.getSelectedPage(self.tabs()) orelse return null;
+        return gobject.ext.cast(WebView, adw.TabPage.getChild(page));
+    }
+
+    /// Returns the page the tab context menu targets: the page it was opened on
+    /// while the menu is up, the selected one otherwise.
+    fn menuTarget(self: *Self) ?*adw.TabPage {
+        return private(self).menu_page orelse adw.TabView.getSelectedPage(self.tabs());
     }
 
     /// Initializes the template, registers actions, and watches for close.
@@ -96,7 +124,32 @@ pub const Window = extern struct {
         coordinator.retain();
         private(self).retained = true;
         self.registerActions();
+        self.watchTabs();
         _ = gtk.Window.signals.close_request.connect(self.native(), *Self, &onCloseRequest, self, .{});
+    }
+
+    /// Connects the tab view signals this window acts on.
+    fn watchTabs(self: *Self) void {
+        const view = self.tabs();
+        _ = adw.TabView.signals.close_page.connect(view, *Self, &onClosePage, self, .{});
+        _ = adw.TabView.signals.setup_menu.connect(view, *Self, &onSetupMenu, self, .{});
+        _ = adw.TabView.signals.page_attached.connect(view, *Self, &onPageAttached, self, .{});
+        _ = adw.TabView.signals.page_detached.connect(view, *Self, &onPageDetached, self, .{});
+        _ = adw.TabView.signals.create_window.connect(view, *Self, &onCreateWindow, self, .{});
+        const object = gobject.ext.as(gobject.Object, view);
+        _ = gobject.signalConnectData(object, "notify::n-pages", @ptrCast(&onPageCount), self, null, .{});
+        _ = gobject.signalConnectData(object, "notify::selected-page", @ptrCast(&onSelectedPage), self, null, .{});
+        _ = adw.TabOverview.signals.create_tab.connect(self.overview(), *Self, &onCreateTab, self, .{});
+    }
+
+    /// Returns the tab overview declared in the window template.
+    fn overview(self: *Self) *adw.TabOverview {
+        return private(self).tab_overview.?;
+    }
+
+    /// Returns the browser chrome declared in the window template.
+    fn chrome(self: *Self) *Chrome {
+        return private(self).chrome.?;
     }
 
     /// Creates a window bound to the given application.
@@ -130,6 +183,14 @@ pub const Window = extern struct {
         map.addAction(gobject.ext.as(gio.Action, fullscreen));
         fullscreen.unref();
         actions.add(Self, self, map, .{ .name = "close", .callback = &onClose });
+        actions.add(Self, self, map, .{ .name = "new-tab", .callback = &onNewTab });
+        actions.add(Self, self, map, .{ .name = "restore-tab", .callback = &onRestoreTab });
+        actions.add(Self, self, map, .{ .name = "close-current-view", .callback = &onCloseCurrentView });
+        actions.add(Self, self, map, .{ .name = "close-other-tabs", .callback = &onCloseOtherTabs });
+        actions.add(Self, self, map, .{ .name = "tab-move-left", .callback = &onMoveTabLeft });
+        actions.add(Self, self, map, .{ .name = "tab-move-right", .callback = &onMoveTabRight });
+        actions.add(Self, self, map, .{ .name = "tab-move-new-window", .callback = &onMoveTabToNewWindow });
+        actions.add(Self, self, map, .{ .name = "open-tab-overview", .callback = &onOpenTabOverview });
     }
 
     /// Opens the saved connection, or the connection page when there is none.
@@ -193,14 +254,14 @@ pub const Window = extern struct {
         }
     }
 
-    /// Loads the URI with an optional cookie and drops the connection page.
+    /// Loads the URI with an optional cookie in a new tab and shows the browser.
     fn enterWebView(self: *Self, pair: ?[:0]const u8, uri: [:0]const u8) void {
         const view_stack = self.stack();
-        const view = self.webView();
+        const view = self.openTab();
         // g_variant_new_tuple takes ownership of the children.
         const children = [_]*glib.Variant{ glib.Variant.newString(pair orelse ""), glib.Variant.newString(uri) };
         _ = gtk.Widget.activateActionVariant(
-            view,
+            view.widget(),
             "view.load",
             glib.Variant.newTuple(@ptrCast(&children), children.len),
         );
@@ -210,20 +271,257 @@ pub const Window = extern struct {
         adw.ViewStack.setVisibleChildName(view_stack, "webview");
     }
 
-    /// Routes browser commands only to the visible WebView.
+    /// Appends a tab with a fresh WebView and selects it. `page-attached`
+    /// connects the view's signals, here and for tabs moved in from elsewhere.
+    fn openTab(self: *Self) *WebView {
+        const view = WebView.new();
+        const page = adw.TabView.append(self.tabs(), view.widget());
+        adw.TabView.setSelectedPage(self.tabs(), page);
+        self.syncZoom();
+        return view;
+    }
+
+    /// Appends a tab loading `uri` without a cookie pair.
+    fn openTabWithUri(self: *Self, uri: [*:0]const u8) void {
+        _ = gtk.Widget.activateActionVariant(
+            self.openTab().widget(),
+            "view.load-uri",
+            glib.Variant.newString(uri),
+        );
+    }
+
+    /// Reads one of a WebView's GObject properties.
+    fn viewProperty(view: *WebView, comptime name: [:0]const u8, comptime T: type) T {
+        var value = gobject.ext.Value.new(T);
+        defer value.unset();
+        gobject.Object.getProperty(gobject.ext.as(gobject.Object, view), name, &value);
+        return gobject.ext.Value.get(&value, T);
+    }
+
+    /// Runs `body` with one of a WebView's GObject properties. A string property
+    /// points into the `GValue`, which is freed on return, so a caller must
+    /// copy it before it outlives this call.
+    fn withViewProperty(
+        view: *WebView,
+        comptime name: [:0]const u8,
+        comptime T: type,
+        comptime body: fn (T, ?*anyopaque) void,
+        context: ?*anyopaque,
+    ) void {
+        var value = gobject.ext.Value.new(T);
+        defer value.unset();
+        gobject.Object.getProperty(gobject.ext.as(gobject.Object, view), name, &value);
+        body(gobject.ext.Value.get(&value, T), context);
+    }
+
+    /// Shows the selected tab's zoom percentage in the main menu.
+    fn syncZoom(self: *Self) void {
+        const view = self.webView() orelse return;
+        var percent = gobject.ext.Value.newFrom(viewProperty(view, "zoom-percent", c_uint));
+        defer percent.unset();
+        gobject.Object.setProperty(gobject.ext.as(gobject.Object, self.chrome()), "zoom-percent", &percent);
+    }
+
+    /// Republishes the zoom percentage when the selected view's changes.
+    fn onZoomPercent(_: *gobject.Object, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        self.syncZoom();
+    }
+
+    /// Routes browser commands only to the selected tab's WebView.
     fn onBrowserAction(comptime name: [:0]const u8) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
         return struct {
             /// Forwards the command to the visible `WebView`.
             fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, context: ?*anyopaque) callconv(.c) void {
                 const self: *Self = @ptrCast(@alignCast(context.?));
                 const view_stack = self.stack();
-                const view = self.webView();
+                const view = self.webView() orelse return;
                 const page = adw.ViewStack.getChildByName(view_stack, "webview");
                 if (adw.ViewStack.getVisibleChild(view_stack) != page) return;
                 if (adw.ApplicationWindow.getVisibleDialog(C.as(self, adw.ApplicationWindow)) != null) return;
-                _ = gtk.Widget.activateAction(view, "view." ++ name, null);
+                _ = gtk.Widget.activateAction(view.widget(), "view." ++ name, null);
             }
         }.activate;
+    }
+
+    /// Opens the selected tab's URI in a new tab; the shared session already
+    /// holds its cookies.
+    fn onNewTab(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const view = self.webView() orelse return;
+        withViewProperty(view, "current-uri", ?[:0]const u8, struct {
+            /// Duplicates the tab's URI into a tab of its own.
+            fn open(uri: ?[:0]const u8, context: ?*anyopaque) void {
+                const window: *Self = @ptrCast(@alignCast(context.?));
+                window.openTabWithUri(uri orelse return);
+            }
+        }.open, self);
+    }
+
+    /// Reopens the most recently closed tab's URI.
+    fn onRestoreTab(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const uri = closed_uris.pop() orelse return;
+        defer allocator.free(uri);
+        self.openTabWithUri(uri.ptr);
+    }
+
+    /// Closes the menu's tab, or the window when it is the last one.
+    fn onCloseCurrentView(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        if (adw.TabView.getNPages(self.tabs()) <= 1) {
+            gtk.Window.close(self.native());
+            return;
+        }
+        if (self.menuTarget()) |page| adw.TabView.closePage(self.tabs(), page);
+    }
+
+    /// Closes every tab but the menu's.
+    fn onCloseOtherTabs(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const page = self.menuTarget() orelse return;
+        adw.TabView.closeOtherPages(self.tabs(), page);
+    }
+
+    /// Moves the menu's tab one position left.
+    fn onMoveTabLeft(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const page = self.menuTarget() orelse return;
+        _ = adw.TabView.reorderBackward(self.tabs(), page);
+    }
+
+    /// Moves the menu's tab one position right.
+    fn onMoveTabRight(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const page = self.menuTarget() orelse return;
+        _ = adw.TabView.reorderForward(self.tabs(), page);
+    }
+
+    /// Moves the menu's tab into a new window that opens straight into the
+    /// browser, without reconnecting.
+    fn onMoveTabToNewWindow(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const page = self.menuTarget() orelse return;
+        const app = gtk.Window.getApplication(self.native()) orelse return;
+        const created = Window.new(@ptrCast(app));
+        adw.ViewStack.setVisibleChildName(created.stack(), "webview");
+        adw.TabView.transferPage(self.tabs(), page, created.tabs(), 0);
+        gtk.Window.present(created.native());
+    }
+
+    /// Hands a tab dragged out of this window a window of its own. libadwaita
+    /// moves the page into the returned view itself, so no transfer is needed
+    /// here.
+    fn onCreateWindow(_: *adw.TabView, data: *Self) callconv(.c) ?*adw.TabView {
+        const app = gtk.Window.getApplication(data.native()) orelse return null;
+        const created = Window.new(@ptrCast(app));
+        adw.ViewStack.setVisibleChildName(created.stack(), "webview");
+        gtk.Window.present(created.native());
+        return created.tabs();
+    }
+
+    /// Shows the grid of open tabs.
+    fn onOpenTabOverview(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        adw.TabOverview.setOpen(self.overview(), 1);
+    }
+
+    /// Opens a new tab for the overview's own button and returns it.
+    fn onCreateTab(_: *adw.TabOverview, data: *Self) callconv(.c) *adw.TabPage {
+        const before = adw.TabView.getNPages(data.tabs());
+        _ = gtk.Widget.activateAction(data.widget(), "win.new-tab", null);
+        // Nothing to duplicate when the selected tab has no URI yet, and the
+        // handler must hand back a page: append a blank one instead.
+        if (adw.TabView.getNPages(data.tabs()) == before) _ = data.openTab();
+        return adw.TabView.getSelectedPage(data.tabs()).?;
+    }
+
+    /// Remembers the page's URI, then lets the tab close.
+    fn onClosePage(view: *adw.TabView, page: *adw.TabPage, _: *Self) callconv(.c) c_int {
+        if (gobject.ext.cast(WebView, adw.TabPage.getChild(page))) |web_view| {
+            withViewProperty(web_view, "current-uri", ?[:0]const u8, struct {
+                /// Pushes the URI onto the closed-tab stack.
+                fn remember(uri: ?[:0]const u8, _: ?*anyopaque) void {
+                    rememberClosed(uri orelse return);
+                }
+            }.remember, null);
+        }
+        adw.TabView.closePageFinish(view, page, 1);
+        return 1;
+    }
+
+    /// Follows a tab that arrived from another window: its title and zoom
+    /// readout belong to this window now.
+    fn onPageAttached(_: *adw.TabView, page: *adw.TabPage, _: c_int, data: *Self) callconv(.c) void {
+        const web_view = gobject.ext.cast(WebView, adw.TabPage.getChild(page)) orelse return;
+        _ = WebView.signals.title_changed.connect(web_view, *Self, &onTitleChanged, data, .{});
+        const object = gobject.ext.as(gobject.Object, web_view);
+        _ = gobject.signalConnectData(object, "notify::zoom-percent", @ptrCast(&onZoomPercent), data, null, .{});
+        data.syncZoom();
+    }
+
+    /// Stops listening to a tab that left this window. Its WebView outlives the
+    /// move, so a handler still pointing here would write into a freed window.
+    fn onPageDetached(_: *adw.TabView, page: *adw.TabPage, _: c_int, data: *Self) callconv(.c) void {
+        const web_view = gobject.ext.cast(WebView, adw.TabPage.getChild(page)) orelse return;
+        _ = gobject.signalHandlersDisconnectMatched(
+            gobject.ext.as(gobject.Object, web_view),
+            gobject.SignalMatchType{ .data = true },
+            0,
+            0,
+            null,
+            null,
+            data,
+        );
+    }
+
+    /// Closes the window once its last tab is gone.
+    fn onPageCount(_: *gobject.Object, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        if (adw.TabView.getNPages(self.tabs()) == 0) gtk.Window.close(self.native());
+    }
+
+    /// Follows the selected tab: the menu's zoom readout and the window title.
+    fn onSelectedPage(_: *gobject.Object, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        self.syncZoom();
+        const page = adw.TabView.getSelectedPage(self.tabs()) orelse return;
+        // A new tab has no title until its page reports one, so keep the last.
+        const title = adw.TabPage.getTitle(page);
+        if (title[0] != 0) gtk.Window.setTitle(self.native(), title);
+    }
+
+    /// Enables the tab menu's entries the way Nautilus does for the page the
+    /// menu was opened on.
+    fn onSetupMenu(view: *adw.TabView, page: ?*adw.TabPage, data: *Self) callconv(.c) void {
+        private(data).menu_page = page;
+        const closed = page == null;
+        const count = adw.TabView.getNPages(view);
+        const position = if (page) |target| adw.TabView.getPagePosition(view, target) else 0;
+        setEnabled(data, "tab-move-left", closed or position > 0);
+        setEnabled(data, "tab-move-right", closed or position < count - 1);
+        setEnabled(data, "restore-tab", closed_uris.items.len > 0);
+        setEnabled(data, "close-other-tabs", closed or count > 1);
+        setEnabled(data, "tab-move-new-window", closed or count > 1);
+    }
+
+    /// Enables or disables one of this window's actions.
+    fn setEnabled(self: *Self, name: [*:0]const u8, enabled: bool) void {
+        const map = gobject.ext.as(gio.ActionMap, self);
+        const action = gio.ActionMap.lookupAction(map, name) orelse return;
+        const simple = gobject.ext.cast(gio.SimpleAction, action) orelse return;
+        gio.SimpleAction.setEnabled(simple, @intFromBool(enabled));
+    }
+
+    /// Records a closed tab's URI, dropping the oldest beyond the limit.
+    fn rememberClosed(uri: [*:0]const u8) void {
+        const copy = allocator.allocSentinel(u8, std.mem.span(uri).len, 0) catch return;
+        @memcpy(copy, std.mem.span(uri));
+        closed_uris.append(allocator, copy) catch {
+            allocator.free(copy);
+            return;
+        };
+        if (closed_uris.items.len > closed_uris_limit) allocator.free(closed_uris.orderedRemove(0));
     }
 
     /// Loads a URI that came from the command line.
@@ -371,10 +669,11 @@ pub const Window = extern struct {
         coordinator.release();
     }
 
-    /// Synchronizes the window title with the web view title.
-    fn onTitleChanged(_: *WebView, title: [*:0]const u8, data: ?*anyopaque) callconv(.c) void {
-        const self: *Self = @ptrCast(@alignCast(data.?));
-        gtk.Window.setTitle(self.native(), title);
+    /// Writes the page title to its tab and to the window when it is selected.
+    fn onTitleChanged(view: *WebView, title: [*:0]const u8, data: *Self) callconv(.c) void {
+        const page = adw.TabView.getPage(data.tabs(), view.widget());
+        adw.TabPage.setTitle(page, title);
+        if (adw.TabView.getSelectedPage(data.tabs()) == page) gtk.Window.setTitle(data.native(), title);
     }
 
     /// Disposes template children and chains to the parent.
