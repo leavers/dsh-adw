@@ -70,6 +70,11 @@ def test_fullscreen_hides_the_header_and_swaps_the_close_button(
     desktop.point(left + 640, top + 2)
     wait_for(lambda: "Exit Fullscreen" in buttons(desktop, root), "the exit button")
     assert "Close" not in buttons(desktop, root), "The window controls stay visible"
+    exit_button = desktop.find(root, "Exit Fullscreen", "button")
+    menu = desktop.find(root, "Main Menu", "toggle button")
+    exit_x, _, _, _ = desktop.get(exit_button, "Component.GetExtents", "u", 1)
+    menu_x, _, _, _ = desktop.get(menu, "Component.GetExtents", "u", 1)
+    assert exit_x > menu_x, f"the exit button is not last: {exit_x} vs {menu_x}"
 
     desktop.point(left + 640, top + 500)  # Leaving the edge hides it again.
     wait_for(lambda: not buttons(desktop, root), "the header bar to hide")

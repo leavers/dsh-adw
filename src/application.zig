@@ -167,13 +167,17 @@ pub const Application = extern struct {
     }
 
     /// Shaves the tab bar's own vertical padding so a bar in the header bar
-    /// fits its 46px row instead of growing the header to 58px.
+    /// fits its 46px row instead of growing the header to 58px, and insets the
+    /// row so tab highlights do not touch the bar's edges. Adwaita's own
+    /// `headerbar > windowhandle > box` padding does not reach a bar built from
+    /// `header_bar.zig`, so the row carries its own.
     fn addTabBarCss() void {
         const display = gdk.Display.getDefault() orelse return;
         const provider = gtk.CssProvider.new();
         gtk.CssProvider.loadFromString(provider,
             \\tabbar.compact tabbox { padding-top: 0; padding-bottom: 0; }
             \\tabbar.compact .start-action, tabbar.compact .end-action { padding: 0 5px; }
+            \\.tab-row { padding: 6px 7px; }
         );
         gtk.StyleContext.addProviderForDisplay(display, gobject.ext.as(gtk.StyleProvider, provider), gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
     }

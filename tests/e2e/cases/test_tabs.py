@@ -261,7 +261,8 @@ def test_shift_wheel_scrolls_the_overflow(browser: Node, desktop: Desktop):
 
 
 def test_header_bar_still_drags_the_window(browser: Node, desktop: Desktop):
-    """The space beside the tabs still drags the window, as does any tab."""
+    """The space beside the tabs still drags the window. A tab does not: its
+    own drag reorders it or tears it off."""
     left, top = desktop.origin()
     drag(desktop, (left + 700, top + 20), (left + 760, top + 120))
     moved_left, moved_top = desktop.origin()
@@ -276,3 +277,21 @@ def test_overview_button_opens_the_tab_grid(browser: Node, desktop: Desktop):
         lambda: desktop.count(browser, "New Tab") >= 1,
         "the overview's own new-tab button",
     )
+
+
+def test_the_tab_row_starts_at_the_left_edge_of_the_header(
+    browser: Node, desktop: Desktop
+):
+    """The new-tab button sits at the window's left edge at any width.
+
+    A centre-slot layout pushes the row right by the width of the window
+    controls, so this asserts the button's offset from the window's left edge.
+    The bound is the row's own seven-pixel padding: accessibility coordinates
+    are row-relative here, so a flush row reads as zero and a centred one as
+    tens of pixels.
+    """
+    button = desktop.find(browser, "New Tab (Ctrl+T)", "button")
+    for width in (700, 1200):
+        shrink(desktop, (0, 32, width, 700))
+        x, _, _, _ = desktop.get(button, "Component.GetExtents", "u", 1)
+        assert x <= 8, f"the tab row is not flush left at {width}px: new-tab x={x}"

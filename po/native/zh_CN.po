@@ -158,25 +158,33 @@ msgstr "首选项"
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
-#: src/ui/chrome.blp:87
-msgid "Exit Fullscreen"
-msgstr "退出全屏"
+#: src/ui/chrome.blp:82
+msgid "New Tab (Ctrl+T)"
+msgstr "新建标签页 (Ctrl+T)"
 
-#: src/ui/chrome.blp:94 src/ui/chrome.blp:97 src/ui/init-page.blp:42
+#: src/ui/chrome.blp:103
+msgid "View Open Tabs"
+msgstr "查看已打开的标签页"
+
+#: src/ui/chrome.blp:115 src/ui/chrome.blp:118 src/ui/init-page.blp:42
 msgid "Main Menu"
 msgstr "主菜单"
 
-#: src/ui/chrome.blp:115
+#: src/ui/chrome.blp:136
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:128 src/ui/chrome.blp:136
+#: src/ui/chrome.blp:149 src/ui/chrome.blp:157
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:142
+#: src/ui/chrome.blp:163
 msgid "Zoom In"
 msgstr "放大"
+
+#: src/ui/header-bar.blp:42
+msgid "Exit Fullscreen"
+msgstr "退出全屏"
 
 #: src/ui/init-page.blp:36
 msgid "Connect to dsh"
@@ -355,14 +363,6 @@ msgstr "关闭标签页(_C)"
 #: src/ui/window.blp:42
 msgid "Close _Other Tabs"
 msgstr "关闭其他标签页(_O)"
-
-#: src/ui/window.blp:98
-msgid "New Tab (Ctrl+T)"
-msgstr "新建标签页 (Ctrl+T)"
-
-#: src/ui/window.blp:120
-msgid "View Open Tabs"
-msgstr "查看已打开的标签页"
 
 #: src/widgets/url_entry_row.zig:207
 msgid "Enter a valid URL"

@@ -1,0 +1,52 @@
+using Gtk 4.0;
+translation-domain "dsh-adw";
+// The window frame's bar: one row of slots, padded and styled like Adwaita's
+// header bar. Children arrive through Gtk.Buildable and land in the slot their
+// tag names; see `header_bar.zig`.
+template $dsh-adw-header-bar: Gtk.Box {
+  hexpand: true;
+
+  WindowHandle {
+    hexpand: true;
+
+    child: Box row {
+      spacing: 6;
+
+      styles [
+        "tab-row",
+      ]
+
+      // Buttons a left-button decoration layout asks for, then whatever the
+      // caller tags `[start]`. The caller always contributes a control, so the
+      // slot needs no visibility guard of its own.
+      Box start_slot {
+        WindowControls start_controls {
+          side: start;
+          visible: bind template.fullscreened inverted;
+        }
+      }
+
+      // Takes whatever width the other two slots leave; its children stay
+      // left-aligned.
+      Box mid_slot {
+        hexpand: true;
+      }
+
+      Box end_slot {}
+
+      // After the end slot, so in fullscreen it takes the place the window
+      // controls leave at the bar's right edge.
+      Button {
+        visible: bind template.fullscreened;
+        icon-name: "view-restore-symbolic";
+        tooltip-text: _("Exit Fullscreen");
+        action-name: "win.fullscreen";
+      }
+
+      WindowControls {
+        side: end;
+        visible: bind template.fullscreened inverted;
+      }
+    };
+  }
+}

@@ -159,25 +159,33 @@ msgstr "Preferences"
 msgid "About dsh-adw"
 msgstr "About dsh-adw"
 
-#: src/ui/chrome.blp:87
-msgid "Exit Fullscreen"
-msgstr "Exit Fullscreen"
+#: src/ui/chrome.blp:82
+msgid "New Tab (Ctrl+T)"
+msgstr "New Tab (Ctrl+T)"
 
-#: src/ui/chrome.blp:94 src/ui/chrome.blp:97 src/ui/init-page.blp:42
+#: src/ui/chrome.blp:103
+msgid "View Open Tabs"
+msgstr "View Open Tabs"
+
+#: src/ui/chrome.blp:115 src/ui/chrome.blp:118 src/ui/init-page.blp:42
 msgid "Main Menu"
 msgstr "Main Menu"
 
-#: src/ui/chrome.blp:115
+#: src/ui/chrome.blp:136
 msgid "Zoom Out"
 msgstr "Zoom Out"
 
-#: src/ui/chrome.blp:128 src/ui/chrome.blp:136
+#: src/ui/chrome.blp:149 src/ui/chrome.blp:157
 msgid "Reset Zoom"
 msgstr "Reset Zoom"
 
-#: src/ui/chrome.blp:142
+#: src/ui/chrome.blp:163
 msgid "Zoom In"
 msgstr "Zoom In"
+
+#: src/ui/header-bar.blp:42
+msgid "Exit Fullscreen"
+msgstr "Exit Fullscreen"
 
 #: src/ui/init-page.blp:36
 msgid "Connect to dsh"
@@ -358,14 +366,6 @@ msgstr "_Close Tab"
 #: src/ui/window.blp:42
 msgid "Close _Other Tabs"
 msgstr "Close _Other Tabs"
-
-#: src/ui/window.blp:98
-msgid "New Tab (Ctrl+T)"
-msgstr "New Tab (Ctrl+T)"
-
-#: src/ui/window.blp:120
-msgid "View Open Tabs"
-msgstr "View Open Tabs"
 
 #: src/widgets/url_entry_row.zig:207
 msgid "Enter a valid URL"

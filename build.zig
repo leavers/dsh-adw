@@ -4,6 +4,7 @@ const names = @import("src/names.zig");
 const blueprint_names = [_][]const u8{
     "window",
     "chrome",
+    "header-bar",
     "theme-selector",
     "init-page",
     "url-entry-row",

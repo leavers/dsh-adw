@@ -157,24 +157,32 @@ msgstr ""
 msgid "About dsh-adw"
 msgstr ""
 
-#: src/ui/chrome.blp:87
-msgid "Exit Fullscreen"
+#: src/ui/chrome.blp:82
+msgid "New Tab (Ctrl+T)"
 msgstr ""
 
-#: src/ui/chrome.blp:94 src/ui/chrome.blp:97 src/ui/init-page.blp:42
+#: src/ui/chrome.blp:103
+msgid "View Open Tabs"
+msgstr ""
+
+#: src/ui/chrome.blp:115 src/ui/chrome.blp:118 src/ui/init-page.blp:42
 msgid "Main Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:115
+#: src/ui/chrome.blp:136
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:128 src/ui/chrome.blp:136
+#: src/ui/chrome.blp:149 src/ui/chrome.blp:157
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:142
+#: src/ui/chrome.blp:163
 msgid "Zoom In"
+msgstr ""
+
+#: src/ui/header-bar.blp:42
+msgid "Exit Fullscreen"
 msgstr ""
 
 #: src/ui/init-page.blp:36
@@ -353,14 +361,6 @@ msgstr ""
 
 #: src/ui/window.blp:42
 msgid "Close _Other Tabs"
-msgstr ""
-
-#: src/ui/window.blp:98
-msgid "New Tab (Ctrl+T)"
-msgstr ""
-
-#: src/ui/window.blp:120
-msgid "View Open Tabs"
 msgstr ""
 
 #: src/widgets/url_entry_row.zig:207

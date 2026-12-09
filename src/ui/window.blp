@@ -87,43 +87,16 @@ template $dsh-adw-window: Adw.ApplicationWindow {
           }
 
           [tab-bar]
-          // One row takes over the header bar's centre slot: the buttons keep
-          // their natural width and the tab bar takes whatever they leave, so
-          // adding or removing a button needs no other change.
-          Box tab_row {
+          Adw.TabBar {
+            view: tab_view;
+            autohide: false;
+            expand-tabs: false;
             hexpand: true;
 
-            Button {
-              icon-name: "tab-new-symbolic";
-              tooltip-text: _("New Tab (Ctrl+T)");
-              action-name: "win.new-tab";
-
-              styles [
-                "flat",
-              ]
-            }
-
-            Adw.TabBar tab_bar {
-              view: tab_view;
-              autohide: false;
-              expand-tabs: false;
-              hexpand: true;
-
-              styles [
-                "inline",
-                "compact",
-              ]
-            }
-
-            Button {
-              icon-name: "view-grid-symbolic";
-              tooltip-text: _("View Open Tabs");
-              action-name: "win.open-tab-overview";
-
-              styles [
-                "flat",
-              ]
-            }
+            styles [
+              "inline",
+              "compact",
+            ]
           }
         };
       };
