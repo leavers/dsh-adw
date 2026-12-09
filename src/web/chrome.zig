@@ -25,9 +25,6 @@ pub const Chrome = extern struct {
     /// Alias for this subclass type.
     const Self = @This();
 
-    /// Parent `GtkBuildableIface` vtable saved during interface initialization.
-    var parent_buildable: *gtk.BuildableIface = undefined;
-
     /// Per-instance private state registered with GType.
     const Private = struct {
         /// Toolbar view laying out the header bar and the web view below it.
@@ -61,7 +58,7 @@ pub const Chrome = extern struct {
 
     /// Registers and returns the `dsh-adw-chrome` GType.
     pub const getGObjectType = C.defineClass("dsh-adw-chrome", &init, &.{
-        gobject.ext.implement(gtk.Buildable, .{ .init = &buildableInit }),
+        gobject.ext.implement(gtk.Buildable, .{ .init = &C.buildable(&routeChild).init }),
     });
 
     /// GObject class struct generated for `Chrome`.
@@ -150,34 +147,21 @@ pub const Chrome = extern struct {
     /// Casts this instance to its `Gtk.Widget` base type.
     pub const widget = C.widget;
 
-    /// Overrides GtkBuildable.add_child so template children become the toolbar content.
-    fn buildableInit(iface: *gtk.BuildableIface) callconv(.c) void {
-        parent_buildable = @ptrCast(@alignCast(gobject.TypeInterface.peekParent(@ptrCast(@alignCast(iface))).?));
-        iface.f_add_child = @ptrCast(&addChild);
-    }
-
-    /// Routes widget children declared on dsh-adw-chrome into the toolbar and
-    /// the header row.
-    fn addChild(
-        buildable: *gtk.Buildable,
-        builder: *gtk.Builder,
-        child: *gobject.Object,
-        child_type: ?[*:0]const u8,
-    ) callconv(.c) void {
-        const self: *Self = @ptrCast(@alignCast(buildable));
-        if (gobject.ext.cast(gtk.Widget, child)) |child_widget| {
-            if (child_type) |tag| {
-                if (std.mem.eql(u8, std.mem.span(tag), "tab-bar")) {
-                    if (private(self).tab_host) |host| gtk.Box.append(host, child_widget);
-                    return;
+    /// Puts `[tab-bar]` into the header row and every other child into the
+    /// toolbar content.
+    fn routeChild(self: *Self, child: *gtk.Widget, child_type: ?[*:0]const u8) bool {
+        if (child_type) |tag| {
+            if (std.mem.eql(u8, std.mem.span(tag), "tab-bar")) {
+                if (private(self).tab_host) |host| {
+                    gtk.Box.append(host, child);
+                    return true;
                 }
-            }
-            if (private(self).toolbar) |toolbar| {
-                adw.ToolbarView.setContent(toolbar, child_widget);
-                return;
+                return false;
             }
         }
-        parent_buildable.f_add_child.?(buildable, builder, child, child_type);
+        const toolbar = private(self).toolbar orelse return false;
+        adw.ToolbarView.setContent(toolbar, child);
+        return true;
     }
 
     /// Reveals or conceals the header from pointer position.
