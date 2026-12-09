@@ -15,8 +15,8 @@ const template = @import("../host/template.zig");
 ///
 /// - `[start]` and `[end]` are declared any number of times and append to
 ///   their slot, like `AdwHeaderBar`'s tags of the same name. The start slot
-///   also carries the left window controls, so a start child sits right after
-///   them.
+///   also carries the left window controls and spaces its children by one row
+///   gap, so a start child sits as far from them as from `[mid]`.
 /// - `[mid]` takes whatever width they leave and keeps its children
 ///   left-aligned. This is where the tab row goes.
 ///
@@ -35,9 +35,6 @@ pub const HeaderBar = extern struct {
 
     /// Alias for this subclass type.
     const Self = @This();
-
-    /// Parent `GtkBuildableIface` vtable saved during interface initialization.
-    var parent_buildable: *gtk.BuildableIface = undefined;
 
     /// Per-instance private state registered with GType.
     const Private = struct {
@@ -63,7 +60,7 @@ pub const HeaderBar = extern struct {
 
     /// Registers and returns the `dsh-adw-header-bar` GType.
     pub const getGObjectType = C.defineClass("dsh-adw-header-bar", &init, &.{
-        gobject.ext.implement(gtk.Buildable, .{ .init = &buildableInit }),
+        gobject.ext.implement(gtk.Buildable, .{ .init = &C.buildable(&routeChild).init }),
     });
 
     /// GObject class struct generated for `HeaderBar`.
@@ -98,29 +95,12 @@ pub const HeaderBar = extern struct {
     /// Casts this instance to its `Gtk.Widget` base type.
     pub const widget = C.widget;
 
-    /// Overrides GtkBuildable.add_child so tagged children become slot children.
-    fn buildableInit(iface: *gtk.BuildableIface) callconv(.c) void {
-        parent_buildable = @ptrCast(@alignCast(gobject.TypeInterface.peekParent(@ptrCast(@alignCast(iface))).?));
-        iface.f_add_child = @ptrCast(&addChild);
-    }
-
-    /// Routes a tagged child into its slot; untagged children stay box children.
-    fn addChild(
-        buildable: *gtk.Buildable,
-        builder: *gtk.Builder,
-        child: *gobject.Object,
-        child_type: ?[*:0]const u8,
-    ) callconv(.c) void {
-        const self: *Self = @ptrCast(@alignCast(buildable));
-        if (gobject.ext.cast(gtk.Widget, child)) |child_widget| {
-            if (child_type) |tag| {
-                if (slotFor(private(self), std.mem.span(tag))) |slot| {
-                    gtk.Box.append(slot, child_widget);
-                    return;
-                }
-            }
-        }
-        parent_buildable.f_add_child.?(buildable, builder, child, child_type);
+    /// Appends a tagged child to its slot; untagged children stay box children.
+    fn routeChild(self: *Self, child: *gtk.Widget, child_type: ?[*:0]const u8) bool {
+        const tag = std.mem.span(child_type orelse return false);
+        const slot = slotFor(private(self), tag) orelse return false;
+        gtk.Box.append(slot, child);
+        return true;
     }
 
     /// Returns the slot a buildable tag names.

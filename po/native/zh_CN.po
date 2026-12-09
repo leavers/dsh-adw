@@ -182,7 +182,7 @@ msgstr "重置缩放"
 msgid "Zoom In"
 msgstr "放大"
 
-#: src/ui/header-bar.blp:42
+#: src/ui/header-bar.blp:39 src/ui/header-bar.blp:61
 msgid "Exit Fullscreen"
 msgstr "退出全屏"
 

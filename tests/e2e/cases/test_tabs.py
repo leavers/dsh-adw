@@ -1,11 +1,14 @@
 """Tabs: the shortcuts, the context menu, and the window that outlives them."""
 
+import subprocess
 from subprocess import Popen
 from time import sleep
 
 import pytest
 from desktop import COMPOSER, Desktop, Node, call, press, wait_for
 
+BUTTON_LAYOUT = "org.gnome.desktop.wm.preferences"
+F11 = 0xFFC8
 CONTROL = 0xFFE3
 SHIFT = 0xFFE5
 PAGE = "DeepSeek Harness"
@@ -19,6 +22,13 @@ def activate(desktop: Desktop, name: str, *args: tuple[str, object]):
         "org.gtk.Actions",
     )
     call(desktop.session, endpoint, "Activate", "sava{sv}", name, list(args), {})
+
+
+def set_button_layout(value: str):
+    """Move the window buttons to one side through the session's GSettings."""
+    subprocess.run(
+        ["gsettings", "set", BUTTON_LAYOUT, "button-layout", value], check=True
+    )
 
 
 def chord(desktop: Desktop, keysym: int, *modifiers: int):
@@ -295,3 +305,66 @@ def test_the_tab_row_starts_at_the_left_edge_of_the_header(
         shrink(desktop, (0, 32, width, 700))
         x, _, _, _ = desktop.get(button, "Component.GetExtents", "u", 1)
         assert x <= 8, f"the tab row is not flush left at {width}px: new-tab x={x}"
+
+
+def test_left_button_layout_gaps_the_row_and_moves_the_exit_button(
+    browser: Node, desktop: Desktop
+):
+    """Buttons on the left: the new-tab button keeps one gap on both sides and
+    fullscreen puts the exit button in the corner Close leaves.
+
+    The decoration layout is the GSettings key GTK itself reads, so switching
+    it here reproduces a left-button desktop without touching the compositor.
+    """
+
+    def extent(name: str, role: str):
+        node = desktop.find(browser, name, role)
+        return desktop.get(node, "Component.GetExtents", "u", 1)
+
+    def height() -> int:
+        window = next(
+            (node for _, node, role, _ in desktop.tree(browser) if role == "window"),
+            None,
+        )
+        return desktop.get(window, "Component.GetExtents", "u", 1)[3] if window else 0
+
+    def gap_from_controls() -> int | None:
+        controls = extent("Maximize", "button")
+        new_tab = extent("New Tab (Ctrl+T)", "button")
+        gap = new_tab[0] - (controls[0] + controls[2])
+        return gap if gap == 6 else None
+
+    def gap_to_tab() -> int | None:
+        new_tab = extent("New Tab (Ctrl+T)", "button")
+        tab = extent(PAGE, "tab")
+        gap = tab[0] - (new_tab[0] + new_tab[2])
+        return gap if 6 <= gap <= 12 else None
+
+    try:
+        set_button_layout("close,minimize,maximize:")
+        wait_for(
+            lambda: desktop.count(browser, "Maximize", role="button") == 1,
+            "the left window controls",
+        )
+        close = wait_for(lambda: extent("Close", "button"), "the close button")
+        wait_for(gap_from_controls, "one gap between the controls and New Tab")
+        wait_for(gap_to_tab, "one gap between New Tab and the tab")
+
+        windowed = height()
+        desktop.key(F11)
+        wait_for(lambda: height() > windowed, "the window to fill the screen")
+        left, top = desktop.origin()
+        desktop.point(left + 640, top + 400)
+        desktop.point(left + 640, top + 2)
+        wait_for(
+            lambda: desktop.count(browser, "Exit Fullscreen") == 1, "the exit button"
+        )
+        exit_button = extent("Exit Fullscreen", "button")
+        assert exit_button[0] == close[0], (
+            f"the exit button starts at {exit_button[0]}, Close was at {close[0]}"
+        )
+        assert desktop.count(browser, "Close", role="button") == 0
+    finally:
+        desktop.key(F11)
+        desktop.point(0, 700)
+        set_button_layout("appmenu:close")

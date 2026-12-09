@@ -17,12 +17,28 @@ template $dsh-adw-header-bar: Gtk.Box {
       ]
 
       // Buttons a left-button decoration layout asks for, then whatever the
-      // caller tags `[start]`. The caller always contributes a control, so the
-      // slot needs no visibility guard of its own.
+      // caller tags `[start]`. The controls get their own box so they can hide
+      // when the layout puts nothing on this side; a hidden child contributes
+      // no spacing, so the slot's first visible child starts at the bar's edge.
       Box start_slot {
-        WindowControls start_controls {
-          side: start;
-          visible: bind template.fullscreened inverted;
+        spacing: 6;
+
+        Box controls {
+          visible: bind start_controls.empty inverted;
+
+          WindowControls start_controls {
+            side: start;
+            visible: bind template.fullscreened inverted;
+          }
+
+          // In fullscreen the close button is gone, so the exit button takes
+          // its corner on this side as well.
+          Button {
+            visible: bind template.fullscreened;
+            icon-name: "view-restore-symbolic";
+            tooltip-text: _("Exit Fullscreen");
+            action-name: "win.fullscreen";
+          }
         }
       }
 
@@ -34,13 +50,17 @@ template $dsh-adw-header-bar: Gtk.Box {
 
       Box end_slot {}
 
-      // After the end slot, so in fullscreen it takes the place the window
-      // controls leave at the bar's right edge.
-      Button {
+      // The same exit button for a layout with the buttons on the right: the
+      // outer box hides it when the left one draws it instead.
+      Box end_fullscreen {
         visible: bind template.fullscreened;
-        icon-name: "view-restore-symbolic";
-        tooltip-text: _("Exit Fullscreen");
-        action-name: "win.fullscreen";
+
+        Button {
+          visible: bind start_controls.empty;
+          icon-name: "view-restore-symbolic";
+          tooltip-text: _("Exit Fullscreen");
+          action-name: "win.fullscreen";
+        }
       }
 
       WindowControls {

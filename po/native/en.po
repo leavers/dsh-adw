@@ -183,7 +183,7 @@ msgstr "Reset Zoom"
 msgid "Zoom In"
 msgstr "Zoom In"
 
-#: src/ui/header-bar.blp:42
+#: src/ui/header-bar.blp:39 src/ui/header-bar.blp:61
 msgid "Exit Fullscreen"
 msgstr "Exit Fullscreen"
 
