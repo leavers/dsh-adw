@@ -44,27 +44,39 @@ def test_fullscreen_hides_the_header_and_swaps_the_close_button(
     # The chrome menu only exists once the web view is up, and the popover it
     # opens is what the accessibility tree exposes by its zoom controls.
     press(desktop, root, "Use the Built-in dsh web")
-    wait_for(lambda: buttons(desktop, root) >= {"Reload (F5)"}, "the chrome")
+    wait_for(lambda: buttons(desktop, root) >= {"New Tab (Ctrl+T)"}, "the chrome")
 
     # The popover pins the header open across the switch, so the fullscreen
     # buttons stay reachable while the header bar auto-hides.
     menu = wait_for(lambda: desktop.find(root, "Main Menu", "toggle button"), "menu")
     assert desktop.get(menu, "Action.DoAction", "i", 0), "Could not open the menu"
     wait_for(lambda: "Zoom In" in buttons(desktop, root), "the menu popover")
-    # GTK keeps a model item's label inside the widget, so the Fullscreen row has
-    # no name of its own; it is the menu's only toggle, and its AT-SPI click
-    # action runs the same action the row does.
+    # It is the menu's only toggle, and its AT-SPI click action runs the same
+    # action the row does. Activating it closes the popover, which releases the
+    # header bar to auto-hide.
     toggle = wait_for(
-        lambda: desktop.find(root, "", "menu item checkbox"), "the fullscreen item"
+        lambda: desktop.find(root, "Fullscreen", "menu item checkbox"),
+        "the fullscreen item",
     )
     assert desktop.get(toggle, "Action.DoAction", "i", 0), "Could not toggle fullscreen"
     wait_for(
         lambda: window_height(desktop, root) > windowed, "the window to fill the screen"
     )
+    wait_for(lambda: not buttons(desktop, root), "the header bar to hide")
+
+    # Moving the pointer into the header's hot zone reveals the bar, which
+    # carries the exit button in place of the window controls.
+    left, top = desktop.origin()
+    desktop.point(left + 640, top + 2)
     wait_for(lambda: "Exit Fullscreen" in buttons(desktop, root), "the exit button")
     assert "Close" not in buttons(desktop, root), "The window controls stay visible"
+    exit_button = desktop.find(root, "Exit Fullscreen", "button")
+    menu = desktop.find(root, "Main Menu", "toggle button")
+    exit_x, _, _, _ = desktop.get(exit_button, "Component.GetExtents", "u", 1)
+    menu_x, _, _, _ = desktop.get(menu, "Component.GetExtents", "u", 1)
+    assert exit_x > menu_x, f"the exit button is not last: {exit_x} vs {menu_x}"
 
-    desktop.key(0xFF1B)  # Escape closes the popover and lets the header hide.
+    desktop.point(left + 640, top + 500)  # Leaving the edge hides it again.
     wait_for(lambda: not buttons(desktop, root), "the header bar to hide")
     desktop.key(0xFFC8)  # F11 leaves fullscreen while the header is hidden.
     wait_for(lambda: "Close" in buttons(desktop, root), "the window controls to return")

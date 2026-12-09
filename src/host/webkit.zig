@@ -48,6 +48,8 @@ pub extern fn webkit_web_view_get_zoom_level(web_view: *WebView) f64;
 pub extern fn webkit_web_view_set_zoom_level(web_view: *WebView, zoom_level: f64) void;
 /// Returns the current document title.
 pub extern fn webkit_web_view_get_title(web_view: *WebView) ?[*:0]const u8;
+/// Returns the URI the view is currently showing, or NULL before the first load.
+pub extern fn webkit_web_view_get_uri(web_view: *WebView) ?[*:0]const u8;
 /// Returns the mutable `WebKitSettings` of a view.
 pub extern fn webkit_web_view_get_settings(web_view: *WebView) *anyopaque;
 /// Converts a point font size into the pixel size WebKit settings expect.

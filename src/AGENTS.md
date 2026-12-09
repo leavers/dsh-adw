@@ -35,7 +35,8 @@ src/
 │   ├── session.zig        # table of devices that redeemed a token
 │   └── token.zig          # the rotating share token and its URL
 ├── ui/
-│   ├── chrome.blp         # toolbar view: header bar plus its theme/zoom menu
+│   ├── chrome.blp         # toolbar view: header bar, tab row, theme/zoom menu
+│   ├── header-bar.blp     # header bar: window handle, three slots, window controls
 │   ├── init-page.blp      # connection controls and their independent menu
 │   ├── preferences-dialog.blp # one modal page for fonts, header bar, tray, startup
 │   ├── share-dialog.blp   # toggle, network chooser, link row, and QR code
@@ -44,7 +45,8 @@ src/
 │   ├── url-entry-row.blp  # address row with its connect button and status icon
 │   └── window.blp         # AdwViewStack: spinner page and web view page
 ├── web/
-│   ├── chrome.zig         # header bar layout and auto-hide, popover visibility
+│   ├── chrome.zig         # toolbar view, tab-bar landing zone, auto-hide, popover
+│   ├── header_bar.zig     # headerbar CSS node with `[start]`/`[mid]`/`[end]` slots
 │   ├── web_fonts.zig      # applies font preferences to WebKitGTK
 │   ├── web_view.zig       # WebKitGTK wrapper, view.* actions, title-changed signal
 │   └── zoom.zig           # Chromium-compatible page zoom steps

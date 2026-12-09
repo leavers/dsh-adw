@@ -73,88 +73,104 @@ template $dsh-adw-chrome: Adw.Bin {
     top-bar-style: raised_border;
 
     [top]
-    WindowHandle {
-      hexpand: true;
+    $dsh-adw-header-bar header {
+      fullscreened: bind template.fullscreened;
 
-      child: Adw.HeaderBar header {
-        [start]
-        Button reload_button {
-          icon-name: "view-refresh-symbolic";
-          tooltip-text: _("Reload (F5)");
-          action-name: "win.reload";
+      [start]
+      Button {
+        icon-name: "tab-new-symbolic";
+        tooltip-text: _("New Tab (Ctrl+T)");
+        action-name: "win.new-tab";
+
+        styles [
+          "flat",
+        ]
+      }
+
+      [mid]
+      // The mid slot takes whatever width the other controls leave. Only the
+      // tab bar lives here, so it starts right after the new-tab button.
+      Box tab_row {
+        hexpand: true;
+        // The tab bar arrives from window.blp: it needs the tab view, which
+        // only that template can name.
+        Box tab_host {
+          hexpand: true;
         }
 
-        [end]
         Button {
-          visible: bind template.fullscreened;
-          icon-name: "view-restore-symbolic";
-          tooltip-text: _("Exit Fullscreen");
-          action-name: "win.fullscreen";
+          icon-name: "view-grid-symbolic";
+          tooltip-text: _("View Open Tabs");
+          action-name: "win.open-tab-overview";
+
+          styles [
+            "flat",
+          ]
+        }
+      }
+
+      [end]
+      MenuButton menu_button {
+        icon-name: "open-menu-symbolic";
+        tooltip-text: _("Main Menu");
+
+        accessibility {
+          label: _("Main Menu");
         }
 
-        [end]
-        MenuButton menu_button {
-          icon-name: "open-menu-symbolic";
-          tooltip-text: _("Main Menu");
+        popover: PopoverMenu {
+          menu-model: chrome_menu;
+          notify::visible => $on_popover_visible();
 
-          accessibility {
-            label: _("Main Menu");
-          }
+          [theme_selector]
+          $dsh-adw-theme-selector {}
 
-          popover: PopoverMenu {
-            menu-model: chrome_menu;
-            notify::visible => $on_popover_visible();
+          [zoom]
+          Box {
+            spacing: 12;
+            margin-start: 12;
+            margin-end: 12;
 
-            [theme_selector]
-            $dsh-adw-theme-selector {}
+            Button {
+              icon-name: "zoom-out-symbolic";
+              tooltip-text: _("Zoom Out");
+              action-name: "win.zoom-out";
 
-            [zoom]
-            Box {
-              spacing: 12;
-              margin-start: 12;
-              margin-end: 12;
+              styles [
+                "circular",
+                "flat",
+              ]
+            }
 
-              Button {
-                icon-name: "zoom-out-symbolic";
-                tooltip-text: _("Zoom Out");
-                action-name: "win.zoom-out";
+            Button {
+              hexpand: true;
+              label: bind template.zoom-label;
+              width-request: 64;
+              tooltip-text: _("Reset Zoom");
+              action-name: "win.zoom-reset";
 
-                styles [
-                  "circular",
-                  "flat",
-                ]
-              }
+              styles [
+                "flat",
+              ]
 
-              Button {
-                hexpand: true;
-                label: bind template.zoom-label;
-                width-request: 64;
-                tooltip-text: _("Reset Zoom");
-                action-name: "win.zoom-reset";
-
-                styles [
-                  "flat",
-                ]
-
-                accessibility {
-                  description: _("Reset Zoom");
-                }
-              }
-
-              Button {
-                icon-name: "zoom-in-symbolic";
-                tooltip-text: _("Zoom In");
-                action-name: "win.zoom-in";
-
-                styles [
-                  "circular",
-                  "flat",
-                ]
+              accessibility {
+                description: _("Reset Zoom");
               }
             }
-          };
-        }
-      };
+
+            Button {
+              icon-name: "zoom-in-symbolic";
+              tooltip-text: _("Zoom In");
+              action-name: "win.zoom-in";
+
+              styles [
+                "circular",
+                "flat",
+              ]
+            }
+          }
+        };
+      }
     }
   };
 }

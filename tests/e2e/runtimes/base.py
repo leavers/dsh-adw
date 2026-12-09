@@ -30,12 +30,16 @@ def runtime_versions():
     return node[1], dsh[1]
 
 
-def runtime_ready(runtime: Path, node: str):
-    """Check the completion marker and the files the app will launch."""
+def runtime_ready(runtime: Path, dsh: str):
+    """Check the completion marker and the files the app will launch.
+
+    The marker carries the dsh version: `install` in src/connect/builtin_dsh.zig
+    writes it after npm finishes.
+    """
     marker = runtime / ".complete"
     return (
         marker.is_file()
-        and marker.read_text() == node
+        and marker.read_text() == dsh
         and os.access(runtime / "node/bin/node", os.X_OK)
         and (runtime / "dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").is_file()
     )

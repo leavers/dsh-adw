@@ -1,0 +1,72 @@
+using Gtk 4.0;
+translation-domain "dsh-adw";
+// The window frame's bar: one row of slots, padded and styled like Adwaita's
+// header bar. Children arrive through Gtk.Buildable and land in the slot their
+// tag names; see `header_bar.zig`.
+template $dsh-adw-header-bar: Gtk.Box {
+  hexpand: true;
+
+  WindowHandle {
+    hexpand: true;
+
+    child: Box row {
+      spacing: 6;
+
+      styles [
+        "tab-row",
+      ]
+
+      // Buttons a left-button decoration layout asks for, then whatever the
+      // caller tags `[start]`. The controls get their own box so they can hide
+      // when the layout puts nothing on this side; a hidden child contributes
+      // no spacing, so the slot's first visible child starts at the bar's edge.
+      Box start_slot {
+        spacing: 6;
+
+        Box controls {
+          visible: bind start_controls.empty inverted;
+
+          WindowControls start_controls {
+            side: start;
+            visible: bind template.fullscreened inverted;
+          }
+
+          // In fullscreen the close button is gone, so the exit button takes
+          // its corner on this side as well.
+          Button {
+            visible: bind template.fullscreened;
+            icon-name: "view-restore-symbolic";
+            tooltip-text: _("Exit Fullscreen");
+            action-name: "win.fullscreen";
+          }
+        }
+      }
+
+      // Takes whatever width the other two slots leave; its children stay
+      // left-aligned.
+      Box mid_slot {
+        hexpand: true;
+      }
+
+      Box end_slot {}
+
+      // The same exit button for a layout with the buttons on the right: the
+      // outer box hides it when the left one draws it instead.
+      Box end_fullscreen {
+        visible: bind template.fullscreened;
+
+        Button {
+          visible: bind start_controls.empty;
+          icon-name: "view-restore-symbolic";
+          tooltip-text: _("Exit Fullscreen");
+          action-name: "win.fullscreen";
+        }
+      }
+
+      WindowControls {
+        side: end;
+        visible: bind template.fullscreened inverted;
+      }
+    };
+  }
+}

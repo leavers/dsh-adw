@@ -6,6 +6,7 @@ const gobject = @import("gobject");
 const gtk = @import("gtk");
 const settings = @import("../preferences/settings.zig");
 const ThemeSelector = @import("../widgets/theme_selector.zig").ThemeSelector;
+const HeaderBar = @import("header_bar.zig").HeaderBar;
 const template = @import("../host/template.zig");
 
 const hot_zone: f64 = 8;
@@ -24,13 +25,12 @@ pub const Chrome = extern struct {
     /// Alias for this subclass type.
     const Self = @This();
 
-    /// Parent `GtkBuildableIface` vtable saved during interface initialization.
-    var parent_buildable: *gtk.BuildableIface = undefined;
-
     /// Per-instance private state registered with GType.
     const Private = struct {
         /// Toolbar view laying out the header bar and the web view below it.
         toolbar: ?*adw.ToolbarView = null,
+        /// Landing zone in the header row for the `[tab-bar]` child.
+        tab_host: ?*gtk.Box = null,
         /// Menu button showing the current zoom percentage; resets it.
         zoom_percent: c_uint = 100,
         /// Formatted `zoom_percent`, exposed as the `zoom-label` property.
@@ -58,20 +58,20 @@ pub const Chrome = extern struct {
 
     /// Registers and returns the `dsh-adw-chrome` GType.
     pub const getGObjectType = C.defineClass("dsh-adw-chrome", &init, &.{
-        gobject.ext.implement(gtk.Buildable, .{ .init = &buildableInit }),
+        gobject.ext.implement(gtk.Buildable, .{ .init = &C.buildable(&routeChild).init }),
     });
 
     /// GObject class struct generated for `Chrome`.
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{"toolbar"};
+    const template_children = [_][:0]const u8{ "toolbar", "tab_host" };
 
     /// GObject properties exposed by `Chrome` for Blueprint bindings.
     pub const properties = struct {
         /// Whether the window is fullscreen.
         pub const fullscreened = C.boolProperty("fullscreened", "fullscreened");
-        /// Mirrors the WebView percentage on the menu's reset button.
+        /// Mirrors the selected tab's WebView percentage on the menu's reset button.
         pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
             .minimum = 0,
             .maximum = 500,
@@ -93,12 +93,12 @@ pub const Chrome = extern struct {
     /// Loads the template, binds children, registers properties, and installs callbacks.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         _ = ThemeSelector.getGObjectType();
+        _ = HeaderBar.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/chrome.ui");
         inline for (template_children) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
-        class.bindTemplateChild("header");
         class.bindTemplateCallback("on_motion", &onMotion);
         class.bindTemplateCallback("on_enter", &onEnter);
         class.bindTemplateCallback("on_leave", &onLeave);
@@ -122,16 +122,10 @@ pub const Chrome = extern struct {
         gio.Settings.bind(store.settings, settings.hide_header_bar, C.as(self, gobject.Object), "header-hidden", .{ .get = true });
     }
 
-    /// Auto-hides the header in fullscreen and moves the exit button into the
-    /// place the window controls leave, as Epiphany does.
+    /// Auto-hides the header in fullscreen, as Epiphany does.
     fn onFullscreened(_: *gobject.Object, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const state = private(self);
-        const fullscreen = state.fullscreened;
-        const header = C.templateChild(self, "header", adw.HeaderBar);
-        adw.HeaderBar.setShowStartTitleButtons(header, @intFromBool(!fullscreen));
-        adw.HeaderBar.setShowEndTitleButtons(header, @intFromBool(!fullscreen));
-        self.applyHeaderMode(state.header_hidden);
+        self.applyHeaderMode(private(self).header_hidden);
     }
 
     /// Lays the web view below the header bar, or under it while it hides.
@@ -153,29 +147,21 @@ pub const Chrome = extern struct {
     /// Casts this instance to its `Gtk.Widget` base type.
     pub const widget = C.widget;
 
-    /// Overrides GtkBuildable.add_child so template children become the toolbar content.
-    fn buildableInit(iface: *gtk.BuildableIface) callconv(.c) void {
-        parent_buildable = @ptrCast(@alignCast(gobject.TypeInterface.peekParent(@ptrCast(@alignCast(iface))).?));
-        iface.f_add_child = @ptrCast(&addChild);
-    }
-
-    /// Routes widget children declared on dsh-adw-chrome into the toolbar content.
-    fn addChild(
-        buildable: *gtk.Buildable,
-        builder: *gtk.Builder,
-        child: *gobject.Object,
-        child_type: ?[*:0]const u8,
-    ) callconv(.c) void {
-        const self: *Self = @ptrCast(@alignCast(buildable));
-        if (child_type == null) {
-            if (gobject.ext.cast(gtk.Widget, child)) |child_widget| {
-                if (private(self).toolbar) |toolbar| {
-                    adw.ToolbarView.setContent(toolbar, child_widget);
-                    return;
+    /// Puts `[tab-bar]` into the header row and every other child into the
+    /// toolbar content.
+    fn routeChild(self: *Self, child: *gtk.Widget, child_type: ?[*:0]const u8) bool {
+        if (child_type) |tag| {
+            if (std.mem.eql(u8, std.mem.span(tag), "tab-bar")) {
+                if (private(self).tab_host) |host| {
+                    gtk.Box.append(host, child);
+                    return true;
                 }
+                return false;
             }
         }
-        parent_buildable.f_add_child.?(buildable, builder, child, child_type);
+        const toolbar = private(self).toolbar orelse return false;
+        adw.ToolbarView.setContent(toolbar, child);
+        return true;
     }
 
     /// Reveals or conceals the header from pointer position.

@@ -5,6 +5,40 @@ const gtk = @import("gtk");
 const gobject = @import("gobject");
 const names = @import("../names.zig");
 
+/// Generates the `GtkBuildable` child handler for a class that routes its own
+/// children. `route` returns whether it took the child; a false falls through
+/// to the parent class, which is how untagged template children stay ordinary
+/// box children.
+fn buildableFor(
+    comptime Self: type,
+    comptime route: *const fn (*Self, *gtk.Widget, ?[*:0]const u8) bool,
+) type {
+    return struct {
+        /// Parent vtable saved when the class installed the handler.
+        var parent: *gtk.BuildableIface = undefined;
+
+        /// Installs `addChild` as the class's child handler.
+        pub fn init(iface: *gtk.BuildableIface) callconv(.c) void {
+            parent = @ptrCast(@alignCast(gobject.TypeInterface.peekParent(@ptrCast(@alignCast(iface))).?));
+            iface.f_add_child = @ptrCast(&addChild);
+        }
+
+        /// Routes the child through `route`, or to the parent class.
+        fn addChild(
+            buildable_object: *gtk.Buildable,
+            builder: *gtk.Builder,
+            child: *gobject.Object,
+            child_type: ?[*:0]const u8,
+        ) callconv(.c) void {
+            const self: *Self = @ptrCast(@alignCast(buildable_object));
+            if (gobject.ext.cast(gtk.Widget, child)) |child_widget| {
+                if (route(self, child_widget, child_type)) return;
+            }
+            parent.f_add_child.?(buildable_object, builder, child, child_type);
+        }
+    };
+}
+
 /// Generates a GObject class struct with template and callback helpers.
 fn ClassStruct(
     comptime Self: type,
@@ -179,6 +213,13 @@ pub fn Common(comptime Self: type, comptime Private: ?type) type {
         pub fn dispose(self: *Self) callconv(.c) void {
             if (beginDispose(self)) disposeTemplate(self);
             chainDispose(self);
+        }
+
+        /// `GtkBuildable` child handler for this class, see `buildableFor`.
+        pub fn buildable(
+            comptime route: *const fn (*Self, *gtk.Widget, ?[*:0]const u8) bool,
+        ) type {
+            return buildableFor(Self, route);
         }
     };
 }

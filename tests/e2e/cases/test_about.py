@@ -15,8 +15,7 @@ def test_about_from_menu_and_f1(desktop: Desktop, app: Popen[bytes]):
     assert app.poll() is None
     wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
     activate(desktop, root, "Main Menu", "toggle button")
-    # GTK exposes model menu items without an AT-SPI name; About is the only one.
-    activate(desktop, root, "", "menu item")
+    activate(desktop, root, "About dsh-adw", "menu item")
     close(desktop, root)
 
     desktop.key(0xFFBE)  # F1

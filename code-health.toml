@@ -35,6 +35,9 @@ excludes = [
   ".agents/local/",
   ".pi/",
   ".zig-cache/",
+  # Throwaway prototypes: never shipped, so nothing in them is held to the
+  # repository's size, documentation or duplication rules.
+  "experiments/",
   "flatpak/.flatpak-builder/",
   "flatpak/build-dir/",
   "scripts/code-health/.venv/",

@@ -4,6 +4,7 @@ const names = @import("src/names.zig");
 const blueprint_names = [_][]const u8{
     "window",
     "chrome",
+    "header-bar",
     "theme-selector",
     "init-page",
     "url-entry-row",
@@ -219,6 +220,9 @@ pub fn build(b: *std.Build) void {
             const install = std.Build.Step.Run.create(b, "install the built-in dsh runtime");
             install.addArtifactArg(tests);
             install.setEnvironmentVariable("DSH_TEST_INSTALL", "1");
+            // It writes into the caller's XDG_DATA_HOME, not into Zig's cache,
+            // so a cached run must not skip it: a fresh HOME would find nothing.
+            install.has_side_effects = true;
             install.stdio = .inherit;
             b.step("e2e-runtime", "Prepare the built-in runtime in XDG_DATA_HOME").dependOn(&install.step);
         }
