@@ -6,6 +6,7 @@ import shutil
 import sys
 from abc import ABC, abstractmethod
 from pathlib import Path
+from tempfile import gettempdir
 
 ROOT = Path(__file__).resolve().parents[3]
 SESSION = "DSH_ADW_E2E_SESSION"
@@ -38,6 +39,15 @@ def runtime_ready(runtime: Path, node: str):
         and os.access(runtime / "node/bin/node", os.X_OK)
         and (runtime / "dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").is_file()
     )
+
+
+def cache_root():
+    """Keep the E2E caches out of the application's production cache."""
+    root = Path(gettempdir()) / f"dsh-adw-e2e-{os.getuid()}"
+    root.mkdir(mode=0o700, exist_ok=True)
+    if root.stat().st_uid != os.getuid():
+        raise ValueError(f"{root} is not owned by this user.")
+    return root
 
 
 def run_prefix(name: str):
