@@ -1,6 +1,7 @@
-//! HTTP/1.1 head handling for the share relay: locate the head, read the
+//! HTTP/1.1 handling for the share relay: locate and read a head, read the
 //! request target, and rewrite the headers that `dsh web` uses for trust.
 const std = @import("std");
+const zio = @import("zio");
 
 /// Longest head the relay accepts; a browser head is well under a kilobyte.
 pub const max_head = 16 * 1024;
@@ -53,14 +54,30 @@ pub fn cookieValue(cookie_header: []const u8, name: []const u8) ?[]const u8 {
     return null;
 }
 
+/// Returns whether a head frames its body more than one way, which lets two
+/// parsers disagree about where that body ends.
+pub fn framingConflict(head: []const u8) bool {
+    var lengths: usize = 0;
+    var transfer = false;
+    var lines = std.mem.splitSequence(u8, head, "\r\n");
+    _ = lines.next();
+    while (lines.next()) |line| {
+        const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
+        if (std.ascii.eqlIgnoreCase(line[0..colon], "content-length")) lengths += 1;
+        if (std.ascii.eqlIgnoreCase(line[0..colon], "transfer-encoding")) transfer = true;
+    }
+    return lengths > 1 or (transfer and lengths != 0);
+}
+
 /// Rebuilds the head for `dsh web`: the request line is untouched, the headers
 /// that reveal or authorize the visitor are replaced, and framing headers are
-/// dropped because the relay closes each connection after one exchange.
+/// dropped because the relay sets those itself.
 pub fn rewrite(
     allocator: std.mem.Allocator,
     head: []const u8,
     upstream: []const u8,
     cookie_pair: []const u8,
+    keep_alive: bool,
 ) ![]u8 {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
@@ -73,9 +90,9 @@ pub fn rewrite(
     try out.print(allocator, "Host: {s}\r\n", .{upstream});
     if (origin) try out.print(allocator, "Origin: http://{s}\r\n", .{upstream});
     try out.print(allocator, "Cookie: {s}\r\n", .{cookie_pair});
-    // A websocket needs `Connection: upgrade`; everything else is answered on
-    // this connection only, so the relay serves one exchange per socket.
-    const connection = if (upgrade) "upgrade" else "close";
+    // A websocket needs `Connection: upgrade`; anything else follows the
+    // visitor, so a browser keeps one socket per page instead of one per asset.
+    const connection = if (upgrade) "upgrade" else if (keep_alive) "keep-alive" else "close";
     try out.print(allocator, "Sec-Fetch-Site: same-origin\r\nConnection: {s}\r\n\r\n", .{connection});
     return out.toOwnedSlice(allocator);
 }
@@ -127,6 +144,19 @@ pub fn unauthorized(allocator: std.mem.Allocator) ![]u8 {
 /// link came from.
 const unauthorized_body = "This share link is no longer valid. Ask for a new QR code.\n";
 
+/// Builds the response shown when every visitor slot is taken.
+pub fn unavailable(allocator: std.mem.Allocator) ![]u8 {
+    return std.fmt.allocPrint(
+        allocator,
+        "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain; charset=utf-8\r\n" ++
+            "Content-Length: {d}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{s}",
+        .{ busy_body.len, busy_body },
+    );
+}
+
+/// Body of the busy page; it tells the visitor to come back.
+const busy_body = "This share is serving as many visitors as it can. Try again in a moment.\n";
+
 test "headEnd and requestTarget find the request line" {
     const head = "GET /?token=abc HTTP/1.1\r\nHost: 192.168.1.20:13180\r\n\r\n";
     try std.testing.expectEqual(@as(usize, head.len), headEnd(head).?);
@@ -146,7 +176,7 @@ test "rewrite replaces the trust headers and keeps the rest" {
     const head = "POST /api/x HTTP/1.1\r\nHost: 192.168.1.20:13180\r\nOrigin: http://192.168.1.20:13180\r\n" ++
         "Referer: http://192.168.1.20:13180/\r\nCookie: dsh-share=abc; other=1\r\n" ++
         "Sec-Fetch-Site: cross-site\r\nContent-Length: 2\r\n\r\n";
-    const out = try rewrite(std.testing.allocator, head, "127.0.0.1:13080", "dsh-auth-k=v1.body.sig");
+    const out = try rewrite(std.testing.allocator, head, "127.0.0.1:13080", "dsh-auth-k=v1.body.sig", true);
     defer std.testing.allocator.free(out);
     try std.testing.expect(std.mem.startsWith(u8, out, "POST /api/x HTTP/1.1\r\n"));
     try std.testing.expectEqualStrings("127.0.0.1:13080", headerValue(out, "host").?);
@@ -155,14 +185,34 @@ test "rewrite replaces the trust headers and keeps the rest" {
     try std.testing.expectEqualStrings("dsh-auth-k=v1.body.sig", headerValue(out, "cookie").?);
     try std.testing.expectEqualStrings("same-origin", headerValue(out, "sec-fetch-site").?);
     try std.testing.expectEqualStrings("2", headerValue(out, "content-length").?);
+    try std.testing.expectEqualStrings("keep-alive", headerValue(out, "connection").?);
+}
+
+test "rewrite closes when the visitor asked for it" {
+    const head = "GET / HTTP/1.1\r\nHost: 192.168.1.20:13180\r\nConnection: close\r\n\r\n";
+    const out = try rewrite(std.testing.allocator, head, "127.0.0.1:13080", "dsh-auth-k=v", false);
+    defer std.testing.allocator.free(out);
     try std.testing.expectEqualStrings("close", headerValue(out, "connection").?);
 }
 
 test "rewrite omits Origin when the request had none" {
     const head = "GET / HTTP/1.1\r\nHost: 192.168.1.20:13180\r\n\r\n";
-    const out = try rewrite(std.testing.allocator, head, "127.0.0.1:13080", "dsh-auth-k=v");
+    const out = try rewrite(std.testing.allocator, head, "127.0.0.1:13080", "dsh-auth-k=v", false);
     defer std.testing.allocator.free(out);
     try std.testing.expect(headerValue(out, "origin") == null);
+}
+
+test "framingConflict spots a body framed two ways" {
+    try std.testing.expect(!framingConflict("GET / HTTP/1.1\r\nContent-Length: 4\r\n\r\n"));
+    try std.testing.expect(framingConflict("GET / HTTP/1.1\r\nContent-Length: 4\r\nContent-Length: 5\r\n\r\n"));
+    try std.testing.expect(framingConflict("GET / HTTP/1.1\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n"));
+}
+
+test "unavailable is a complete 503 response" {
+    const out = try unavailable(std.testing.allocator);
+    defer std.testing.allocator.free(out);
+    try std.testing.expect(std.mem.startsWith(u8, out, "HTTP/1.1 503"));
+    try std.testing.expect(std.mem.endsWith(u8, out, busy_body));
 }
 
 test "redirect and unauthorized are complete responses" {
@@ -180,8 +230,45 @@ test "redirect and unauthorized are complete responses" {
 test "rewrite keeps a websocket upgrade open" {
     const head = "GET /api/remote.mux HTTP/1.1\r\nHost: 192.168.1.20:13180\r\n" ++
         "Upgrade: websocket\r\nConnection: Upgrade\r\n\r\n";
-    const out = try rewrite(std.testing.allocator, head, "127.0.0.1:13080", "dsh-auth-k=v");
+    const out = try rewrite(std.testing.allocator, head, "127.0.0.1:13080", "dsh-auth-k=v", true);
     defer std.testing.allocator.free(out);
     try std.testing.expectEqualStrings("upgrade", headerValue(out, "connection").?);
     try std.testing.expectEqualStrings("websocket", headerValue(out, "upgrade").?);
 }
+
+/// Offsets into a buffer that holds a complete message head.
+pub const Message = struct {
+    /// Offset just past the blank line.
+    head_end: usize,
+    /// Bytes read so far, including whatever body arrived with the head.
+    total: usize,
+};
+
+/// A stream plus the bytes already read from it, read one head at a time:
+/// a head plus body that arrived together survive the next call.
+pub const Reader = struct {
+    /// Where the next head is read from.
+    stream: zio.net.Stream,
+    /// Room for one head, plus whatever body arrived with it.
+    buffer: []u8,
+    /// Bytes held in `buffer`.
+    filled: usize = 0,
+    /// Offset the head being read starts at.
+    start: usize = 0,
+
+    /// Reads until the bytes from `start` hold one whole head.
+    pub fn head(self: *Reader, timeout: zio.Timeout) !?Message {
+        while (true) {
+            if (headEnd(self.buffer[self.start..self.filled])) |at| {
+                return .{ .head_end = self.start + at, .total = self.filled };
+            }
+            if (self.filled == self.buffer.len) return null;
+            const size = self.stream.read(self.buffer[self.filled..], timeout) catch |err| switch (err) {
+                error.Timeout => return null,
+                else => return err,
+            };
+            if (size == 0) return null;
+            self.filled += size;
+        }
+    }
+};
