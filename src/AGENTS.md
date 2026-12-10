@@ -47,6 +47,7 @@ src/
 ├── web/
 │   ├── chrome.zig         # toolbar view, tab-bar landing zone, auto-hide, popover
 │   ├── header_bar.zig     # headerbar CSS node with `[start]`/`[mid]`/`[end]` slots
+│   ├── shortcuts_dialog.zig # Adw.ShortcutsDialog built from action names
 │   ├── web_fonts.zig      # applies font preferences to WebKitGTK
 │   ├── web_view.zig       # WebKitGTK wrapper, view.* actions, title-changed signal
 │   └── zoom.zig           # Chromium-compatible page zoom steps

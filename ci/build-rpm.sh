@@ -29,7 +29,7 @@ URL: https://github.com/leavers/dsh-adw
 # installed where it is built.
 AutoReqProv: no
 Requires: gtk4
-Requires: libadwaita >= 1.7
+Requires: libadwaita >= 1.8
 Requires: webkitgtk6.0
 Requires: libsoup3
 # libsoup3 only recommends a TLS backend, and weak dependencies are off in

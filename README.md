@@ -10,14 +10,13 @@ Only `x86_64` and `aarch64` Linux systems are supported.
 
 - glibc >= 2.36
 - GTK >= 4.8
-- libadwaita >= 1.7
+- libadwaita >= 1.8
 - WebKitGTK 6
 
 These distributions qualify:
 
-- Ubuntu 25.04 and later
-- Fedora 42 and later
-- Debian 13 and later
+- Ubuntu 25.10 and later
+- Fedora 43 and later
 - Arch Linux
 
 ### Install Script

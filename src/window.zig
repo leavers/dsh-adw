@@ -16,6 +16,7 @@ const i18n = @import("i18n.zig");
 const InitPage = @import("connect/init_page.zig").InitPage;
 const PreferencesDialog = @import("preferences/dialog.zig").PreferencesDialog;
 const ShareDialog = @import("share/dialog.zig").ShareDialog;
+const shortcuts_dialog = @import("web/shortcuts_dialog.zig");
 const Chrome = @import("web/chrome.zig").Chrome;
 const WebView = @import("web/web_view.zig").WebView;
 const template = @import("host/template.zig");
@@ -177,6 +178,7 @@ pub const Window = extern struct {
         actions.add(Self, self, map, .{ .name = "start-connection", .callback = &onStart });
         actions.add(Self, self, map, .{ .name = "new-window", .callback = &onNewWindow });
         actions.add(Self, self, map, .{ .name = "preferences", .callback = &onPreferences });
+        actions.add(Self, self, map, .{ .name = "shortcuts", .callback = &onShortcuts });
         actions.add(Self, self, map, .{ .name = "share", .callback = &onShare });
         actions.add(Self, self, map, .{ .name = "about", .callback = &onAbout });
         const fullscreen = gio.PropertyAction.new("fullscreen", @ptrCast(@alignCast(self)), "fullscreened");
@@ -535,6 +537,12 @@ pub const Window = extern struct {
     fn onPreferences(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         self.presentDialog(PreferencesDialog);
+    }
+
+    /// Presents the keyboard shortcuts reference modally within the current window.
+    fn onShortcuts(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        shortcuts_dialog.present(C.as(self, adw.ApplicationWindow));
     }
 
     /// Presents the share dialog modally within the current window.

@@ -130,7 +130,8 @@ msgstr "本机未连接到网络。"
 msgid "Sharing could not be started."
 msgstr "无法启动分享。"
 
-#: src/tray.zig:453 src/ui/chrome.blp:51 src/ui/init-page.blp:19
+#: src/tray.zig:453 src/ui/chrome.blp:56 src/ui/init-page.blp:19
+#: src/web/shortcuts_dialog.zig:18
 msgid "Quit"
 msgstr "退出"
 
@@ -138,11 +139,11 @@ msgstr "退出"
 msgid "Show Window"
 msgstr "显示窗口"
 
-#: src/ui/chrome.blp:20
+#: src/ui/chrome.blp:20 src/web/shortcuts_dialog.zig:45
 msgid "Fullscreen"
 msgstr "全屏"
 
-#: src/ui/chrome.blp:27
+#: src/ui/chrome.blp:27 src/web/shortcuts_dialog.zig:14
 msgid "New Window"
 msgstr "新建窗口"
 
@@ -151,34 +152,39 @@ msgid "Share via QR Code…"
 msgstr "通过二维码分享…"
 
 #: src/ui/chrome.blp:39 src/ui/preferences-dialog.blp:10
+#: src/web/shortcuts_dialog.zig:15
 msgid "Preferences"
 msgstr "首选项"
 
-#: src/ui/chrome.blp:46 src/ui/init-page.blp:14
+#: src/ui/chrome.blp:44 src/web/shortcuts_dialog.zig:16
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+#: src/ui/chrome.blp:51 src/ui/init-page.blp:14 src/web/shortcuts_dialog.zig:17
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
-#: src/ui/chrome.blp:82
+#: src/ui/chrome.blp:87
 msgid "New Tab (Ctrl+T)"
 msgstr "新建标签页 (Ctrl+T)"
 
-#: src/ui/chrome.blp:103
+#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:34
 msgid "View Open Tabs"
 msgstr "查看已打开的标签页"
 
-#: src/ui/chrome.blp:115 src/ui/chrome.blp:118 src/ui/init-page.blp:42
+#: src/ui/chrome.blp:120 src/ui/chrome.blp:123 src/ui/init-page.blp:42
 msgid "Main Menu"
 msgstr "主菜单"
 
-#: src/ui/chrome.blp:136
+#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:43
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:149 src/ui/chrome.blp:157
+#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:44
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:163
+#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:42
 msgid "Zoom In"
 msgstr "放大"
 
@@ -364,32 +370,76 @@ msgstr "关闭标签页(_C)"
 msgid "Close _Other Tabs"
 msgstr "关闭其他标签页(_O)"
 
+#: src/web/shortcuts_dialog.zig:12
+msgid "General"
+msgstr "通用"
+
+#: src/web/shortcuts_dialog.zig:22
+msgid "Navigation"
+msgstr "导航"
+
+#: src/web/shortcuts_dialog.zig:24
+msgid "Reload"
+msgstr "重新载入"
+
+#: src/web/shortcuts_dialog.zig:25
+msgid "Reload Bypassing Cache"
+msgstr "忽略缓存重新载入"
+
+#: src/web/shortcuts_dialog.zig:29
+msgid "Tabs"
+msgstr "标签页"
+
+#: src/web/shortcuts_dialog.zig:31
+msgid "New Tab"
+msgstr "新建标签页"
+
+#: src/web/shortcuts_dialog.zig:32
+msgid "Close Current Tab"
+msgstr "关闭当前标签页"
+
+#: src/web/shortcuts_dialog.zig:33
+msgid "Reopen Closed Tab"
+msgstr "重新打开已关闭的标签页"
+
+#: src/web/shortcuts_dialog.zig:35
+msgid "Move Current Tab Left"
+msgstr "向左移动当前标签页"
+
+#: src/web/shortcuts_dialog.zig:36
+msgid "Move Current Tab Right"
+msgstr "向右移动当前标签页"
+
+#: src/web/shortcuts_dialog.zig:40
+msgid "View"
+msgstr "视图"
+
 #: src/widgets/url_entry_row.zig:207
 msgid "Enter a valid URL"
 msgstr "请输入有效的 URL"
 
-#: src/window.zig:567
+#: src/window.zig:575
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/window.zig:574
+#: src/window.zig:582
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
 
-#: src/window.zig:626
+#: src/window.zig:634
 msgid "Stop the dsh web you started?"
 msgstr "要停止你启动的 dsh web 吗？"
 
-#: src/window.zig:627
+#: src/window.zig:635
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr "本次会话启动了 dsh web 服务，关闭它会一并停止该服务。"
 
-#: src/window.zig:629
+#: src/window.zig:637
 msgid "_Keep Running"
 msgstr "保持运行(_K)"
 
-#: src/window.zig:630
+#: src/window.zig:638
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
 
