@@ -131,7 +131,7 @@ msgid "Sharing could not be started."
 msgstr "无法启动分享。"
 
 #: src/tray.zig:453 src/ui/chrome.blp:56 src/ui/init-page.blp:19
-#: src/web/shortcuts_dialog.zig:18
+#: src/web/shortcuts_dialog.zig:32
 msgid "Quit"
 msgstr "退出"
 
@@ -139,11 +139,11 @@ msgstr "退出"
 msgid "Show Window"
 msgstr "显示窗口"
 
-#: src/ui/chrome.blp:20 src/web/shortcuts_dialog.zig:45
+#: src/ui/chrome.blp:20 src/web/shortcuts_dialog.zig:59
 msgid "Fullscreen"
 msgstr "全屏"
 
-#: src/ui/chrome.blp:27 src/web/shortcuts_dialog.zig:14
+#: src/ui/chrome.blp:27 src/web/shortcuts_dialog.zig:28
 msgid "New Window"
 msgstr "新建窗口"
 
@@ -152,15 +152,15 @@ msgid "Share via QR Code…"
 msgstr "通过二维码分享…"
 
 #: src/ui/chrome.blp:39 src/ui/preferences-dialog.blp:10
-#: src/web/shortcuts_dialog.zig:15
+#: src/web/shortcuts_dialog.zig:29
 msgid "Preferences"
 msgstr "首选项"
 
-#: src/ui/chrome.blp:44 src/web/shortcuts_dialog.zig:16
+#: src/ui/chrome.blp:44 src/web/shortcuts_dialog.zig:30
 msgid "Keyboard Shortcuts"
 msgstr "键盘快捷键"
 
-#: src/ui/chrome.blp:51 src/ui/init-page.blp:14 src/web/shortcuts_dialog.zig:17
+#: src/ui/chrome.blp:51 src/ui/init-page.blp:14 src/web/shortcuts_dialog.zig:31
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
@@ -168,7 +168,7 @@ msgstr "关于 dsh-adw"
 msgid "New Tab (Ctrl+T)"
 msgstr "新建标签页 (Ctrl+T)"
 
-#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:34
+#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:48
 msgid "View Open Tabs"
 msgstr "查看已打开的标签页"
 
@@ -176,15 +176,15 @@ msgstr "查看已打开的标签页"
 msgid "Main Menu"
 msgstr "主菜单"
 
-#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:43
+#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:57
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:44
+#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:58
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:42
+#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:56
 msgid "Zoom In"
 msgstr "放大"
 
@@ -370,47 +370,71 @@ msgstr "关闭标签页(_C)"
 msgid "Close _Other Tabs"
 msgstr "关闭其他标签页(_O)"
 
-#: src/web/shortcuts_dialog.zig:12
+#: src/web/context_menu.zig:13
+msgid "Undo"
+msgstr "撤销"
+
+#: src/web/context_menu.zig:14
+msgid "Redo"
+msgstr "重做"
+
+#: src/web/context_menu.zig:15
+msgid "Cut"
+msgstr "剪切"
+
+#: src/web/context_menu.zig:16
+msgid "Copy"
+msgstr "复制"
+
+#: src/web/context_menu.zig:17
+msgid "Paste"
+msgstr "粘贴"
+
+#: src/web/context_menu.zig:18
+msgid "Select All"
+msgstr "全选"
+
+#: src/web/shortcuts_dialog.zig:26
 msgid "General"
 msgstr "通用"
 
-#: src/web/shortcuts_dialog.zig:22
+#: src/web/shortcuts_dialog.zig:36
 msgid "Navigation"
 msgstr "导航"
 
-#: src/web/shortcuts_dialog.zig:24
+#: src/web/shortcuts_dialog.zig:38
 msgid "Reload"
 msgstr "重新载入"
 
-#: src/web/shortcuts_dialog.zig:25
+#: src/web/shortcuts_dialog.zig:39
 msgid "Reload Bypassing Cache"
 msgstr "忽略缓存重新载入"
 
-#: src/web/shortcuts_dialog.zig:29
+#: src/web/shortcuts_dialog.zig:43
 msgid "Tabs"
 msgstr "标签页"
 
-#: src/web/shortcuts_dialog.zig:31
+#: src/web/shortcuts_dialog.zig:45
 msgid "New Tab"
 msgstr "新建标签页"
 
-#: src/web/shortcuts_dialog.zig:32
+#: src/web/shortcuts_dialog.zig:46
 msgid "Close Current Tab"
 msgstr "关闭当前标签页"
 
-#: src/web/shortcuts_dialog.zig:33
+#: src/web/shortcuts_dialog.zig:47
 msgid "Reopen Closed Tab"
 msgstr "重新打开已关闭的标签页"
 
-#: src/web/shortcuts_dialog.zig:35
+#: src/web/shortcuts_dialog.zig:49
 msgid "Move Current Tab Left"
 msgstr "向左移动当前标签页"
 
-#: src/web/shortcuts_dialog.zig:36
+#: src/web/shortcuts_dialog.zig:50
 msgid "Move Current Tab Right"
 msgstr "向右移动当前标签页"
 
-#: src/web/shortcuts_dialog.zig:40
+#: src/web/shortcuts_dialog.zig:54
 msgid "View"
 msgstr "视图"
 

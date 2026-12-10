@@ -24,6 +24,7 @@ DISPLAY = "org.gnome.Mutter.DisplayConfig"
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
 SCREEN_CAST = "org.gnome.Mutter.ScreenCast"
 SHELL_EVAL = (SHELL, "/org/gnome/Shell", SHELL)
+BUTTON_RIGHT = 273
 SCREENSHOT = (
     f"{SHELL}.Screenshot",
     "/org/gnome/Shell/Screenshot",
@@ -213,18 +214,22 @@ class Desktop:
             )
             sleep(0.1)
 
-    def button(self, pressed: bool):
-        """Press or release the left pointer button."""
-        self.notify("NotifyPointerButton", "ib", 272, pressed)
+    def button(self, pressed: bool, number: int = 272):
+        """Press or release `number`, the left button unless told otherwise."""
+        self.notify("NotifyPointerButton", "ib", number, pressed)
 
-    def click(self, node: Node):
+    def click(self, node: Node, number: int = 272):
         """Click the centre of an accessible object with the real pointer."""
         left, top = self.origin()
         x, y, width, height = self.get(node, "Component.GetExtents", "u", 1)
         self.point(left + x + width // 2, top + y + height // 2)
         sleep(0.2)  # Let the window take pointer focus before the press.
-        self.button(True)
-        self.button(False)
+        self.button(True, number)
+        self.button(False, number)
+
+    def right_click(self, node: Node):
+        """Open a context menu at the centre of an accessible object."""
+        self.click(node, BUTTON_RIGHT)
 
     def origin(self):
         """Return the top-left corner of the focused window on the desktop."""

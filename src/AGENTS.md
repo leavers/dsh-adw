@@ -46,6 +46,7 @@ src/
 │   └── window.blp         # AdwViewStack: spinner page and web view page
 ├── web/
 │   ├── chrome.zig         # toolbar view, tab-bar landing zone, auto-hide, popover
+│   ├── context_menu.zig   # right-click menu: editing actions or copy-only
 │   ├── header_bar.zig     # headerbar CSS node with `[start]`/`[mid]`/`[end]` slots
 │   ├── shortcuts_dialog.zig # Adw.ShortcutsDialog built from action names
 │   ├── web_fonts.zig      # applies font preferences to WebKitGTK

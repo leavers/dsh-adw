@@ -7,6 +7,8 @@ const gtk = @import("gtk");
 const actions = @import("../actions.zig");
 const template = @import("../host/template.zig");
 const webkit = @import("webkit_abi");
+const context_menu = @import("context_menu.zig");
+const menu = @import("menu.zig");
 const zoom = @import("zoom.zig");
 const settings = @import("../preferences/settings.zig");
 const web_fonts = @import("web_fonts.zig");
@@ -29,6 +31,8 @@ pub const WebView = extern struct {
         font_store: ?settings.Store = null,
         /// Guard preventing duplicate cleanup during GObject disposal.
         disposed: bool = false,
+        /// The `view` action group, borrowed from the widget that holds it.
+        action_group: ?*gio.ActionGroup = null,
 
         /// Byte offset populated by GObject for private instance data lookup.
         pub var offset: c_int = 0;
@@ -204,7 +208,16 @@ pub const WebView = extern struct {
             .callback = &onLoad,
             .parameter_type = "(ss)",
         });
+        inline for (@typeInfo(menu.Action).@"enum".field_names) |name| {
+            const entry = @field(menu.Action, name);
+            actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
+                .name = entry.name(),
+                .callback = &onEditing(entry.command()),
+            });
+        }
         gtk.Widget.insertActionGroup(self.widget(), "view", gobject.ext.as(gio.ActionGroup, group));
+        // The widget keeps the group alive, so the borrowed pointer lasts as long as the view.
+        private(self).action_group = gobject.ext.as(gio.ActionGroup, group);
         gobject.Object.unref(@ptrCast(@alignCast(group)));
     }
 
@@ -246,6 +259,17 @@ pub const WebView = extern struct {
             fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
                 const self: *Self = @ptrCast(@alignCast(data.?));
                 if (self.childView()) |child| reload(child);
+            }
+        }.activate;
+    }
+
+    /// Builds an action that runs a WebKit editing command.
+    fn onEditing(comptime command: [:0]const u8) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
+        return struct {
+            /// Runs the editing command on the focused editor.
+            fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+                const self: *Self = @ptrCast(@alignCast(data.?));
+                if (self.childView()) |child| webkit.webkit_web_view_execute_editing_command(child, command);
             }
         }.activate;
     }
@@ -389,14 +413,19 @@ pub const WebView = extern struct {
         return null;
     }
 
-    /// Suppresses WebKit's built-in context menu; returning TRUE stops the default handler.
+    /// Shows the official client's menu on editable content and on a selection,
+    /// and suppresses WebKit's own menu everywhere else.
     fn onContextMenu(
-        _: *webkit.WebView,
-        _: ?*anyopaque,
-        _: ?*anyopaque,
-        _: ?*anyopaque,
+        view: *webkit.WebView,
+        context: ?*webkit.ContextMenu,
+        hit: ?*webkit.HitTestResult,
+        data: ?*anyopaque,
     ) callconv(.c) c_int {
-        return 1;
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const web_menu = context orelse return 1;
+        const result = hit orelse return 1;
+        const group = private(self).action_group orelse return 1;
+        return context_menu.populate(view, web_menu, result, group);
     }
 
     /// Emits title-changed with the current document title.
@@ -412,6 +441,7 @@ pub const WebView = extern struct {
         if (C.beginDispose(self)) {
             const data = private(self);
             if (data.font_store) |*store| store.deinit();
+            data.action_group = null;
             adw.Bin.setChild(C.as(self, adw.Bin), null);
         }
         C.chainDispose(self);
