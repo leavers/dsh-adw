@@ -27,8 +27,8 @@ jobs:
           - runner: ubuntu-26.04-arm
             arch: aarch64
     runs-on: ${{ matrix.runner }}
-    # Fedora 42 is the oldest release with the libadwaita 1.7 headers.
-    container: registry.fedoraproject.org/fedora:42
+    # Fedora 43 is the oldest release with the libadwaita 1.8 headers.
+    container: registry.fedoraproject.org/fedora:43
     steps:
       - name: Install build dependencies
         run: >

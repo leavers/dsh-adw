@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build:
-    name: Push fedora42
+    name: Push fedora43
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -32,7 +32,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           set -eu
-          image="ghcr.io/$OWNER/dsh-adw-packaging:fedora42"
+          image="ghcr.io/$OWNER/dsh-adw-packaging:fedora43"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           # The context is ci/, so the Dockerfile can COPY cn-mirror.sh from
           # the directory above it.

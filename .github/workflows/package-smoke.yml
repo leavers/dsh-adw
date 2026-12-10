@@ -18,7 +18,7 @@ jobs:
     # The image carries Zig, dpkg, and rpmbuild: ci/fedora.Dockerfile,
     # rebuilt by ci-image.yml.
     runs-on: ubuntu-26.04
-    container: ghcr.io/leavers/dsh-adw-packaging:fedora42
+    container: ghcr.io/leavers/dsh-adw-packaging:fedora43
     outputs:
       images: ${{ steps.matrix.outputs.images }}
     steps:
@@ -68,7 +68,7 @@ jobs:
     name: Prepare the shared caches
     needs: package
     runs-on: ubuntu-26.04
-    container: ghcr.io/leavers/dsh-adw-packaging:fedora42
+    container: ghcr.io/leavers/dsh-adw-packaging:fedora43
     steps:
       - uses: actions/checkout@v7
         with:

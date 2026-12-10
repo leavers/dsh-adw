@@ -36,6 +36,7 @@ const move_tab_right_accels = [_]?[*:0]const u8{ "<Control><Shift>Page_Down", nu
 const about_accels = [_]?[*:0]const u8{ "F1", null };
 const new_window_accels = [_]?[*:0]const u8{ "<Control>n", null };
 const preferences_accels = [_]?[*:0]const u8{ "<Control>comma", null };
+const shortcuts_accels = [_]?[*:0]const u8{ "<Control>question", null };
 const quit_accels = [_]?[*:0]const u8{ "<Control>q", null };
 
 /// Top-level `Adw.Application` managing resources, actions, and the main window.
@@ -373,6 +374,7 @@ pub const Application = extern struct {
         gtk.Application.setAccelsForAction(app, "win.about", @ptrCast(&about_accels));
         gtk.Application.setAccelsForAction(app, "win.new-window", @ptrCast(&new_window_accels));
         gtk.Application.setAccelsForAction(app, "win.preferences", @ptrCast(&preferences_accels));
+        gtk.Application.setAccelsForAction(app, "win.shortcuts", @ptrCast(&shortcuts_accels));
         gtk.Application.setAccelsForAction(app, "app.quit", @ptrCast(&quit_accels));
     }
 
