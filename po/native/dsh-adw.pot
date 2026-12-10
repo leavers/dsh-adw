@@ -33,7 +33,7 @@ msgstr ""
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:402 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:402 src/connect/init_page.zig:244
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
@@ -62,42 +62,35 @@ msgstr ""
 msgid "Not enough memory."
 msgstr ""
 
-#: src/connect/init_page.zig:236
+#: src/connect/init_page.zig:243
 msgid "Install dsh to use this option."
 msgstr ""
 
-#: src/connect/init_page.zig:241 src/ui/preferences-dialog.blp:125
-#: src/ui/preferences-dialog.blp:134
-msgid ""
-"Grant access with: flatpak override --user --filesystem=~/.dsh "
-"io.github.leavers.dsh-adw"
-msgstr ""
-
-#: src/connect/init_page.zig:252
+#: src/connect/init_page.zig:253
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr ""
 
-#: src/connect/init_page.zig:377
+#: src/connect/init_page.zig:378
 msgid "Locating the Node.js release…"
 msgstr ""
 
-#: src/connect/init_page.zig:378
+#: src/connect/init_page.zig:379
 msgid "Downloading Node.js…"
 msgstr ""
 
-#: src/connect/init_page.zig:379
+#: src/connect/init_page.zig:380
 msgid "Unpacking Node.js…"
 msgstr ""
 
-#: src/connect/init_page.zig:380
+#: src/connect/init_page.zig:381
 msgid "Installing dsh…"
 msgstr ""
 
-#: src/connect/init_page.zig:381
+#: src/connect/init_page.zig:382
 msgid "Finishing the installation…"
 msgstr ""
 
-#: src/connect/init_page.zig:391
+#: src/connect/init_page.zig:392
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
@@ -130,7 +123,7 @@ msgid "Sharing could not be started."
 msgstr ""
 
 #: src/tray.zig:453 src/ui/chrome.blp:56 src/ui/init-page.blp:19
-#: src/web/shortcuts_dialog.zig:18
+#: src/web/shortcuts_dialog.zig:32
 msgid "Quit"
 msgstr ""
 
@@ -138,11 +131,11 @@ msgstr ""
 msgid "Show Window"
 msgstr ""
 
-#: src/ui/chrome.blp:20 src/web/shortcuts_dialog.zig:45
+#: src/ui/chrome.blp:20 src/web/shortcuts_dialog.zig:59
 msgid "Fullscreen"
 msgstr ""
 
-#: src/ui/chrome.blp:27 src/web/shortcuts_dialog.zig:14
+#: src/ui/chrome.blp:27 src/web/shortcuts_dialog.zig:28
 msgid "New Window"
 msgstr ""
 
@@ -151,15 +144,15 @@ msgid "Share via QR Code…"
 msgstr ""
 
 #: src/ui/chrome.blp:39 src/ui/preferences-dialog.blp:10
-#: src/web/shortcuts_dialog.zig:15
+#: src/web/shortcuts_dialog.zig:29
 msgid "Preferences"
 msgstr ""
 
-#: src/ui/chrome.blp:44 src/web/shortcuts_dialog.zig:16
+#: src/ui/chrome.blp:44 src/web/shortcuts_dialog.zig:30
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: src/ui/chrome.blp:51 src/ui/init-page.blp:14 src/web/shortcuts_dialog.zig:17
+#: src/ui/chrome.blp:51 src/ui/init-page.blp:14 src/web/shortcuts_dialog.zig:31
 msgid "About dsh-adw"
 msgstr ""
 
@@ -167,7 +160,7 @@ msgstr ""
 msgid "New Tab (Ctrl+T)"
 msgstr ""
 
-#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:34
+#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:48
 msgid "View Open Tabs"
 msgstr ""
 
@@ -175,15 +168,15 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:43
+#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:57
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:44
+#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:58
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:42
+#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:56
 msgid "Zoom In"
 msgstr ""
 
@@ -291,6 +284,12 @@ msgstr ""
 msgid "A saved address may need an existing session cookie."
 msgstr ""
 
+#: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
+msgid ""
+"Grant access with: flatpak override --user --filesystem=~/.dsh "
+"io.github.leavers.dsh-adw"
+msgstr ""
+
 #: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
 msgstr ""
@@ -369,47 +368,47 @@ msgstr ""
 msgid "Close _Other Tabs"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:12
+#: src/web/shortcuts_dialog.zig:26
 msgid "General"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:22
+#: src/web/shortcuts_dialog.zig:36
 msgid "Navigation"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:24
+#: src/web/shortcuts_dialog.zig:38
 msgid "Reload"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:25
+#: src/web/shortcuts_dialog.zig:39
 msgid "Reload Bypassing Cache"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:29
+#: src/web/shortcuts_dialog.zig:43
 msgid "Tabs"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:31
+#: src/web/shortcuts_dialog.zig:45
 msgid "New Tab"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:32
+#: src/web/shortcuts_dialog.zig:46
 msgid "Close Current Tab"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:33
+#: src/web/shortcuts_dialog.zig:47
 msgid "Reopen Closed Tab"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:35
+#: src/web/shortcuts_dialog.zig:49
 msgid "Move Current Tab Left"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:36
+#: src/web/shortcuts_dialog.zig:50
 msgid "Move Current Tab Right"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:40
+#: src/web/shortcuts_dialog.zig:54
 msgid "View"
 msgstr ""
 
