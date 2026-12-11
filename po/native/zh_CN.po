@@ -32,7 +32,7 @@ msgstr "无法连接到该地址。"
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:402 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:402 src/connect/init_page.zig:244
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
@@ -61,44 +61,35 @@ msgstr "无法读取 ~/.dsh 中的凭据。"
 msgid "Not enough memory."
 msgstr "内存不足。"
 
-#: src/connect/init_page.zig:236
+#: src/connect/init_page.zig:243
 msgid "Install dsh to use this option."
 msgstr "安装 dsh 后才能使用该选项。"
 
-#: src/connect/init_page.zig:241 src/ui/preferences-dialog.blp:125
-#: src/ui/preferences-dialog.blp:134
-msgid ""
-"Grant access with: flatpak override --user --filesystem=~/.dsh "
-"io.github.leavers.dsh-adw"
-msgstr ""
-"请先授权：flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-"
-"adw"
-
-#: src/connect/init_page.zig:252
+#: src/connect/init_page.zig:253
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr "接入使用 ~/.dsh 的 dsh web"
 
-#: src/connect/init_page.zig:377
+#: src/connect/init_page.zig:378
 msgid "Locating the Node.js release…"
 msgstr "正在查找 Node.js 版本…"
 
-#: src/connect/init_page.zig:378
+#: src/connect/init_page.zig:379
 msgid "Downloading Node.js…"
 msgstr "正在下载 Node.js…"
 
-#: src/connect/init_page.zig:379
+#: src/connect/init_page.zig:380
 msgid "Unpacking Node.js…"
 msgstr "正在解压 Node.js…"
 
-#: src/connect/init_page.zig:380
+#: src/connect/init_page.zig:381
 msgid "Installing dsh…"
 msgstr "正在安装 dsh…"
 
-#: src/connect/init_page.zig:381
+#: src/connect/init_page.zig:382
 msgid "Finishing the installation…"
 msgstr "正在完成安装…"
 
-#: src/connect/init_page.zig:391
+#: src/connect/init_page.zig:392
 msgid "Preparing the built-in dsh web…"
 msgstr "正在准备内置 dsh web…"
 
@@ -131,7 +122,7 @@ msgid "Sharing could not be started."
 msgstr "无法启动分享。"
 
 #: src/tray.zig:453 src/ui/chrome.blp:56 src/ui/init-page.blp:19
-#: src/web/shortcuts_dialog.zig:18
+#: src/web/shortcuts_dialog.zig:32
 msgid "Quit"
 msgstr "退出"
 
@@ -139,11 +130,11 @@ msgstr "退出"
 msgid "Show Window"
 msgstr "显示窗口"
 
-#: src/ui/chrome.blp:20 src/web/shortcuts_dialog.zig:45
+#: src/ui/chrome.blp:20 src/web/shortcuts_dialog.zig:59
 msgid "Fullscreen"
 msgstr "全屏"
 
-#: src/ui/chrome.blp:27 src/web/shortcuts_dialog.zig:14
+#: src/ui/chrome.blp:27 src/web/shortcuts_dialog.zig:28
 msgid "New Window"
 msgstr "新建窗口"
 
@@ -152,15 +143,15 @@ msgid "Share via QR Code…"
 msgstr "通过二维码分享…"
 
 #: src/ui/chrome.blp:39 src/ui/preferences-dialog.blp:10
-#: src/web/shortcuts_dialog.zig:15
+#: src/web/shortcuts_dialog.zig:29
 msgid "Preferences"
 msgstr "首选项"
 
-#: src/ui/chrome.blp:44 src/web/shortcuts_dialog.zig:16
+#: src/ui/chrome.blp:44 src/web/shortcuts_dialog.zig:30
 msgid "Keyboard Shortcuts"
 msgstr "键盘快捷键"
 
-#: src/ui/chrome.blp:51 src/ui/init-page.blp:14 src/web/shortcuts_dialog.zig:17
+#: src/ui/chrome.blp:51 src/ui/init-page.blp:14 src/web/shortcuts_dialog.zig:31
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
@@ -168,7 +159,7 @@ msgstr "关于 dsh-adw"
 msgid "New Tab (Ctrl+T)"
 msgstr "新建标签页 (Ctrl+T)"
 
-#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:34
+#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:48
 msgid "View Open Tabs"
 msgstr "查看已打开的标签页"
 
@@ -176,15 +167,15 @@ msgstr "查看已打开的标签页"
 msgid "Main Menu"
 msgstr "主菜单"
 
-#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:43
+#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:57
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:44
+#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:58
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:42
+#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:56
 msgid "Zoom In"
 msgstr "放大"
 
@@ -292,6 +283,10 @@ msgstr "打开固定地址"
 msgid "A saved address may need an existing session cookie."
 msgstr "使用已保存的地址可能需要现有的会话 Cookie。"
 
+#: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
+msgid "Needs ~/.dsh, and access to it in Flatseal"
+msgstr "需要 ~/.dsh 目录，并在 Flatseal 中允许访问"
+
 #: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
 msgstr "每次启动时选择"
@@ -370,47 +365,47 @@ msgstr "关闭标签页(_C)"
 msgid "Close _Other Tabs"
 msgstr "关闭其他标签页(_O)"
 
-#: src/web/shortcuts_dialog.zig:12
+#: src/web/shortcuts_dialog.zig:26
 msgid "General"
 msgstr "通用"
 
-#: src/web/shortcuts_dialog.zig:22
+#: src/web/shortcuts_dialog.zig:36
 msgid "Navigation"
 msgstr "导航"
 
-#: src/web/shortcuts_dialog.zig:24
+#: src/web/shortcuts_dialog.zig:38
 msgid "Reload"
 msgstr "重新载入"
 
-#: src/web/shortcuts_dialog.zig:25
+#: src/web/shortcuts_dialog.zig:39
 msgid "Reload Bypassing Cache"
 msgstr "忽略缓存重新载入"
 
-#: src/web/shortcuts_dialog.zig:29
+#: src/web/shortcuts_dialog.zig:43
 msgid "Tabs"
 msgstr "标签页"
 
-#: src/web/shortcuts_dialog.zig:31
+#: src/web/shortcuts_dialog.zig:45
 msgid "New Tab"
 msgstr "新建标签页"
 
-#: src/web/shortcuts_dialog.zig:32
+#: src/web/shortcuts_dialog.zig:46
 msgid "Close Current Tab"
 msgstr "关闭当前标签页"
 
-#: src/web/shortcuts_dialog.zig:33
+#: src/web/shortcuts_dialog.zig:47
 msgid "Reopen Closed Tab"
 msgstr "重新打开已关闭的标签页"
 
-#: src/web/shortcuts_dialog.zig:35
+#: src/web/shortcuts_dialog.zig:49
 msgid "Move Current Tab Left"
 msgstr "向左移动当前标签页"
 
-#: src/web/shortcuts_dialog.zig:36
+#: src/web/shortcuts_dialog.zig:50
 msgid "Move Current Tab Right"
 msgstr "向右移动当前标签页"
 
-#: src/web/shortcuts_dialog.zig:40
+#: src/web/shortcuts_dialog.zig:54
 msgid "View"
 msgstr "视图"
 
@@ -442,6 +437,16 @@ msgstr "保持运行(_K)"
 #: src/window.zig:638
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
+
+#~ msgid "Allow ~/.dsh in Flatseal"
+#~ msgstr "请在 Flatseal 中允许 ~/.dsh"
+
+#~ msgid ""
+#~ "Grant access with: flatpak override --user --filesystem=~/.dsh "
+#~ "io.github.leavers.dsh-adw"
+#~ msgstr ""
+#~ "请先授权：flatpak override --user --filesystem=~/.dsh "
+#~ "io.github.leavers.dsh-adw"
 
 #~ msgid "Reload (F5)"
 #~ msgstr "重新加载 (F5)"
