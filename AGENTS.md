@@ -2,39 +2,22 @@
 
 Linux-only GTK/libadwaita client for DeepSeek Harness.
 
-## Communication
-
-Before any exchange with the user, read [communication.md](.agents/docs/standards/communication.md).
-
 ## Overview
 
-This file is the entry point for working in this repository. Read it before changing code, then load the nearest `AGENTS.md` and the standards that apply to the task.
+This file is the entry point for working in this repository. Read it before changing code, then load `.agents/local/AGENTS.md` (if present) and the nearest `AGENTS.md` for the directory you change.
 
 ## Documentation layout
 
 This repository uses a tree of `AGENTS.md` files. Read this file first, then the nearest `AGENTS.md` for the directory you change. Each file describes only its own directory and points down; it does not repeat rules from its parent.
 
-`.agents/local/AGENTS.md` is not tracked by Git. If it exists, it takes precedence over this file for the local machine: tool paths, model choices, worktree locations, and personal preferences. Read it before applying the generic rules below.
-
-The tracked standards in `.agents/docs/standards/` apply to every task:
-
-- [Development](.agents/docs/standards/development.md): the default workflow and when to skip steps.
-- [Documentation](.agents/docs/standards/doc.md): rules for README, AGENTS, and design docs.
-- [Investigation](.agents/docs/standards/investigation.md): how to research a question before designing.
-- [Review](.agents/docs/standards/review.md): how to review a fixed snapshot.
-- [GTK review](.agents/docs/standards/gtk-review.md): UI, Blueprint, and Zig GObject review checklist and automation criteria.
-- [Spec](.agents/docs/standards/spec.md): when and how to write a design document.
-- [AGENTS conventions](.agents/docs/standards/doc-conventions/agents.md): how this file and the files below it are structured.
-- [README conventions](.agents/docs/standards/doc-conventions/readme.md): what belongs in the user-facing README.
-- [Task brief template](.agents/docs/standards/templates/agent-brief.md), [review request template](.agents/docs/standards/templates/review-request.md), and [spec template](.agents/docs/standards/templates/spec.en.md).
+`.agents/local/AGENTS.md` is not tracked by Git. If it exists, it takes precedence over this file for the local machine: shared cross-project standards, tool paths, model choices, worktree locations, and personal preferences. Read it before starting work.
 
 ## Project layout
 
 ```text
 .
 ├── .agents/
-│   ├── docs/standards/   # tracked rules for the team
-│   └── local/            # untracked local overrides; highest priority
+│   └── local/            # untracked local overrides and standard pointers; highest priority
 ├── data/                 # desktop entry, metainfo, app icon, and GSettings schema
 ├── flatpak/              # manifest, npm lock, and generated offline npm sources;
 │                         # see flatpak/AGENTS.md
@@ -112,7 +95,9 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 
 ## Workflow
 
-Read [development.md](.agents/docs/standards/development.md) before choosing a workflow. The development step is mandatory; investigation, design, review, and release depend on the task.
+If `.agents/local/AGENTS.md` links shared workflow standards, follow them alongside the project rules below. Development is mandatory; investigation, design, review, and release depend on the task.
+
+Before finishing any code change, pass the project checks: `just format-check`, `just static-check`, `just i18n-check`, and `just code-health check`, plus `just e2e` when UI or runtime behavior changes.
 
 Design documents and implementation plans default to `.agents/local/docs/plans/<yyyy-mm-dd>.<subject>.md`, which is not tracked. Move a plan to tracked docs only when the user asks.
 
@@ -145,4 +130,4 @@ Enable the repository hooks once per clone with `git config core.hooksPath .gith
 
 ## Documentation maintenance
 
-Update the nearest `AGENTS.md` when a directory's responsibilities or rules change. Update a standards file when the rule changes for the whole project. Keep each file short and link to the detailed document instead of copying it.
+Update the nearest `AGENTS.md` when a directory's responsibilities or rules change, and update this file when a rule changes for the whole project. Keep each file short and link to the detailed document instead of copying it.
