@@ -15,3 +15,5 @@ build-dir/
 node_modules/
 pnpm-workspace.yaml
 experiments/
+.kata.toml
+.kata.local.toml
