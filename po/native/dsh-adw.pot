@@ -369,27 +369,27 @@ msgstr ""
 msgid "Close _Other Tabs"
 msgstr ""
 
-#: src/web/context_menu.zig:13
+#: src/web/context_menu.zig:14
 msgid "Undo"
 msgstr ""
 
-#: src/web/context_menu.zig:14
+#: src/web/context_menu.zig:15
 msgid "Redo"
 msgstr ""
 
-#: src/web/context_menu.zig:15
+#: src/web/context_menu.zig:16
 msgid "Cut"
 msgstr ""
 
-#: src/web/context_menu.zig:16
+#: src/web/context_menu.zig:17
 msgid "Copy"
 msgstr ""
 
-#: src/web/context_menu.zig:17
+#: src/web/context_menu.zig:18
 msgid "Paste"
 msgstr ""
 
-#: src/web/context_menu.zig:18
+#: src/web/context_menu.zig:19
 msgid "Select All"
 msgstr ""
 

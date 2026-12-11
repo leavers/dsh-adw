@@ -370,27 +370,27 @@ msgstr "关闭标签页(_C)"
 msgid "Close _Other Tabs"
 msgstr "关闭其他标签页(_O)"
 
-#: src/web/context_menu.zig:13
+#: src/web/context_menu.zig:14
 msgid "Undo"
 msgstr "撤销"
 
-#: src/web/context_menu.zig:14
+#: src/web/context_menu.zig:15
 msgid "Redo"
 msgstr "重做"
 
-#: src/web/context_menu.zig:15
+#: src/web/context_menu.zig:16
 msgid "Cut"
 msgstr "剪切"
 
-#: src/web/context_menu.zig:16
+#: src/web/context_menu.zig:17
 msgid "Copy"
 msgstr "复制"
 
-#: src/web/context_menu.zig:17
+#: src/web/context_menu.zig:18
 msgid "Paste"
 msgstr "粘贴"
 
-#: src/web/context_menu.zig:18
+#: src/web/context_menu.zig:19
 msgid "Select All"
 msgstr "全选"
 

@@ -2,6 +2,7 @@
 //! client's menu: editing actions inside an editor, copy on a selection, and
 //! no menu anywhere else.
 const gio = @import("gio");
+const gobject = @import("gobject");
 const i18n = @import("../i18n.zig");
 const menu = @import("menu.zig");
 const std = @import("std");
@@ -58,8 +59,9 @@ fn appendAction(context: *webkit.ContextMenu, group: *gio.ActionGroup, action: m
 /// Whether the editor currently allows `action`.
 fn enabled(action: menu.Action, state: *webkit.EditorState) bool {
     const flag: c_int = switch (action) {
-        .undo => webkit.webkit_editor_state_is_undo_available(state),
-        .redo => webkit.webkit_editor_state_is_redo_available(state),
+        // The page keeps its own undo history, which WebKit cannot report and
+        // which the accelerators use too, so these two stay enabled.
+        .undo, .redo => 1,
         .cut => webkit.webkit_editor_state_is_cut_available(state),
         .copy => webkit.webkit_editor_state_is_copy_available(state),
         .paste => webkit.webkit_editor_state_is_paste_available(state),
@@ -67,4 +69,33 @@ fn enabled(action: menu.Action, state: *webkit.EditorState) bool {
         .select_all => 1,
     };
     return flag != 0;
+}
+
+/// Runs `action` on the focused editor of `view`. Undo and redo are keydowns the
+/// page handles itself, because WebKit's own history ignores the edits the page
+/// makes in JavaScript and would undo a different document.
+pub fn run(view: *webkit.WebView, action: menu.Action) void {
+    switch (action) {
+        .undo => press(view, undo),
+        .redo => press(view, redo),
+        else => webkit.webkit_web_view_execute_editing_command(view, action.command()),
+    }
+}
+
+/// A Ctrl+Z keydown, which the page turns into its own undo.
+const undo = "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true }))";
+/// The same keydown with Shift held, which the page turns into its own redo.
+const redo = "document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))";
+
+/// Sends `script` to the page and drops the value it evaluates to.
+fn press(view: *webkit.WebView, script: [:0]const u8) void {
+    // The running evaluation keeps `view` alive for the callback.
+    webkit.webkit_web_view_evaluate_javascript(view, script.ptr, @intCast(script.len), null, null, null, &onPressed, view);
+}
+
+/// Releases the value a press evaluated to.
+fn onPressed(_: ?*anyopaque, result: *anyopaque, data: ?*anyopaque) callconv(.c) void {
+    const view: *webkit.WebView = @ptrCast(@alignCast(data.?));
+    const value = webkit.webkit_web_view_evaluate_javascript_finish(view, result, null) orelse return;
+    gobject.Object.unref(@ptrCast(@alignCast(value)));
 }

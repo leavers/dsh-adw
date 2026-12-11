@@ -120,6 +120,10 @@ pub extern fn soup_cookie_set_same_site_policy(cookie: *Cookie, policy: c_int) v
 /// Frees a cookie created by `soup_cookie_new`.
 pub extern fn soup_cookie_free(cookie: *Cookie) void;
 
+/// Opaque `WebKitWebContext` shared by every view created without one.
+pub const Context = opaque {};
+/// `GAsyncReadyCallback` handed to `webkit_web_view_evaluate_javascript`.
+pub const AsyncReadyCallback = *const fn (?*anyopaque, *anyopaque, ?*anyopaque) callconv(.c) void;
 /// A right-click menu WebKit is about to show.
 pub const ContextMenu = opaque {};
 /// One entry in a `ContextMenu`.
@@ -132,6 +136,14 @@ pub const EditorState = opaque {};
 /// `WEBKIT_CONTEXT_MENU_ACTION_COPY`: copies the current selection.
 pub const context_menu_copy: c_int = 14;
 
+/// Returns the context views created without one share.
+pub extern fn webkit_web_context_get_default() *Context;
+/// Turns spell checking, and the enchant backends behind it, on or off.
+pub extern fn webkit_web_context_set_spell_checking_enabled(context: *Context, enabled: c_int) void;
+/// Evaluates `script` in the view's page; the result arrives through `callback`.
+pub extern fn webkit_web_view_evaluate_javascript(web_view: *WebView, script: [*:0]const u8, length: isize, world_name: ?[*:0]const u8, source_uri: ?[*:0]const u8, cancellable: ?*anyopaque, callback: ?AsyncReadyCallback, user_data: ?*anyopaque) void;
+/// Releases the result of `webkit_web_view_evaluate_javascript`.
+pub extern fn webkit_web_view_evaluate_javascript_finish(web_view: *WebView, result: *anyopaque, err: ?*anyopaque) ?*anyopaque;
 /// Returns the editing state of the focused editable element.
 pub extern fn webkit_web_view_get_editor_state(web_view: *WebView) *EditorState;
 /// Whether the focused editor can undo.

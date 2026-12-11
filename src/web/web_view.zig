@@ -125,6 +125,9 @@ pub const WebView = extern struct {
         gtk.Widget.setHexpand(web_widget, 1);
         gtk.Widget.setVexpand(web_widget, 1);
         const web_view: *webkit.WebView = @ptrCast(@alignCast(object));
+        // Spell checking needs an enchant backend Linux does not guarantee, and
+        // every backend WebKit cannot load is a warning the first time a menu opens.
+        webkit.webkit_web_context_set_spell_checking_enabled(webkit.webkit_web_context_get_default(), 0);
         // Make the webview tranparent so as to let the window's theme show through until the page paints its own background.
         webkit.webkit_web_view_set_background_color(web_view, &.{ .f_red = 0, .f_green = 0, .f_blue = 0, .f_alpha = 0 });
         // The Harness paints `body` white until its theme tokens arrive; take the canvas over
@@ -212,7 +215,7 @@ pub const WebView = extern struct {
             const entry = @field(menu.Action, name);
             actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
                 .name = entry.name(),
-                .callback = &onEditing(entry.command()),
+                .callback = &onEditing(entry),
             });
         }
         gtk.Widget.insertActionGroup(self.widget(), "view", gobject.ext.as(gio.ActionGroup, group));
@@ -263,13 +266,13 @@ pub const WebView = extern struct {
         }.activate;
     }
 
-    /// Builds an action that runs a WebKit editing command.
-    fn onEditing(comptime command: [:0]const u8) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
+    /// Builds an action that runs a menu row on the focused editor.
+    fn onEditing(comptime action: menu.Action) fn (*gio.SimpleAction, ?*glib.Variant, ?*anyopaque) callconv(.c) void {
         return struct {
-            /// Runs the editing command on the focused editor.
+            /// Runs the editing action.
             fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
                 const self: *Self = @ptrCast(@alignCast(data.?));
-                if (self.childView()) |child| webkit.webkit_web_view_execute_editing_command(child, command);
+                if (self.childView()) |child| context_menu.run(child, action);
             }
         }.activate;
     }
