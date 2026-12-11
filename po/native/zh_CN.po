@@ -284,12 +284,8 @@ msgid "A saved address may need an existing session cookie."
 msgstr "使用已保存的地址可能需要现有的会话 Cookie。"
 
 #: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
-msgid ""
-"Grant access with: flatpak override --user --filesystem=~/.dsh "
-"io.github.leavers.dsh-adw"
-msgstr ""
-"请先授权：flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-"
-"adw"
+msgid "Allow ~/.dsh in Flatseal"
+msgstr "请在 Flatseal 中允许 ~/.dsh"
 
 #: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
@@ -441,6 +437,13 @@ msgstr "保持运行(_K)"
 #: src/window.zig:638
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
+
+#~ msgid ""
+#~ "Grant access with: flatpak override --user --filesystem=~/.dsh "
+#~ "io.github.leavers.dsh-adw"
+#~ msgstr ""
+#~ "请先授权：flatpak override --user --filesystem=~/.dsh "
+#~ "io.github.leavers.dsh-adw"
 
 #~ msgid "Reload (F5)"
 #~ msgstr "重新加载 (F5)"

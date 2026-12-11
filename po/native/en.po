@@ -285,12 +285,8 @@ msgid "A saved address may need an existing session cookie."
 msgstr "A saved address may need an existing session cookie."
 
 #: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
-msgid ""
-"Grant access with: flatpak override --user --filesystem=~/.dsh "
-"io.github.leavers.dsh-adw"
-msgstr ""
-"Grant access with: flatpak override --user --filesystem=~/.dsh "
-"io.github.leavers.dsh-adw"
+msgid "Allow ~/.dsh in Flatseal"
+msgstr "Allow ~/.dsh in Flatseal"
 
 #: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
@@ -445,6 +441,13 @@ msgstr "_Keep Running"
 #: src/window.zig:638
 msgid "_Stop Server"
 msgstr "_Stop Server"
+
+#~ msgid ""
+#~ "Grant access with: flatpak override --user --filesystem=~/.dsh "
+#~ "io.github.leavers.dsh-adw"
+#~ msgstr ""
+#~ "Grant access with: flatpak override --user --filesystem=~/.dsh "
+#~ "io.github.leavers.dsh-adw"
 
 #~ msgid "Reload (F5)"
 #~ msgstr "Reload (F5)"

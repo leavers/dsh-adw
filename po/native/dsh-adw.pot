@@ -285,9 +285,7 @@ msgid "A saved address may need an existing session cookie."
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
-msgid ""
-"Grant access with: flatpak override --user --filesystem=~/.dsh "
-"io.github.leavers.dsh-adw"
+msgid "Allow ~/.dsh in Flatseal"
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:152
