@@ -34,7 +34,8 @@ pub const Prereq = enum {
 };
 
 /// Whether the default `dsh web` of this computer can be reached from here.
-/// Inside the sandbox this stays false until the user grants `~/.dsh`.
+/// Inside the sandbox this needs the manifest's `~/.dsh` grant and a directory
+/// the user has already created by running dsh here.
 pub fn hostAvailable() bool {
     return Prereq.check() == .ready;
 }

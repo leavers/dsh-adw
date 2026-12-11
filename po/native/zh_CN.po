@@ -284,8 +284,8 @@ msgid "A saved address may need an existing session cookie."
 msgstr "使用已保存的地址可能需要现有的会话 Cookie。"
 
 #: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
-msgid "Allow ~/.dsh in Flatseal"
-msgstr "请在 Flatseal 中允许 ~/.dsh"
+msgid "Needs ~/.dsh, and access to it in Flatseal"
+msgstr "需要 ~/.dsh 目录，并在 Flatseal 中允许访问"
 
 #: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
@@ -437,6 +437,9 @@ msgstr "保持运行(_K)"
 #: src/window.zig:638
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
+
+#~ msgid "Allow ~/.dsh in Flatseal"
+#~ msgstr "请在 Flatseal 中允许 ~/.dsh"
 
 #~ msgid ""
 #~ "Grant access with: flatpak override --user --filesystem=~/.dsh "

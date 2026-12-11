@@ -285,7 +285,7 @@ msgid "A saved address may need an existing session cookie."
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
-msgid "Allow ~/.dsh in Flatseal"
+msgid "Needs ~/.dsh, and access to it in Flatseal"
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:152
