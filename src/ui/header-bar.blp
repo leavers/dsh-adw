@@ -50,17 +50,12 @@ template $dsh-adw-header-bar: Gtk.Box {
 
       Box end_slot {}
 
-      // The same exit button for a layout with the buttons on the right: the
-      // outer box hides it when the left one draws it instead.
-      Box end_fullscreen {
-        visible: bind template.fullscreened;
-
-        Button {
-          visible: bind start_controls.empty;
-          icon-name: "view-restore-symbolic";
-          tooltip-text: _("Exit Fullscreen");
-          action-name: "win.fullscreen";
-        }
+      // The same exit button for a layout with the buttons on the right.
+      Button {
+        visible: bind $show_end_exit(template.fullscreened, start_controls.empty) as <bool>;
+        icon-name: "view-restore-symbolic";
+        tooltip-text: _("Exit Fullscreen");
+        action-name: "win.fullscreen";
       }
 
       WindowControls {

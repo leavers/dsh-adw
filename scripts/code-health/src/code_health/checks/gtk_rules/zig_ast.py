@@ -400,6 +400,42 @@ def _template_child_bindings(
     return []
 
 
+_CHILD_BINDING_SPECS = (
+    (
+        "gtk.ext.impl_helpers.bindTemplateChildPrivate",
+        1,
+        ".bindTemplateChildPrivate",
+        False,
+    ),
+    ("gtk.Widget.Class.bindTemplateChildFull", 1, ".bindTemplateChild", True),
+)
+
+
+def _record_child_binding(node: Any, source: bytes, cls: ZigClass) -> bool:
+    """Collect static template child bindings from a classInit call."""
+    fn_node = node.child_by_field_name("function")
+    if fn_node is None:
+        return False
+    callee = _text(fn_node, source)
+    args = _call_args(node, source)
+    line = node.start_point[0] + 1
+    for legacy_name, legacy_idx, suffix, is_lookup in _CHILD_BINDING_SPECS:
+        target = cls.lookup_children if is_lookup else cls.template_children
+        if child := _method_or_legacy_arg(
+            callee, args, (legacy_name, legacy_idx), suffix
+        ):
+            target.append((child, line))
+            return True
+        if callee.endswith(suffix) and args:
+            target.extend(
+                _template_child_bindings(
+                    node, source, args[0].strip(), cls.template_children
+                )
+            )
+            return True
+    return False
+
+
 def _inspect_class_call(
     node: Any, source: bytes, fn_name: str, scan: _ClassScan
 ) -> None:
@@ -417,18 +453,8 @@ def _inspect_class_call(
         callee, args, ("template.setTemplate", 2), ".setTemplate"
     ):
         cls.template_resource = res
-    elif child := _method_or_legacy_arg(
-        callee,
-        args,
-        ("gtk.ext.impl_helpers.bindTemplateChildPrivate", 1),
-        ".bindTemplateChildPrivate",
-    ):
-        cls.template_children.append((child, line))
-    elif callee.endswith(".bindTemplateChildPrivate") and args:
-        for child, child_line in _template_child_bindings(
-            node, source, args[0].strip(), cls.template_children
-        ):
-            cls.template_children.append((child, child_line))
+    elif _record_child_binding(node, source, cls):
+        pass
     elif cb := _method_or_legacy_arg(
         callee,
         args,

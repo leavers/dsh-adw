@@ -27,7 +27,7 @@ const zoom_in_accels = [_]?[*:0]const u8{ "<Control>equal", "<Control>plus", "<C
 const zoom_out_accels = [_]?[*:0]const u8{ "<Control>minus", "<Control>KP_Subtract", null };
 const zoom_reset_accels = [_]?[*:0]const u8{ "<Control>0", "<Control>KP_0", null };
 const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
-const close_accels = [_]?[*:0]const u8{ "<control>w", null };
+const close_accels = [_]?[*:0]const u8{ "<Control>w", null };
 const new_tab_accels = [_]?[*:0]const u8{ "<Control>t", null };
 const restore_tab_accels = [_]?[*:0]const u8{ "<Control><Shift>t", null };
 const overview_accels = [_]?[*:0]const u8{ "<Control><Shift>o", null };
@@ -151,7 +151,6 @@ pub const Application = extern struct {
         }
         gtk.Window.setDefaultIconName(names.app_id);
         addIconResourcePath();
-        addTabBarCss();
         self.registerActions();
         self.registerAccels();
         const app = gobject.ext.as(gtk.Application, self);
@@ -165,22 +164,6 @@ pub const Application = extern struct {
     fn addIconResourcePath() void {
         const display = gdk.Display.getDefault() orelse return;
         gtk.IconTheme.addResourcePath(gtk.IconTheme.getForDisplay(display), names.resource_icons_path);
-    }
-
-    /// Shaves the tab bar's own vertical padding so a bar in the header bar
-    /// fits its 46px row instead of growing the header to 58px, and insets the
-    /// row so tab highlights do not touch the bar's edges. Adwaita's own
-    /// `headerbar > windowhandle > box` padding does not reach a bar built from
-    /// `header_bar.zig`, so the row carries its own.
-    fn addTabBarCss() void {
-        const display = gdk.Display.getDefault() orelse return;
-        const provider = gtk.CssProvider.new();
-        gtk.CssProvider.loadFromString(provider,
-            \\tabbar.compact tabbox { padding-top: 0; padding-bottom: 0; }
-            \\tabbar.compact .start-action, tabbar.compact .end-action { padding: 0 5px; }
-            \\.tab-row { padding: 6px 7px; }
-        );
-        gtk.StyleContext.addProviderForDisplay(display, gobject.ext.as(gtk.StyleProvider, provider), gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
 
     /// Answers `--version` before GTK starts, so it works without a display.

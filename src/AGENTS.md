@@ -42,7 +42,7 @@ src/
 │   ├── init-page.blp      # connection controls and their independent menu
 │   ├── preferences-dialog.blp # one modal page for fonts, header bar, tray, startup
 │   ├── share-dialog.blp   # toggle, network chooser, link row, and QR code
-│   ├── style.css          # theme swatch styles
+│   ├── style.css          # custom styles for theme swatches, validation rows, and tab bar
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
 │   ├── url-entry-row.blp  # address row with its connect button and status icon
 │   └── window.blp         # AdwViewStack: spinner page and web view page

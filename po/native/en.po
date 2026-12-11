@@ -160,27 +160,27 @@ msgstr "About dsh-adw"
 msgid "New Tab (Ctrl+T)"
 msgstr "New Tab (Ctrl+T)"
 
-#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:48
+#: src/ui/chrome.blp:116 src/web/shortcuts_dialog.zig:48
 msgid "View Open Tabs"
 msgstr "View Open Tabs"
 
-#: src/ui/chrome.blp:120 src/ui/chrome.blp:123 src/ui/init-page.blp:42
+#: src/ui/chrome.blp:128 src/ui/chrome.blp:131 src/ui/init-page.blp:42
 msgid "Main Menu"
 msgstr "Main Menu"
 
-#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:57
+#: src/ui/chrome.blp:149 src/web/shortcuts_dialog.zig:57
 msgid "Zoom Out"
 msgstr "Zoom Out"
 
-#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:58
+#: src/ui/chrome.blp:162 src/ui/chrome.blp:170 src/web/shortcuts_dialog.zig:58
 msgid "Reset Zoom"
 msgstr "Reset Zoom"
 
-#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:56
+#: src/ui/chrome.blp:176 src/web/shortcuts_dialog.zig:56
 msgid "Zoom In"
 msgstr "Zoom In"
 
-#: src/ui/header-bar.blp:39 src/ui/header-bar.blp:61
+#: src/ui/header-bar.blp:39 src/ui/header-bar.blp:57
 msgid "Exit Fullscreen"
 msgstr "Exit Fullscreen"
 
@@ -440,29 +440,29 @@ msgstr "View"
 msgid "Enter a valid URL"
 msgstr "Enter a valid URL"
 
-#: src/window.zig:575
+#: src/window.zig:577
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "DeepSeek Harness wrapped with libadwaita."
 
-#: src/window.zig:582
+#: src/window.zig:584
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 
-#: src/window.zig:634
+#: src/window.zig:636
 msgid "Stop the dsh web you started?"
 msgstr "Stop the dsh web you started?"
 
-#: src/window.zig:635
+#: src/window.zig:637
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 "This session started a dsh web server. Closing it also stops the server."
 
-#: src/window.zig:637
+#: src/window.zig:639
 msgid "_Keep Running"
 msgstr "_Keep Running"
 
-#: src/window.zig:638
+#: src/window.zig:640
 msgid "_Stop Server"
 msgstr "_Stop Server"
 

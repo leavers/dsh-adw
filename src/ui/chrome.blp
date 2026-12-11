@@ -78,7 +78,7 @@ template $dsh-adw-chrome: Adw.Bin {
     top-bar-style: raised_border;
 
     [top]
-    $dsh-adw-header-bar header {
+    $dsh-adw-header-bar {
       fullscreened: bind template.fullscreened;
 
       [start]
@@ -93,10 +93,11 @@ template $dsh-adw-chrome: Adw.Bin {
       }
 
       [mid]
-      // The mid slot takes whatever width the other controls leave. Only the
-      // tab bar lives here, so it starts right after the new-tab button.
-      Box tab_row {
+      // The mid slot takes whatever width the other controls leave: the tab bar
+      // and its overview button live here, starting right after the new-tab button.
+      Box {
         hexpand: true;
+        spacing: 6;
 
         Adw.TabBar {
           view: bind template.tab-view;
@@ -122,7 +123,7 @@ template $dsh-adw-chrome: Adw.Bin {
       }
 
       [end]
-      MenuButton menu_button {
+      MenuButton {
         icon-name: "open-menu-symbolic";
         tooltip-text: _("Main Menu");
 

@@ -83,6 +83,7 @@ pub const HeaderBar = extern struct {
         inline for (template_children) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
+        class.bindTemplateCallback("show_end_exit", &showEndExit);
         gobject.ext.registerProperties(class, &.{properties.fullscreened.impl});
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
@@ -109,6 +110,11 @@ pub const HeaderBar = extern struct {
         if (std.mem.eql(u8, tag, "mid")) return data.mid_slot;
         if (std.mem.eql(u8, tag, "end")) return data.end_slot;
         return null;
+    }
+
+    /// Shows the right-side exit button only when fullscreened without left controls.
+    fn showEndExit(_: *Self, fullscreened: c_int, start_empty: c_int) callconv(.c) c_int {
+        return @intFromBool(fullscreened != 0 and start_empty != 0);
     }
 
     /// Disposes the instance and chains to the parent.

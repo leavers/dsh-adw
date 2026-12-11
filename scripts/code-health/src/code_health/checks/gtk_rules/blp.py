@@ -70,6 +70,15 @@ def _parse_ui_xml(blp_path: str, ui_path: Path) -> BlpTemplate:
             object_ids[obj_id] = 1
         elif elem.tag == "signal" and (handler := elem.attrib.get("handler")):
             signal_handlers.append(handler)
+        elif elem.tag == "closure" and (handler := elem.attrib.get("function")):
+            signal_handlers.append(handler)
+        elif (
+            elem.tag == "lookup"
+            and template_class
+            and (elem.text or "").strip() == template_class
+            and (prop_name := elem.attrib.get("name"))
+        ):
+            bound_properties.append((prop_name, ""))
         elif elem.tag == "property":
             _collect_property_meta(elem, template_class, action_names, bound_properties)
 

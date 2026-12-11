@@ -51,6 +51,8 @@ pub const Window = extern struct {
         disposed: bool = false,
         /// Whether this window counted itself as a user of the shared servers.
         retained: bool = false,
+        /// Stack switching between loading, connection, and browser views.
+        stack: ?*adw.ViewStack = null,
         /// Tab view holding one WebView per tab.
         tab_view: ?*adw.TabView = null,
         /// Overview grid toggled by the header bar's button.
@@ -82,7 +84,7 @@ pub const Window = extern struct {
         _ = InitPage.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/window.ui");
-        class.bindTemplateChild("stack");
+        class.bindTemplateChildPrivate("stack", .{});
         class.bindTemplateChildPrivate("chrome", .{});
         class.bindTemplateChildPrivate("tab_view", .{});
         class.bindTemplateChildPrivate("tab_overview", .{});
@@ -99,7 +101,7 @@ pub const Window = extern struct {
 
     /// Returns the stack declared in the window template.
     fn stack(self: *Self) *adw.ViewStack {
-        return C.templateChild(self, "stack", adw.ViewStack);
+        return private(self).stack.?;
     }
 
     /// Returns the tab view declared in the window template.
@@ -644,7 +646,6 @@ pub const Window = extern struct {
         // here disposed the dialog while it was still presented and left the
         // response callback with a freed one ("has a parent GtkWindow during
         // dispose"), which aborted on the next type check.
-        // defer dialog.unref();
         adw.AlertDialog.choose(dialog, gobject.ext.as(gtk.Widget, window), null, &onCloseResponse, data);
         return 1;
     }

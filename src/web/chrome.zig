@@ -27,13 +27,11 @@ pub const Chrome = extern struct {
     const Private = struct {
         /// Toolbar view laying out the header bar and the web view below it.
         toolbar: ?*adw.ToolbarView = null,
-        /// Tab view displayed as the toolbar content and bound to the tab bar.
-        tab_view: ?*adw.TabView = null,
         /// Menu button showing the current zoom percentage; resets it.
         zoom_percent: c_uint = 100,
         /// Formatted `zoom_percent`, exposed as the `zoom-label` property.
         zoom_label: [12]u8 = undefined,
-        /// Whether the theme popover is currently open, pinning the header open.
+        /// Whether the main menu popover is currently open, pinning the header open.
         popover_open: bool = false,
         /// Whether the header bar hides until the pointer nears the top edge.
         header_hidden: bool = false,
@@ -153,14 +151,14 @@ pub const Chrome = extern struct {
 
     /// Returns the hosted tab view.
     fn getTabView(self: *Self) ?*adw.TabView {
-        return private(self).tab_view;
+        const toolbar = private(self).toolbar orelse return null;
+        const content = adw.ToolbarView.getContent(toolbar) orelse return null;
+        return gobject.ext.cast(adw.TabView, content);
     }
 
     /// Sets the hosted tab view as the toolbar content.
     fn setTabView(self: *Self, tab_view: ?*adw.TabView) void {
-        const data = private(self);
-        data.tab_view = tab_view;
-        const toolbar = data.toolbar orelse return;
+        const toolbar = private(self).toolbar orelse return;
         const content = if (tab_view) |tv| gobject.ext.as(gtk.Widget, tv) else null;
         adw.ToolbarView.setContent(toolbar, content);
     }
@@ -201,7 +199,7 @@ pub const Chrome = extern struct {
         return mask.button1_mask;
     }
 
-    /// Keeps the header visible while the theme popover is open.
+    /// Keeps the header visible while the main menu popover is open.
     fn onPopoverVisible(popover: *gtk.Popover, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const open = gtk.Widget.getVisible(gobject.ext.as(gtk.Widget, popover)) != 0;

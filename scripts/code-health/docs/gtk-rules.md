@@ -198,11 +198,11 @@ fn reload(self: *Self) void {
 **What it checks:**
 
 - Every `setTemplate` resource matches a `.blp` file in `includes` with matching `$ClassName` and parent GType.
-- Every name in `template_children` / `bindTemplateChildPrivate` exists as an object `id` in `.blp`, has a matching field in `Private`, and is actually referenced in at least one method (`unused-template-child`). Static `inline for` bindings over string tuples are checked too.
+- Every name in `template_children`, `bindTemplateChildPrivate`, or `bindTemplateChild` exists as an object `id` in `.blp`; `template_children` / `bindTemplateChildPrivate` names also have a matching field in `Private` and are referenced in at least one method (`unused-template-child`). Static `inline for` bindings over string tuples are checked too.
 - A widget handle used only by `init` and its directly called local helpers is reported as `init-only-template-child`; keep that lookup local.
 - No widget handle is a pure mirror of a property (`mirrored-child-field`).
-- Every `bindTemplateCallback` matches a `$handler()` signal in `.blp` (two-way check).
-- Every `pub const` property in `properties` is registered with `gobject.ext.registerProperties`, every `bind template.<prop>` exists on the Zig class or on a GType of its parent class chain, and `bidirectional` bindings target a writable property (with a setter or `privateFieldAccessor`).
+- Every `bindTemplateCallback` matches a `$handler()` signal or `$fn(...)` closure expression in `.blp` (two-way check).
+- Every `pub const` property in `properties` is registered with `gobject.ext.registerProperties`, every `bind template.<prop>` and `$fn(template.<prop>)` closure argument exists on the Zig class or on a GType of its parent class chain, and `bidirectional` bindings target a writable property (with a setter or `privateFieldAccessor`).
 - Inherited properties are resolved from the GObject introspection files (`*.gir`, located through `pkg-config --variable=girdir gobject-introspection-1.0`); when no GIR files are installed the check falls back to Zig-declared properties only.
 - Blueprint files compile cleanly and pass configured `lint-rules`.
 - A `blueprint-compiler` older than 0.20 has no `lint` subcommand, so it fails without a diagnostic location; that produces a note instead of passing silently. A misspelled name in `lint-rules` cannot be detected: `blueprint-compiler lint -r no_such_rule` exits 0, so it silently checks nothing.

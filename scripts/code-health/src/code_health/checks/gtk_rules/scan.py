@@ -551,7 +551,7 @@ def _sync_header_and_children(cls: ZigClass, tpl: BlpTemplate) -> list[Finding]:
         )
 
     state_names = {name for name, _, _ in cls.state_fields}
-    for child_id, line in cls.template_children:
+    for child_id, line in (*cls.template_children, *cls.lookup_children):
         if child_id not in tpl.object_ids:
             findings.append(
                 Finding(
@@ -564,6 +564,7 @@ def _sync_header_and_children(cls: ZigClass, tpl: BlpTemplate) -> list[Finding]:
                     ),
                 )
             )
+    for child_id, line in cls.template_children:
         if child_id not in state_names:
             findings.append(
                 Finding(
