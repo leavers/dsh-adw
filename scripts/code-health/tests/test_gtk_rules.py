@@ -892,7 +892,10 @@ def test_handle_escape_and_tree_crawl_rules(tmp_path: Path) -> None:
         "    };\n"
         "    pub const properties = struct {\n"
         "        pub const leaked = gobject.ext.defineProperty(\n"
-        '            "leaked", Self, ?*adw.EntryRow, .{}\n'
+        '            "leaked", Self, ?*Child, .{}\n'
+        "        );\n"
+        "        pub const standard_widget = gobject.ext.defineProperty(\n"
+        '            "standard-widget", Self, ?*adw.TabView, .{}\n'
         "        );\n"
         "    };\n"
         "    pub fn new(app: *adw.Application, bad: *Child) *Self {\n"
@@ -910,7 +913,10 @@ def test_handle_escape_and_tree_crawl_rules(tmp_path: Path) -> None:
         "        _ = file.getParent();\n"
         "    }\n"
         "    fn classInit(c: *Class) void {\n"
-        "        gobject.ext.registerProperties(c, &.{properties.leaked.impl});\n"
+        "        gobject.ext.registerProperties(c, &.{\n"
+        "            properties.leaked.impl,\n"
+        "            properties.standard_widget.impl,\n"
+        "        });\n"
         "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
         "    }\n"
         "};\n"
@@ -926,6 +932,7 @@ def test_handle_escape_and_tree_crawl_rules(tmp_path: Path) -> None:
     assert "widget-handle-escape (topEscape)" in details
     assert "widget-handle-escape (gobject.ext.defineSignal)" in details
     assert "widget-handle-escape (gobject.ext.defineProperty)" in details
+    assert details.count("widget-handle-escape (gobject.ext.defineProperty)") == 1
     assert "widget-tree-crawl (gtk.Widget.getFirstChild)" in details
     assert "widget-tree-crawl (gtk.Widget.getParent)" in details
     assert "file.getParent" not in details
@@ -981,3 +988,54 @@ def test_clean_scan_does_not_emit_remediation_note(tmp_path: Path) -> None:
     result = _scan(tmp_path, _config())
     assert result.blockers == []
     assert result.notes == []
+
+
+@pytest.mark.skipif(
+    shutil.which("blueprint-compiler") is None,
+    reason="blueprint-compiler required for Blueprint sync tests",
+)
+def test_blueprint_closure_expressions_match_template_callbacks(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "src" / "ui").mkdir(parents=True)
+    (tmp_path / "src" / "ui" / "bar.blp").write_text(
+        "using Gtk 4.0;\n"
+        "template $DshBar: Gtk.Box {\n"
+        "  Button present_btn {\n"
+        "    visible: bind $show_btn(template.visible) as <bool>;\n"
+        "  }\n"
+        "  Button {\n"
+        "    sensitive: bind $missing_fn(template.no_such_prop) as <bool>;\n"
+        "  }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src" / "bar.zig").write_text(
+        "pub const Bar = extern struct {\n"
+        "    parent_instance: Parent,\n"
+        "    pub const Parent = gtk.Box;\n"
+        "    const Private = struct { pub var offset: c_int = 0; };\n"
+        "    const C = template.Common(Self, Private);\n"
+        '    pub const getGObjectType = C.defineClass("DshBar", &init, &.{});\n'
+        "    fn classInit(c: *Class) void {\n"
+        '        c.setTemplate("/ui/bar.ui");\n'
+        '        c.bindTemplateChild("present_btn");\n'
+        '        c.bindTemplateChild("ghost_btn");\n'
+        '        c.bindTemplateCallback("show_btn", &showBtn);\n'
+        '        c.bindTemplateCallback("unused_btn", &unusedBtn);\n'
+        "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
+        "    }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+
+    cfg = _config(includes=["src/**/*.zig", "src/ui/*.blp"])
+    blockers = "\n".join(item.detail for item in _scan(tmp_path, cfg).blockers)
+
+    assert "unused-template-callback (show_btn)" not in blockers
+    assert "unused-template-callback (unused_btn)" in blockers
+    assert "missing-template-callback (missing_fn)" in blockers
+    assert "missing-template-property (no_such_prop)" in blockers
+    assert "missing-template-child (ghost_btn)" in blockers
+    assert "present_btn" not in blockers
+    assert "unbound-template-child" not in blockers

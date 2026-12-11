@@ -264,12 +264,17 @@ def _check_cross_widget_calls(runner: _Runner, infos: list[ZigFileInfo]) -> None
             runner.record(info.path, _cross_widget_findings(info, aliases))
 
 
-def _contains_widget_handle(type_text: str, component_names: set[str]) -> bool:
-    """Return whether a Zig type expression names a widget or component handle."""
-    if _WIDGET_HANDLE_RE.search(type_text):
-        return True
+def _contains_component_handle(type_text: str, component_names: set[str]) -> bool:
+    """Return whether a Zig type expression names a custom component handle."""
     return any(
         re.search(rf"\*\s*{re.escape(name)}\b", type_text) for name in component_names
+    )
+
+
+def _contains_widget_handle(type_text: str, component_names: set[str]) -> bool:
+    """Return whether a Zig type expression names a widget or component handle."""
+    return bool(_WIDGET_HANDLE_RE.search(type_text)) or _contains_component_handle(
+        type_text, component_names
     )
 
 
@@ -336,13 +341,14 @@ def _call_handle_finding(call: ZigCall, names_with_self: set[str]) -> Finding | 
                 "emit primitive, string, or state values instead.",
             )
     elif call.callee == "gobject.ext.defineProperty" and len(call.args) >= 3:
-        if _contains_widget_handle(call.args[2], names_with_self):
+        if _contains_component_handle(call.args[2], names_with_self):
             return _handle_escape_finding(
                 call.callee,
                 call.line,
                 call.fn_name,
-                "Do not expose widget/component pointers via "
-                "`defineProperty`; bind child properties in `.blp`.",
+                "Do not expose custom component pointers via "
+                "`defineProperty`; bind primitive or standard widget "
+                "properties in `.blp`.",
             )
     return None
 
@@ -545,7 +551,7 @@ def _sync_header_and_children(cls: ZigClass, tpl: BlpTemplate) -> list[Finding]:
         )
 
     state_names = {name for name, _, _ in cls.state_fields}
-    for child_id, line in cls.template_children:
+    for child_id, line in (*cls.template_children, *cls.lookup_children):
         if child_id not in tpl.object_ids:
             findings.append(
                 Finding(
@@ -558,6 +564,7 @@ def _sync_header_and_children(cls: ZigClass, tpl: BlpTemplate) -> list[Finding]:
                     ),
                 )
             )
+    for child_id, line in cls.template_children:
         if child_id not in state_names:
             findings.append(
                 Finding(

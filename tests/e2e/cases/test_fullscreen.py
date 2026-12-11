@@ -51,11 +51,15 @@ def test_fullscreen_hides_the_header_and_swaps_the_close_button(
     menu = wait_for(lambda: desktop.find(root, "Main Menu", "toggle button"), "menu")
     assert desktop.get(menu, "Action.DoAction", "i", 0), "Could not open the menu"
     wait_for(lambda: "Zoom In" in buttons(desktop, root), "the menu popover")
-    # It is the menu's only toggle, and its AT-SPI click action runs the same
-    # action the row does. Activating it closes the popover, which releases the
-    # header bar to auto-hide.
+    # GTK 4.12-4.24.1 exposes menu-model rows without an AT-SPI name; GTK
+    # 4.24.2 restores it. Prefer the named toggle and fall back to the unnamed
+    # one, which is the menu's only checkbox. Activating it closes the popover,
+    # which releases the header bar to auto-hide.
     toggle = wait_for(
-        lambda: desktop.find(root, "Fullscreen", "menu item checkbox"),
+        lambda: (
+            desktop.find(root, "Fullscreen", "menu item checkbox")
+            or desktop.find(root, "", "menu item checkbox")
+        ),
         "the fullscreen item",
     )
     assert desktop.get(toggle, "Action.DoAction", "i", 0), "Could not toggle fullscreen"

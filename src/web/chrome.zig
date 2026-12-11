@@ -19,8 +19,6 @@ pub const Chrome = extern struct {
 
     /// Base GObject class (`Adw.Bin`).
     pub const Parent = adw.Bin;
-    /// Interfaces implemented by `Chrome` (`Gtk.Buildable`).
-    pub const Implements = [_]type{gtk.Buildable};
 
     /// Alias for this subclass type.
     const Self = @This();
@@ -29,13 +27,11 @@ pub const Chrome = extern struct {
     const Private = struct {
         /// Toolbar view laying out the header bar and the web view below it.
         toolbar: ?*adw.ToolbarView = null,
-        /// Landing zone in the header row for the `[tab-bar]` child.
-        tab_host: ?*gtk.Box = null,
         /// Menu button showing the current zoom percentage; resets it.
         zoom_percent: c_uint = 100,
         /// Formatted `zoom_percent`, exposed as the `zoom-label` property.
         zoom_label: [12]u8 = undefined,
-        /// Whether the theme popover is currently open, pinning the header open.
+        /// Whether the main menu popover is currently open, pinning the header open.
         popover_open: bool = false,
         /// Whether the header bar hides until the pointer nears the top edge.
         header_hidden: bool = false,
@@ -57,20 +53,25 @@ pub const Chrome = extern struct {
     const private = C.private;
 
     /// Registers and returns the `dsh-adw-chrome` GType.
-    pub const getGObjectType = C.defineClass("dsh-adw-chrome", &init, &.{
-        gobject.ext.implement(gtk.Buildable, .{ .init = &C.buildable(&routeChild).init }),
-    });
+    pub const getGObjectType = C.defineClass("dsh-adw-chrome", &init, &.{});
 
     /// GObject class struct generated for `Chrome`.
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{ "toolbar", "tab_host" };
+    const template_children = [_][:0]const u8{"toolbar"};
 
     /// GObject properties exposed by `Chrome` for Blueprint bindings.
     pub const properties = struct {
         /// Whether the window is fullscreen.
         pub const fullscreened = C.boolProperty("fullscreened", "fullscreened");
+        /// Tab view hosted by the toolbar and bound to the header's tab bar.
+        pub const @"tab-view" = gobject.ext.defineProperty("tab-view", Self, ?*adw.TabView, .{
+            .accessor = gobject.ext.typedAccessor(Self, ?*adw.TabView, .{
+                .getter = &getTabView,
+                .setter = &setTabView,
+            }),
+        });
         /// Mirrors the selected tab's WebView percentage on the menu's reset button.
         pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
             .minimum = 0,
@@ -104,6 +105,7 @@ pub const Chrome = extern struct {
         class.bindTemplateCallback("on_leave", &onLeave);
         class.bindTemplateCallback("on_popover_visible", &onPopoverVisible);
         gobject.ext.registerProperties(class, &.{
+            properties.@"tab-view",
             properties.@"zoom-percent",
             properties.@"zoom-label",
             properties.@"header-hidden",
@@ -147,21 +149,18 @@ pub const Chrome = extern struct {
     /// Casts this instance to its `Gtk.Widget` base type.
     pub const widget = C.widget;
 
-    /// Puts `[tab-bar]` into the header row and every other child into the
-    /// toolbar content.
-    fn routeChild(self: *Self, child: *gtk.Widget, child_type: ?[*:0]const u8) bool {
-        if (child_type) |tag| {
-            if (std.mem.eql(u8, std.mem.span(tag), "tab-bar")) {
-                if (private(self).tab_host) |host| {
-                    gtk.Box.append(host, child);
-                    return true;
-                }
-                return false;
-            }
-        }
-        const toolbar = private(self).toolbar orelse return false;
-        adw.ToolbarView.setContent(toolbar, child);
-        return true;
+    /// Returns the hosted tab view.
+    fn getTabView(self: *Self) ?*adw.TabView {
+        const toolbar = private(self).toolbar orelse return null;
+        const content = adw.ToolbarView.getContent(toolbar) orelse return null;
+        return gobject.ext.cast(adw.TabView, content);
+    }
+
+    /// Sets the hosted tab view as the toolbar content.
+    fn setTabView(self: *Self, tab_view: ?*adw.TabView) void {
+        const toolbar = private(self).toolbar orelse return;
+        const content = if (tab_view) |tv| gobject.ext.as(gtk.Widget, tv) else null;
+        adw.ToolbarView.setContent(toolbar, content);
     }
 
     /// Reveals or conceals the header from pointer position.
@@ -200,7 +199,7 @@ pub const Chrome = extern struct {
         return mask.button1_mask;
     }
 
-    /// Keeps the header visible while the theme popover is open.
+    /// Keeps the header visible while the main menu popover is open.
     fn onPopoverVisible(popover: *gtk.Popover, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const open = gtk.Widget.getVisible(gobject.ext.as(gtk.Widget, popover)) != 0;

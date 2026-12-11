@@ -81,23 +81,9 @@ template $dsh-adw-window: Adw.ApplicationWindow {
         child: $dsh-adw-chrome chrome {
           fullscreened: bind template.fullscreened;
 
-          [tab-view]
-          Adw.TabView tab_view {
+          tab-view: Adw.TabView tab_view {
             menu-model: tab_menu_model;
-          }
-
-          [tab-bar]
-          Adw.TabBar {
-            view: tab_view;
-            autohide: false;
-            expand-tabs: false;
-            hexpand: true;
-
-            styles [
-              "inline",
-              "compact",
-            ]
-          }
+          };
         };
       };
     }

@@ -77,6 +77,7 @@ class ZigClass:
     template_resource: str | None = None
     state_fields: list[tuple[str, str, int]] = field(default_factory=list)
     template_children: list[tuple[str, int]] = field(default_factory=list)
+    lookup_children: list[tuple[str, int]] = field(default_factory=list)
     used_fields: set[str] = field(default_factory=set)
     action_only_fields: set[str] = field(default_factory=set)
     bound_callbacks: list[tuple[str, int]] = field(default_factory=list)

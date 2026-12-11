@@ -27,6 +27,7 @@ An independent reviewer evaluates a fixed snapshot. The implementer's own readin
 
 - **[P0] Performance and resources.** Look for serious resource problems in the expected workload and avoidable slowdowns on non-critical paths.
 - **[P1] Code health.** Run the project checks: `just build`, `zig build test`, and `zig fmt --check src build.zig`. A failure is a finding.
+- **[P1] GTK and Blueprint checks.** For UI, Blueprint, or Zig GObject changes, follow [gtk-review.md](gtk-review.md).
 - **[P1] Review-loop drift.** Watch for a fix that keeps growing while the original problem shrinks: a large increase in code, a much wider blast radius, features nobody asked for, or a changed goal.
 - **[P2] No unrequested features.** Do not expand the scope beyond the request.
 - **[P2] Single responsibility.** Each function, file, and directory has one job. One capability has one implementation; do not add a second timestamp helper or a second style of doing the same thing.

@@ -22,6 +22,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 - [Documentation](.agents/docs/standards/doc.md): rules for README, AGENTS, and design docs.
 - [Investigation](.agents/docs/standards/investigation.md): how to research a question before designing.
 - [Review](.agents/docs/standards/review.md): how to review a fixed snapshot.
+- [GTK review](.agents/docs/standards/gtk-review.md): UI, Blueprint, and Zig GObject review checklist and automation criteria.
 - [Spec](.agents/docs/standards/spec.md): when and how to write a design document.
 - [AGENTS conventions](.agents/docs/standards/doc-conventions/agents.md): how this file and the files below it are structured.
 - [README conventions](.agents/docs/standards/doc-conventions/readme.md): what belongs in the user-facing README.

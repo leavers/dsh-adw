@@ -5,17 +5,27 @@ from subprocess import Popen
 from desktop import Desktop, Node, wait_for
 
 
-def activate(desktop: Desktop, root: Node, name: str, role: str):
-    node = wait_for(lambda: desktop.find(root, name, role), name)
-    assert desktop.get(node, "Action.DoAction", "i", 0), f"Could not activate {name}"
+def activate(desktop: Desktop, root: Node, role: str, *names: str):
+    node = wait_for(
+        lambda: next(
+            (found for name in names if (found := desktop.find(root, name, role))),
+            None,
+        ),
+        names[0],
+    )
+    assert desktop.get(node, "Action.DoAction", "i", 0), (
+        f"Could not activate {names[0]}"
+    )
 
 
 def test_about_from_menu_and_f1(desktop: Desktop, app: Popen[bytes]):
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     assert app.poll() is None
     wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
-    activate(desktop, root, "Main Menu", "toggle button")
-    activate(desktop, root, "About dsh-adw", "menu item")
+    activate(desktop, root, "toggle button", "Main Menu")
+    # GTK 4.12-4.24.1 exposes menu-model rows without an AT-SPI name; GTK
+    # 4.24.2 restores it. About is the first item in this menu.
+    activate(desktop, root, "menu item", "About dsh-adw", "")
     close(desktop, root)
 
     desktop.key(0xFFBE)  # F1
