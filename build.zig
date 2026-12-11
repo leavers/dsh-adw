@@ -137,6 +137,24 @@ fn addTranslations(b: *std.Build) void {
     }
 }
 
+/// Installs the icons, the desktop entry, and the metainfo file.
+fn addDesktopFiles(b: *std.Build) void {
+    inline for (.{ names.app_id, names.tray_icon }) |icon_name| {
+        b.getInstallStep().dependOn(&b.addInstallFile(
+            b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{icon_name})),
+            b.fmt("share/icons/hicolor/scalable/apps/{s}.svg", .{icon_name}),
+        ).step);
+    }
+    b.getInstallStep().dependOn(&b.addInstallFile(
+        b.path(b.fmt("data/{s}.desktop", .{names.app_id})),
+        b.fmt("share/applications/{s}.desktop", .{names.app_id}),
+    ).step);
+    b.getInstallStep().dependOn(&b.addInstallFile(
+        b.path(b.fmt("data/{s}.metainfo.xml", .{names.app_id})),
+        b.fmt("share/metainfo/{s}.metainfo.xml", .{names.app_id}),
+    ).step);
+}
+
 /// Builds the executable, resources, translations, and tests.
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -147,6 +165,7 @@ pub fn build(b: *std.Build) void {
     build_options.addOption([:0]const u8, "version", manifestVersion(b));
     build_options.addOption(bool, "flatpak", flatpak);
     const gobject = b.dependency("gobject", .{ .target = target, .optimize = optimize });
+    const zio = b.dependency("zio", .{ .target = target, .optimize = optimize });
 
     const webkit = b.createModule(.{
         .root_source_file = b.path("src/host/webkit.zig"),
@@ -167,6 +186,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     addGObjectImports(module, gobject);
+    module.addImport("zio", zio.module("zio"));
     module.addImport("webkit_abi", webkit);
     module.addImport("soup_abi", soup);
     module.addAnonymousImport("native_resources", .{ .root_source_file = addNativeResources(b) });
@@ -182,20 +202,7 @@ pub fn build(b: *std.Build) void {
     const install_exe = b.addInstallArtifact(exe, .{});
     b.getInstallStep().dependOn(&install_exe.step);
 
-    inline for (.{ names.app_id, names.tray_icon }) |icon_name| {
-        b.getInstallStep().dependOn(&b.addInstallFile(
-            b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{icon_name})),
-            b.fmt("share/icons/hicolor/scalable/apps/{s}.svg", .{icon_name}),
-        ).step);
-    }
-    b.getInstallStep().dependOn(&b.addInstallFile(
-        b.path(b.fmt("data/{s}.desktop", .{names.app_id})),
-        b.fmt("share/applications/{s}.desktop", .{names.app_id}),
-    ).step);
-    b.getInstallStep().dependOn(&b.addInstallFile(
-        b.path(b.fmt("data/{s}.metainfo.xml", .{names.app_id})),
-        b.fmt("share/metainfo/{s}.metainfo.xml", .{names.app_id}),
-    ).step);
+    addDesktopFiles(b);
     addSchema(b);
     addTranslations(b);
 
@@ -204,13 +211,14 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run dsh-adw").dependOn(&run.step);
 
     const test_step = b.step("test", "Run unit tests");
-    for ([_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig", "src/web/menu.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/session.zig", "src/share/address.zig", "src/share/relay.zig" }) |root| {
+    for ([_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig", "src/web/menu.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/share/relay.zig" }) |root| {
         const test_module = b.createModule(.{
             .root_source_file = b.path(root),
             .target = target,
             .optimize = optimize,
         });
         addGObjectImports(test_module, gobject);
+        test_module.addImport("zio", zio.module("zio"));
         test_module.addImport("soup_abi", soup);
         test_module.addOptions("build_options", build_options);
         const tests = b.addTest(.{ .root_module = test_module });

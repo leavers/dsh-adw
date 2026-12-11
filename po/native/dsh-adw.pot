@@ -33,7 +33,7 @@ msgstr ""
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:402 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:402 src/connect/init_page.zig:244
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
@@ -62,42 +62,35 @@ msgstr ""
 msgid "Not enough memory."
 msgstr ""
 
-#: src/connect/init_page.zig:236
+#: src/connect/init_page.zig:243
 msgid "Install dsh to use this option."
 msgstr ""
 
-#: src/connect/init_page.zig:241 src/ui/preferences-dialog.blp:125
-#: src/ui/preferences-dialog.blp:134
-msgid ""
-"Grant access with: flatpak override --user --filesystem=~/.dsh "
-"io.github.leavers.dsh-adw"
-msgstr ""
-
-#: src/connect/init_page.zig:252
+#: src/connect/init_page.zig:253
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr ""
 
-#: src/connect/init_page.zig:377
+#: src/connect/init_page.zig:378
 msgid "Locating the Node.js release…"
 msgstr ""
 
-#: src/connect/init_page.zig:378
+#: src/connect/init_page.zig:379
 msgid "Downloading Node.js…"
 msgstr ""
 
-#: src/connect/init_page.zig:379
+#: src/connect/init_page.zig:380
 msgid "Unpacking Node.js…"
 msgstr ""
 
-#: src/connect/init_page.zig:380
+#: src/connect/init_page.zig:381
 msgid "Installing dsh…"
 msgstr ""
 
-#: src/connect/init_page.zig:381
+#: src/connect/init_page.zig:382
 msgid "Finishing the installation…"
 msgstr ""
 
-#: src/connect/init_page.zig:391
+#: src/connect/init_page.zig:392
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
@@ -289,6 +282,10 @@ msgstr ""
 
 #: src/ui/preferences-dialog.blp:81
 msgid "A saved address may need an existing session cookie."
+msgstr ""
+
+#: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
+msgid "Needs ~/.dsh, and access to it in Flatseal"
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:152

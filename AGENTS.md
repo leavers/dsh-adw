@@ -46,6 +46,8 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
 │   ├── ci-setup.sh       # install what one PR check needs on the runner
 │   ├── common.sh         # version and architecture mapping shared by the three
 │   ├── fedora.Dockerfile # the toolchain image the packaging check runs in
+│   ├── manual.md         # what to look at in `just try`, and its known limits
+│   ├── manual-session.sh # open one window from a throwaway distribution container
 │   ├── smoke/            # pytest suite: the installed app renders its web page
 │   ├── smoke-prepare.sh  # interpreter and test dependencies for the suite
 │   └── smoke.sh          # install each package on its distribution, run the suite
@@ -105,7 +107,7 @@ The tracked standards in `.agents/docs/standards/` apply to every task:
   become `latest`; any other tag, including `-post1`, becomes the latest.
 - Do not edit `README.md` without the user's permission; it is user-facing.
 - The Flatpak image has its own rules: read [flatpak/AGENTS.md](flatpak/AGENTS.md) before changing the manifest, its npm sources, or any code that branches on `-Dflatpak=true`.
-- Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed.
+- Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed. The exception is a manual usability check: `just try` opens one window from a throwaway container on the host compositor, and [ci/manual.md](ci/manual.md) lists what to look at.
 
 ## Workflow
 
@@ -122,6 +124,8 @@ just run --target flatpak # build the Flatpak image, install it, then run that
 just package deb [rpm|pacman|all] # build the packages into dist/<format>/, in a container when the host lacks the tool
 just package-check deb # build, then assert the archives carry the right files
 just package-smoke # install each package and render the built-in page; slow
+just try # open one window from a throwaway Ubuntu container; see ci/manual.md
+just try fedora --image registry.fedoraproject.org/fedora:45 # another image
 just clean # remove .zig-cache, zig-out, zig-pkg, dist, and the Flatpak build trees
 just format # format sources, scripts, YAML, the Dockerfiles, and the justfile; requires dockerfmt and pnpm
 just format-check # verify the same files without modifying them

@@ -33,7 +33,7 @@ msgstr "That address could not be reached."
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
-#: src/connect/coordinator.zig:402 src/connect/init_page.zig:243
+#: src/connect/coordinator.zig:402 src/connect/init_page.zig:244
 msgid "There is no ~/.dsh directory yet."
 msgstr "There is no ~/.dsh directory yet."
 
@@ -62,44 +62,35 @@ msgstr "The credentials in ~/.dsh could not be read."
 msgid "Not enough memory."
 msgstr "Not enough memory."
 
-#: src/connect/init_page.zig:236
+#: src/connect/init_page.zig:243
 msgid "Install dsh to use this option."
 msgstr "Install dsh to use this option."
 
-#: src/connect/init_page.zig:241 src/ui/preferences-dialog.blp:125
-#: src/ui/preferences-dialog.blp:134
-msgid ""
-"Grant access with: flatpak override --user --filesystem=~/.dsh "
-"io.github.leavers.dsh-adw"
-msgstr ""
-"Grant access with: flatpak override --user --filesystem=~/.dsh "
-"io.github.leavers.dsh-adw"
-
-#: src/connect/init_page.zig:252
+#: src/connect/init_page.zig:253
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr "Attach to the dsh web that uses ~/.dsh"
 
-#: src/connect/init_page.zig:377
+#: src/connect/init_page.zig:378
 msgid "Locating the Node.js release…"
 msgstr "Locating the Node.js release…"
 
-#: src/connect/init_page.zig:378
+#: src/connect/init_page.zig:379
 msgid "Downloading Node.js…"
 msgstr "Downloading Node.js…"
 
-#: src/connect/init_page.zig:379
+#: src/connect/init_page.zig:380
 msgid "Unpacking Node.js…"
 msgstr "Unpacking Node.js…"
 
-#: src/connect/init_page.zig:380
+#: src/connect/init_page.zig:381
 msgid "Installing dsh…"
 msgstr "Installing dsh…"
 
-#: src/connect/init_page.zig:381
+#: src/connect/init_page.zig:382
 msgid "Finishing the installation…"
 msgstr "Finishing the installation…"
 
-#: src/connect/init_page.zig:391
+#: src/connect/init_page.zig:392
 msgid "Preparing the built-in dsh web…"
 msgstr "Preparing the built-in dsh web…"
 
@@ -293,6 +284,10 @@ msgstr "Open a Fixed Address"
 msgid "A saved address may need an existing session cookie."
 msgstr "A saved address may need an existing session cookie."
 
+#: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
+msgid "Needs ~/.dsh, and access to it in Flatseal"
+msgstr "Needs ~/.dsh, and access to it in Flatseal"
+
 #: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
 msgstr "Ask Every Time"
@@ -470,6 +465,16 @@ msgstr "_Keep Running"
 #: src/window.zig:638
 msgid "_Stop Server"
 msgstr "_Stop Server"
+
+#~ msgid "Allow ~/.dsh in Flatseal"
+#~ msgstr "Allow ~/.dsh in Flatseal"
+
+#~ msgid ""
+#~ "Grant access with: flatpak override --user --filesystem=~/.dsh "
+#~ "io.github.leavers.dsh-adw"
+#~ msgstr ""
+#~ "Grant access with: flatpak override --user --filesystem=~/.dsh "
+#~ "io.github.leavers.dsh-adw"
 
 #~ msgid "Reload (F5)"
 #~ msgstr "Reload (F5)"

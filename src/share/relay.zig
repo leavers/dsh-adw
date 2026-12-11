@@ -4,16 +4,15 @@
 //! like it came from loopback, which is what `dsh web` trusts.
 const std = @import("std");
 const glib = @import("glib");
+const zio = @import("zio");
 const address = @import("address.zig");
 const http = @import("http.zig");
+const proxy = @import("proxy.zig");
 const session = @import("session.zig");
 const token = @import("token.zig");
 
 const allocator = std.heap.page_allocator;
 
-/// Port range reserved for sharing, next to the range `dsh web` uses.
-const first_port: u16 = 13180;
-const last_port: u16 = 13279;
 /// Seconds a share token stays valid before it is rotated.
 const rotate_seconds = 30;
 /// Milliseconds a rotated-out token keeps working, so a code scanned just before
@@ -21,19 +20,10 @@ const rotate_seconds = 30;
 const grace_ms: i64 = 10_000;
 /// Seconds between sweeps for idle sessions.
 const reap_seconds = 15;
-/// Forwarded connections served at once; each one costs a thread.
+/// Forwarded connections served at once.
 const max_connections = 32;
 /// Watchers that redraw when the share URL changes.
 const subscriber_capacity = 8;
-/// Seconds a connection may stay silent before it is dropped; a sleeping phone
-/// must not hold a slot forever.
-const idle_seconds = 120;
-/// Milliseconds between checks on a connection that is finishing.
-const drain_tick_ms: usize = 500;
-/// Milliseconds the remaining direction may take to finish after one side ended.
-const drain_ms: usize = 5_000;
-/// Marker for an unused socket slot.
-const no_socket: std.posix.socket_t = -1;
 
 /// Where to forward and what to sign for, resolved by the connection layer.
 pub const Local = struct {
@@ -54,7 +44,9 @@ pub const Failure = error{
 /// Receives a redraw request on the main loop after the share URL changed.
 pub const Notify = *const fn (?*anyopaque) callconv(.c) void;
 
-/// A short critical section, never held across a syscall on a socket.
+/// Guards the mutable half of a relay. Every holder finishes in microseconds
+/// and never waits on a socket, so a short spin beats a futex here.
+/// `std.Thread.Mutex` is not in this Zig.
 const Mutex = struct {
     /// Whether some thread holds the lock.
     locked: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
@@ -76,14 +68,6 @@ const Subscriber = struct {
     notify: Notify,
     /// Caller-owned pointer handed to `notify`.
     context: ?*anyopaque,
-};
-
-/// A forwarding thread's slot, cleared when the thread ends.
-const Slot = struct {
-    /// Accepted visitor socket, shut down to unblock the thread.
-    client: std.posix.socket_t = no_socket,
-    /// Forwarding thread, joined by `stop`.
-    thread: ?std.Thread = null,
 };
 
 /// The running relay. Everything it owns is freed by `stop`.
@@ -116,13 +100,13 @@ const Relay = struct {
     reaped_at_ms: i64 = 0,
     /// Live visitor sessions.
     sessions: session.Registry = .{},
-    /// Guards the token, the session table, the URL, and the slots.
+    /// Guards the token, the session table, and the URL.
     mutex: Mutex = .{},
-    /// Set by `stop` to make the background thread and every link thread exit.
-    quitting: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
-    /// Slots of running link threads.
-    slots: [max_connections]Slot = @splat(.{}),
-    /// Background thread that accepts and rotates; joined by `stop`.
+    /// Connections that hold a slot, so new ones are refused past the cap.
+    inflight: std.atomic.Value(usize) = std.atomic.Value(usize).init(0),
+    /// Set by `stop`; the accept loop answers by returning.
+    stopping: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    /// Background thread that runs the runtime; joined by `stop`.
     runner: ?std.Thread = null,
 
     /// Releases every allocation of a stopped relay.
@@ -135,7 +119,7 @@ const Relay = struct {
 };
 
 /// The running relay, absent while sharing is off. Heap-allocated because
-/// forwarding threads keep a pointer to it.
+/// connection tasks keep a pointer to it.
 var active: ?*Relay = null;
 /// Registered watchers, kept apart from `active` so a dialog can subscribe first.
 var subscribers: [subscriber_capacity]?Subscriber = @splat(null);
@@ -148,12 +132,13 @@ pub fn start(local: Local) Failure!void {
         hosts.deinit(allocator);
         return error.NoNetwork;
     }
-    const bound = listen() catch |failure| {
+    const bound = proxy.bind() catch |failure| {
         hosts.deinit(allocator);
         return failure;
     };
     const relay = try create(hosts, bound, local);
     relay.runner = std.Thread.spawn(.{}, run, .{relay}) catch {
+        _ = std.posix.system.close(relay.listener);
         relay.deinit();
         allocator.destroy(relay);
         return error.StartFailed;
@@ -163,7 +148,7 @@ pub fn start(local: Local) Failure!void {
 
 /// Builds a relay around the addresses it may be reached on and a bound
 /// listening socket, releasing both when any allocation fails.
-fn create(hosts: address.List, bound: Bound, local: Local) Failure!*Relay {
+fn create(hosts: address.List, bound: proxy.Bound, local: Local) Failure!*Relay {
     errdefer {
         var owned = hosts;
         owned.deinit(allocator);
@@ -198,21 +183,17 @@ fn create(hosts: address.List, bound: Bound, local: Local) Failure!*Relay {
 pub fn stop() void {
     const relay = active orelse return;
     active = null;
-    relay.quitting.store(true, .release);
-    // A connection the accept loop has not picked up yet would otherwise keep
-    // it in `poll` until the next timeout.
-    _ = std.posix.system.shutdown(relay.listener, std.posix.SHUT.RDWR);
-    // Join the accept thread first: it must not claim a slot after the sweep
-    // below, or its link thread would outlive the relay.
+    // One loopback connection the accept loop drops on sight, so the runtime
+    // ends without a wake from this thread into the runtime's loop.
+    relay.stopping.store(true, .release);
+    proxy.poke(relay.port);
+    // The runtime cancels every connection before returning, so nothing it
+    // started can outlive the relay this thread is about to free.
     if (relay.runner) |runner| runner.join();
     relay.runner = null;
-    for (&relay.slots) |*slot| {
-        if (slot.client == no_socket) continue;
-        _ = std.posix.system.shutdown(slot.client, std.posix.SHUT.RDWR);
-        if (slot.thread) |thread| thread.join();
-        slot.thread = null;
-    }
-    _ = std.posix.system.close(relay.listener);
+    // The runtime thread hands the listener over or closes it; this only covers
+    // a relay that never got that far.
+    if (relay.listener != proxy.no_socket) _ = std.posix.system.close(relay.listener);
     relay.deinit();
     allocator.destroy(relay);
 }
@@ -299,125 +280,130 @@ fn nowMs() i64 {
     return @divTrunc(glib.getMonotonicTime(), 1000);
 }
 
-/// A listening socket and the port it was bound to.
-const Bound = struct {
-    /// Listening socket on every interface.
-    socket: std.posix.socket_t,
-    /// Port the socket is bound to.
-    port: u16,
-};
-
-/// Binds the first free port of the share range.
-fn listen() Failure!Bound {
-    var port = first_port;
-    while (port <= last_port) : (port += 1) {
-        const socket = openListener(port) orelse continue;
-        return .{ .socket = socket, .port = port };
-    }
-    return error.NoFreePort;
-}
-
-/// Binds one port on every interface, or returns null when it is taken.
-fn openListener(port: u16) ?std.posix.socket_t {
-    const rc = std.posix.system.socket(std.posix.AF.INET, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC, 0);
-    if (std.posix.errno(rc) != .SUCCESS) return null;
-    const socket: std.posix.socket_t = @intCast(rc);
-    errdefer _ = std.posix.system.close(socket);
-    var reuse: c_int = 1;
-    _ = std.posix.system.setsockopt(
-        socket,
-        std.posix.SOL.SOCKET,
-        std.posix.SO.REUSEADDR,
-        std.mem.asBytes(&reuse),
-        @sizeOf(c_int),
-    );
-    // Any address, so phones on the same network can reach it.
-    var any = std.posix.sockaddr.in{ .port = std.mem.nativeToBig(u16, port), .addr = 0 };
-    if (std.posix.errno(std.posix.system.bind(socket, @ptrCast(&any), @sizeOf(@TypeOf(any)))) != .SUCCESS) return null;
-    if (std.posix.errno(std.posix.system.listen(socket, 128)) != .SUCCESS) return null;
-    return socket;
-}
-
-/// Accepts connections, rotates the token, and sweeps idle sessions.
+/// Runs the relay's event loop: accept connections, rotate, and sweep.
 fn run(relay: *Relay) void {
-    var descriptors = [_]std.posix.pollfd{.{ .fd = relay.listener, .events = std.posix.POLL.IN, .revents = 0 }};
-    while (!relay.quitting.load(.acquire)) {
-        _ = std.posix.poll(&descriptors, 250) catch return;
-        if (relay.quitting.load(.acquire)) return;
-        if (descriptors[0].revents & std.posix.POLL.IN != 0) accept(relay);
+    // The runtime stays on this thread, which becomes its main executor, so the
+    // GTK main loop never sees a zio task and every spawn below is legal.
+    var runtime = zio.Runtime.init(allocator, .{ .executors = .exact(2) }) catch return;
+    defer runtime.deinit();
+    // The listener was bound before this thread existed so `start` could report
+    // a busy port; from here on the runtime owns the descriptor.
+    var server = zio.net.Server{ .socket = .{ .handle = relay.listener, .address = undefined } };
+    server.socket.setNoDelay(true) catch {};
+    relay.listener = proxy.no_socket;
+    var group: zio.Group = .init;
+    group.spawn(tickLoop, .{relay}) catch {};
+    // The accept loop is the main task: it returns once `stop` poke arrives, and
+    // cancelling then ends the tick loop and every connection.
+    acceptLoop(relay, server, &group) catch {};
+    group.cancel();
+    server.close();
+}
+
+/// Accepts connections until the runtime cancels the loop.
+fn acceptLoop(relay: *Relay, server: zio.net.Server, group: *zio.Group) zio.Cancelable!void {
+    while (true) {
+        const stream = server.accept(.{}) catch |err| switch (err) {
+            error.Canceled => return,
+            else => {
+                if (relay.stopping.load(.acquire)) return;
+                // A persistent error such as a full fd table must not spin.
+                zio.sleep(zio.Duration.fromMilliseconds(20)) catch return;
+                continue;
+            },
+        };
+        if (relay.stopping.load(.acquire)) {
+            stream.close();
+            return;
+        }
+        if (relay.inflight.fetchAdd(1, .monotonic) >= max_connections) {
+            _ = relay.inflight.fetchSub(1, .monotonic);
+            group.spawn(refuse, .{stream}) catch stream.close();
+            continue;
+        }
+        group.spawn(connection, .{ relay, group, stream }) catch {
+            _ = relay.inflight.fetchSub(1, .monotonic);
+            stream.close();
+        };
+    }
+}
+
+/// Rotates the share token and sweeps sessions while the relay runs.
+fn tickLoop(relay: *Relay) zio.Cancelable!void {
+    while (true) {
+        zio.sleep(zio.Duration.fromMilliseconds(250)) catch return;
         const now_ms = nowMs();
         if (rotateIfDue(relay, now_ms)) _ = glib.idleAddOnce(&announce, null);
         reapIfDue(relay, now_ms);
     }
 }
 
-/// Takes one pending connection and serves it on its own thread.
-fn accept(relay: *Relay) void {
-    const rc = std.posix.system.accept4(relay.listener, null, null, std.posix.SOCK.CLOEXEC);
-    if (std.posix.errno(rc) != .SUCCESS) return;
-    const client: std.posix.socket_t = @intCast(rc);
-    // A peer that connects and says nothing must not hold a slot forever; the
-    // cap is lifted once the request is known and the connection is pumping.
-    setReadTimeout(client, idle_seconds);
-    const index = claimSlot(relay, client) orelse {
-        _ = std.posix.system.close(client);
-        return;
-    };
-    relay.slots[index].thread = std.Thread.spawn(.{}, serve, .{ relay, index }) catch {
-        relay.slots[index] = .{};
-        _ = std.posix.system.close(client);
-        return;
-    };
-    if (relay.quitting.load(.acquire)) _ = std.posix.system.shutdown(client, std.posix.SHUT.RDWR);
+/// Turns a visitor away when every slot is taken.
+fn refuse(stream: zio.net.Stream) zio.Cancelable!void {
+    defer stream.close();
+    proxy.respond(stream, http.unavailable(allocator) catch null);
 }
 
-/// Caps how long a peer may stall a read; zero clears the cap.
-fn setReadTimeout(socket: std.posix.socket_t, seconds: i32) void {
-    var timeout = std.posix.timeval{ .sec = seconds, .usec = 0 };
-    _ = std.posix.system.setsockopt(
-        socket,
-        std.posix.SOL.SOCKET,
-        std.posix.SO.RCVTIMEO,
-        std.mem.asBytes(&timeout),
-        @sizeOf(std.posix.timeval),
-    );
+/// Serves one visitor connection until it ends.
+fn connection(relay: *Relay, group: *zio.Group, client: zio.net.Stream) zio.Cancelable!void {
+    defer _ = relay.inflight.fetchSub(1, .monotonic);
+    // A visitor that vanishes mid-request is normal and needs no report.
+    const served = serve(relay, group, client) catch return client.close();
+    if (served == .closed) client.close();
 }
 
-/// Stores `client` in a free slot and returns its index.
-fn claimSlot(relay: *Relay, client: std.posix.socket_t) ?usize {
-    relay.mutex.lock();
-    defer relay.mutex.unlock();
-    if (relay.quitting.load(.acquire)) return null;
-    for (&relay.slots, 0..) |*slot, index| {
-        if (slot.client != no_socket) continue;
-        slot.client = client;
-        return index;
-    }
-    return null;
-}
+/// Whether a connection still owns its socket or handed it to a tunnel.
+const Served = enum {
+    /// The connection is over; nothing else holds its socket.
+    closed,
+    /// An upgraded stream now owns the socket and closes it when it ends.
+    handed,
+};
 
-/// Serves one visitor connection: authenticate, then forward.
-fn serve(relay: *Relay, index: usize) void {
+/// Serves requests on one connection for as long as both sides allow it.
+fn serve(relay: *Relay, group: *zio.Group, client: zio.net.Stream) !Served {
     var buffer: [http.max_head]u8 = undefined;
-    const client = relay.slots[index].client;
-    defer {
-        relay.mutex.lock();
-        relay.slots[index] = .{};
-        relay.mutex.unlock();
-    }
-    const request = readHead(client, &buffer) orelse {
-        _ = std.posix.system.close(client);
-        return;
+    var reader = http.Reader{ .stream = client, .buffer = &buffer };
+    const target = proxy.Target{
+        .host = relay.upstream,
+        .port = relay.upstream_port,
+        .cookie_pair = relay.cookie_pair,
     };
-    const head = buffer[0..request.head_end];
-    switch (handleRequest(relay, head, nowMs())) {
-        .unauthorized => respond(client, http.unauthorized(allocator) catch null),
-        .redeemed => |pair_value| {
-            defer allocator.free(pair_value);
-            respond(client, http.redirect(allocator, "/", pair_value) catch null);
-        },
-        .forward => forward(relay, client, head, buffer[request.head_end..request.total]),
+    while (true) {
+        const message = try reader.head(.fromMilliseconds(proxy.idle_ms)) orelse return .closed;
+        const carried = buffer[0..message.total];
+        const head = carried[0..message.head_end];
+        switch (handleRequest(relay, head, nowMs())) {
+            .unauthorized => {
+                proxy.respond(client, http.unauthorized(allocator) catch null);
+                return .closed;
+            },
+            .redeemed => |pair| {
+                defer allocator.free(pair);
+                proxy.respond(client, http.redirect(allocator, "/", pair) catch null);
+                return .closed;
+            },
+            .forward => {},
+        }
+        switch (try forwardOne(group, target, client, head, carried[message.head_end..])) {
+            .handed => return .handed,
+            .close => return .closed,
+            .reuse => {
+                reader.filled = 0;
+                reader.start = 0;
+            },
+        }
     }
+}
+
+/// Forwards one request, refusing a head that frames its body two ways before
+/// any byte of it reaches the local server.
+fn forwardOne(group: *zio.Group, target: proxy.Target, client: zio.net.Stream, head: []const u8, carried: []const u8) !proxy.Forward {
+    if (http.framingConflict(head)) {
+        proxy.respond(client, proxy.malformedRequest());
+        return .close;
+    }
+    return proxy.forward(target, group, client, head, carried);
 }
 
 /// What `serve` does with a finished request head.
@@ -447,28 +433,12 @@ fn hostAllowed(relay: *Relay, header: []const u8) bool {
     const colon = std.mem.lastIndexOfScalar(u8, header, ':') orelse return false;
     const port = std.fmt.parseInt(u16, header[colon + 1 ..], 10) catch return false;
     if (port != relay.port) return false;
+    // The rotation tick frees and replaces `hosts` every 30 seconds, so a
+    // connection task may only read it under the same lock.
+    relay.mutex.lock();
+    defer relay.mutex.unlock();
     // A name, not a literal address: a domain can be repointed at any time.
     return relay.hosts.holds(header[0..colon]);
-}
-
-/// State of a parsed request head.
-const Request = struct {
-    /// Offset just past the blank line.
-    head_end: usize,
-    /// Bytes read so far, including any body that arrived with the head.
-    total: usize,
-};
-
-/// Reads until the head is complete, or gives up when the peer closes.
-fn readHead(client: std.posix.socket_t, buffer: []u8) ?Request {
-    var filled: usize = 0;
-    while (filled < buffer.len) {
-        const size = std.posix.read(client, buffer[filled..]) catch return null;
-        if (size == 0) return null;
-        filled += size;
-        if (http.headEnd(buffer[0..filled])) |head_end| return .{ .head_end = head_end, .total = filled };
-    }
-    return null;
 }
 
 /// Turns a share token into a session cookie pair, or refuses.
@@ -496,96 +466,8 @@ fn sessionAllowed(relay: *Relay, head: []const u8, now_ms: i64) bool {
     return relay.sessions.lookup(id, now_ms);
 }
 
-/// Sends a finished response and closes the connection.
-fn respond(client: std.posix.socket_t, response: ?[]u8) void {
-    if (response) |text| {
-        defer allocator.free(text);
-        writeAll(client, text) catch {};
-    }
-    _ = std.posix.system.close(client);
-}
-
-/// Connects to the local `dsh web` and pumps bytes both ways until either side ends.
-fn forward(relay: *Relay, client: std.posix.socket_t, head: []const u8, body: []const u8) void {
-    const upstream = connectTo(relay.upstream_port) orelse {
-        respond(client, gatewayFailure());
-        return;
-    };
-    defer _ = std.posix.system.close(upstream);
-    const request = http.rewrite(allocator, head, relay.upstream, relay.cookie_pair) catch {
-        respond(client, gatewayFailure());
-        return;
-    };
-    defer allocator.free(request);
-    writeAll(upstream, request) catch {};
-    if (body.len != 0) writeAll(upstream, body) catch {};
-    setReadTimeout(client, 0);
-    pump(client, upstream);
-    _ = std.posix.system.close(client);
-}
-
-/// Builds the response shown when the local server cannot be reached.
-fn gatewayFailure() ?[]u8 {
-    return std.fmt.allocPrint(
-        allocator,
-        "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-        .{},
-    ) catch null;
-}
-
-/// Copies bytes between the visitor and the local server until both directions end.
-fn pump(client: std.posix.socket_t, upstream: std.posix.socket_t) void {
-    var buffer: [16 * 1024]u8 = undefined;
-    var from_client = true;
-    var from_upstream = true;
-    var draining: usize = 0;
-    while (from_client or from_upstream) {
-        var descriptors = [_]std.posix.pollfd{
-            .{ .fd = client, .events = if (from_client) std.posix.POLL.IN else 0, .revents = 0 },
-            .{ .fd = upstream, .events = if (from_upstream) std.posix.POLL.IN else 0, .revents = 0 },
-        };
-        _ = std.posix.poll(&descriptors, drain_tick_ms) catch return;
-        if (copyReady(client, upstream, &descriptors[0], &buffer, &from_client) == .stop) return;
-        if (copyReady(upstream, client, &descriptors[1], &buffer, &from_upstream) == .stop) return;
-        // A browser that opened the app and walked away still counts as alive;
-        // only after one side ended is the rest given a moment to drain.
-        draining = if (from_client and from_upstream) 0 else draining + 1;
-        if (draining * drain_tick_ms > drain_ms) return;
-    }
-}
-
-/// Result of one direction of `pump`.
-const Copy = enum {
-    /// Keep pumping this direction.
-    alive,
-    /// Give up on the whole connection.
-    stop,
-};
-
-/// Moves whatever `source` has ready into `target`.
-fn copyReady(
-    source: std.posix.socket_t,
-    target: std.posix.socket_t,
-    descriptor: *std.posix.pollfd,
-    buffer: []u8,
-    live: *bool,
-) Copy {
-    const events = descriptor.revents;
-    if (events & std.posix.POLL.NVAL != 0) return .stop;
-    if (events & std.posix.POLL.IN == 0 and events & (std.posix.POLL.HUP | std.posix.POLL.ERR) == 0) return .alive;
-    const size = std.posix.read(source, buffer) catch return .stop;
-    if (size == 0) {
-        // Done sending this way; tell the other side no more data follows.
-        _ = std.posix.system.shutdown(target, std.posix.SHUT.WR);
-        live.* = false;
-        return .alive;
-    }
-    _ = writeAll(target, buffer[0..size]) catch return .stop;
-    return .alive;
-}
-
 /// Writes all of `bytes`, retrying short writes. `MSG_NOSIGNAL` keeps a closed
-/// peer from killing the process with `SIGPIPE`.
+/// peer from killing the process with `SIGPIPE`. Test client helper only.
 fn writeAll(socket: std.posix.socket_t, bytes: []const u8) !void {
     var written: usize = 0;
     while (written < bytes.len) {
@@ -605,8 +487,8 @@ fn writeAll(socket: std.posix.socket_t, bytes: []const u8) !void {
     }
 }
 
-/// Connects to the local `dsh web` on loopback, preferring IPv4 because that is
-/// where `dsh web` listens.
+/// Connects to the relay on loopback, preferring IPv4 because that is where it
+/// listens. Test client helper only.
 fn connectTo(port: u16) ?std.posix.socket_t {
     const rc = std.posix.system.socket(std.posix.AF.INET, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC, 0);
     if (std.posix.errno(rc) != .SUCCESS) return null;
@@ -625,23 +507,35 @@ fn connectTo(port: u16) ?std.posix.socket_t {
 /// Rotates the share token when its lifetime is over; returns whether it did.
 fn rotateIfDue(relay: *Relay, now_ms: i64) bool {
     relay.mutex.lock();
+    const due = now_ms - relay.rotated_at_ms >= rotate_seconds * 1000;
+    relay.mutex.unlock();
+    if (!due) return false;
+    // Both of these take a system call, so they run before the lock and only
+    // the commit holds it; a connection task never spins behind them.
+    var fresh = address.collect(allocator);
+    const current = token.rotate();
+    relay.mutex.lock();
     defer relay.mutex.unlock();
-    if (now_ms - relay.rotated_at_ms < rotate_seconds * 1000) return false;
+    // Another tick won the race while this one was collecting.
+    if (now_ms - relay.rotated_at_ms < rotate_seconds * 1000) {
+        fresh.deinit(allocator);
+        return false;
+    }
     relay.previous = relay.current;
     relay.previous_expires_at_ms = now_ms + grace_ms;
-    relay.current = token.rotate();
+    relay.current = current;
     relay.rotated_at_ms = now_ms;
-    refreshHosts(relay);
-    const url = token.url(allocator, relay.hosts.hosts[relay.selected], relay.port, relay.current) catch return false;
+    claimHosts(relay, &fresh);
+    const url = token.url(allocator, relay.hosts.hosts[relay.selected], relay.port, relay.current) catch return true;
     allocator.free(relay.url);
     relay.url = url;
     return true;
 }
 
-/// Re-reads the machine's addresses so a VPN coming up or going away shows up;
-/// keeps the chosen one when it is still there. Called with the lock held.
-fn refreshHosts(relay: *Relay) void {
-    var fresh = address.collect(allocator);
+/// Swaps in freshly collected addresses so a VPN coming up or going away shows
+/// up, keeping the chosen one when it is still there. Called with the lock held;
+/// `fresh` is consumed either way.
+fn claimHosts(relay: *Relay, fresh: *address.List) void {
     if (fresh.len == 0) {
         fresh.deinit(allocator);
         return;
@@ -649,7 +543,7 @@ fn refreshHosts(relay: *Relay) void {
     const previous = relay.hosts.hosts[relay.selected];
     relay.selected = fresh.indexOf(previous) orelse 0;
     relay.hosts.deinit(allocator);
-    relay.hosts = fresh;
+    relay.hosts = fresh.*;
 }
 
 /// Drops sessions nobody has used for a while.
@@ -679,7 +573,7 @@ fn newTestRelay() !*Relay {
     relay.* = .{
         .hosts = hosts,
         .port = 13180,
-        .listener = no_socket,
+        .listener = proxy.no_socket,
         .upstream = try allocator.dupeSentinel(u8, "127.0.0.1:13080", 0),
         .upstream_port = 13080,
         .cookie_pair = try allocator.dupeSentinel(u8, "dsh-auth-x=v", 0),
@@ -771,40 +665,150 @@ test "repoint moves the URL to another address" {
     try std.testing.expect(!repoint(relay, 1));
     try std.testing.expectEqual(@as(usize, 1), relay.selected);
 }
-test "relay end to end: redeem the token, then ride the session cookie" {
-    const fake = try FakeUpstream.start();
-    defer fake.stop();
+/// Reads the running relay's port and authority out of its share URL.
+fn shareEndpoint() !struct {
+    /// Port the listener is bound to.
+    port: u16,
+    /// `host:port` the visitor typed, as it appears in the URL.
+    authority: []u8,
+} {
+    const url = shareUrl().?;
+    defer allocator.free(url);
+    const slash = std.mem.lastIndexOfScalar(u8, url, '/').?;
+    const authority = url[std.mem.indexOf(u8, url, "://").? + 3 .. slash];
+    const colon = std.mem.lastIndexOfScalar(u8, authority, ':').?;
+    return .{
+        .port = try std.fmt.parseInt(u16, authority[colon + 1 ..], 10),
+        .authority = try allocator.dupe(u8, authority),
+    };
+}
+
+/// Redeems the token behind the QR code and returns the session cookie pair.
+fn redeemCurrentToken(port: u16, authority: []const u8) ![]u8 {
+    const url = shareUrl().?;
+    defer allocator.free(url);
+    const token_text = url[std.mem.indexOf(u8, url, "token=").? + 6 ..];
+    const scanned = try std.fmt.allocPrintSentinel(allocator, "GET /?token={s} HTTP/1.1\r\nHost: {s}\r\nConnection: close\r\n\r\n", .{ token_text, authority }, 0);
+    defer allocator.free(scanned);
+    const answer = try roundTrip(port, scanned);
+    defer allocator.free(answer);
+    const at = std.mem.indexOf(u8, answer, "dsh-share=") orelse return error.TestUnexpectedResult;
+    const end = std.mem.indexOfScalarPos(u8, answer, at, ';') orelse answer.len;
+    return allocator.dupe(u8, answer[at..end]);
+}
+
+/// Starts a relay in front of the fake upstream, skipping without addresses.
+fn startTestRelay(port: u16) !void {
     var hosts = address.collect(allocator);
     const available = hosts.len;
     hosts.deinit(allocator);
     if (available == 0) return error.SkipZigTest;
-    start(.{ .port = fake.port, .cookie_pair = "dsh-auth-x=v" }) catch return error.SkipZigTest;
+    start(.{ .port = port, .cookie_pair = "dsh-auth-x=v" }) catch return error.SkipZigTest;
+}
+
+/// A visitor that has redeemed the token, with what its requests need.
+const Visitor = struct {
+    /// Port the relay listens on.
+    port: u16,
+    /// `host:port` the visitor typed, as it appears in the URL.
+    authority: []u8,
+    /// Cookie pair the redemption handed back.
+    pair: []u8,
+
+    /// Releases what opening the session allocated.
+    fn deinit(self: Visitor) void {
+        allocator.free(self.authority);
+        allocator.free(self.pair);
+    }
+};
+
+/// Starts a relay in front of `fake`, redeems its token, and returns the visitor.
+fn joinAsVisitor(fake: *FakeUpstream) !Visitor {
+    try startTestRelay(fake.port);
+    const endpoint = try shareEndpoint();
+    errdefer allocator.free(endpoint.authority);
+    const pair = try redeemCurrentToken(endpoint.port, endpoint.authority);
+    return .{ .port = endpoint.port, .authority = endpoint.authority, .pair = pair };
+}
+
+/// A relay on a fake upstream and one visitor socket, torn down together.
+const Wiring = struct {
+    /// The visitor the relay admitted.
+    visitor: Visitor,
+    /// Connection to the relay as that visitor.
+    socket: std.posix.socket_t,
+
+    /// Starts the relay on `fake` and connects one visitor to it.
+    fn start(fake: *FakeUpstream) !Wiring {
+        const visitor = try joinAsVisitor(fake);
+        errdefer {
+            stop();
+            visitor.deinit();
+        }
+        const socket = connectTo(visitor.port) orelse return error.SkipZigTest;
+        return .{ .visitor = visitor, .socket = socket };
+    }
+
+    /// Closes the socket, stops the relay, and frees the visitor.
+    fn deinit(self: *Wiring) void {
+        _ = std.posix.system.close(self.socket);
+        stop();
+        self.visitor.deinit();
+    }
+};
+
+/// Builds a request carrying `visitor`'s cookie, with `text` as the rest.
+fn visitorRequest(visitor: Visitor, comptime text: []const u8) ![:0]u8 {
+    return std.fmt.allocPrintSentinel(allocator, text, .{ visitor.authority, visitor.pair }, 0);
+}
+
+/// Sends one request and reads until the answer holds `want` copies of `needle`.
+fn exchange(socket: std.posix.socket_t, request: []const u8, answer: *std.ArrayList(u8), needle: []const u8, want: usize) !void {
+    try writeAll(socket, request);
+    var buffer: [4096]u8 = undefined;
+    while (std.mem.count(u8, answer.items, needle) < want) {
+        const size = try std.posix.read(socket, &buffer);
+        if (size == 0) return error.TestUnexpectedResult;
+        try answer.appendSlice(allocator, buffer[0..size]);
+    }
+}
+
+test "relay end to end: redeem the token, then ride the session cookie" {
+    const fake = try FakeUpstream.start(false);
+    defer fake.stop();
+    const visitor = try joinAsVisitor(fake);
     defer stop();
-    const url = shareUrl().?;
-    defer allocator.free(url);
-    const slash = std.mem.lastIndexOfScalar(u8, url, '/').?;
-    const authority_string = url[std.mem.indexOf(u8, url, "://").? + 3 .. slash];
-    const port = try std.fmt.parseInt(u16, authority_string[std.mem.lastIndexOfScalar(u8, authority_string, ':').? + 1 ..], 10);
-    const token_text = url[std.mem.indexOf(u8, url, "token=").? + 6 ..];
-    const scanned = try std.fmt.allocPrintSentinel(allocator, "GET /?token={s} HTTP/1.1\r\nHost: {s}\r\nConnection: close\r\n\r\n", .{ token_text, authority_string }, 0);
-    defer allocator.free(scanned);
-    const answer = try roundTrip(port, scanned);
-    defer allocator.free(answer);
-    try std.testing.expect(std.mem.startsWith(u8, answer, "HTTP/1.1 303"));
-    const at = std.mem.indexOf(u8, answer, "dsh-share=").?;
-    const pair = answer[at..std.mem.indexOfScalarPos(u8, answer, at, ';').?];
-    const returning = try std.fmt.allocPrintSentinel(allocator, "GET / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nConnection: close\r\n\r\n", .{ authority_string, pair }, 0);
+    defer visitor.deinit();
+    const returning = try std.fmt.allocPrintSentinel(allocator, "GET / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nConnection: close\r\n\r\n", .{ visitor.authority, visitor.pair }, 0);
     defer allocator.free(returning);
-    const forwarded = try roundTrip(port, returning);
+    const forwarded = try roundTrip(visitor.port, returning);
     defer allocator.free(forwarded);
     try std.testing.expect(std.mem.indexOf(u8, forwarded, "200 OK") != null);
     try std.testing.expect(fake.saw_cookie.load(.acquire));
     // A request without the cookie is refused.
-    const anonymous = try std.fmt.allocPrintSentinel(allocator, "GET / HTTP/1.1\r\nHost: {s}\r\n\r\n", .{authority_string}, 0);
+    const anonymous = try std.fmt.allocPrintSentinel(allocator, "GET / HTTP/1.1\r\nHost: {s}\r\n\r\n", .{visitor.authority}, 0);
     defer allocator.free(anonymous);
-    const denied = try roundTrip(port, anonymous);
+    const denied = try roundTrip(visitor.port, anonymous);
     defer allocator.free(denied);
     try std.testing.expect(std.mem.startsWith(u8, denied, "HTTP/1.1 401"));
+}
+
+test "relay keeps a visitor connection alive until the visitor closes it" {
+    const fake = try FakeUpstream.start(true);
+    defer fake.stop();
+    var wiring = try Wiring.start(fake);
+    defer wiring.deinit();
+    const first = try visitorRequest(wiring.visitor, "GET /a HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n\r\n");
+    defer allocator.free(first);
+    var answer: std.ArrayList(u8) = .empty;
+    defer answer.deinit(allocator);
+    try exchange(wiring.socket, first, &answer, "fake", 1);
+    // The same connection must still carry a request that ends it.
+    const second = try std.fmt.allocPrintSentinel(allocator, "GET /b HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nConnection: close\r\n\r\n", .{ wiring.visitor.authority, wiring.visitor.pair }, 0);
+    defer allocator.free(second);
+    try exchange(wiring.socket, second, &answer, "fake", 2);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, answer.items, "200 OK"));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, answer.items, "fake"));
 }
 
 /// Local stand-in for `dsh web`.
@@ -815,12 +819,15 @@ const FakeUpstream = struct {
     port: u16,
     /// Set when a forwarded request carried a `dsh web` cookie.
     saw_cookie: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    /// Whether replies invite another request on the same connection.
+    keep_alive: bool = false,
     /// Accept thread, joined by `stop` so it cannot touch freed memory.
     thread: ?std.Thread = null,
 
     /// Binds a loopback port and serves on a detached thread.
-    fn start() !*FakeUpstream {
+    fn start(keep_alive: bool) !*FakeUpstream {
         const server = try allocator.create(FakeUpstream);
+        server.keep_alive = keep_alive;
         const rc = std.posix.system.socket(std.posix.AF.INET, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC, 0);
         if (std.posix.errno(rc) != .SUCCESS) return error.SkipZigTest;
         server.listener = @intCast(rc);
@@ -845,8 +852,28 @@ const FakeUpstream = struct {
             if (http.headerValue(buffer[0..size], "cookie")) |value| {
                 if (std.mem.indexOf(u8, value, "dsh-auth-") != null) self.saw_cookie.store(true, .release);
             }
-            const reply = "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nfake";
-            _ = std.posix.system.sendto(client, reply, reply.len, std.posix.MSG.NOSIGNAL, null, 0);
+            // A `POST` gets an interim `100` before the real answer.
+            if (std.mem.startsWith(u8, buffer[0..size], "POST ")) {
+                const cont = "HTTP/1.1 100 Continue\r\n\r\n";
+                _ = std.posix.system.sendto(client, cont.ptr, cont.len, std.posix.MSG.NOSIGNAL, null, 0);
+            }
+            // An upgrade gets a `101`, then echoes until the relay closes.
+            if (http.headerValue(buffer[0..size], "upgrade") != null) {
+                const swt = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n";
+                _ = std.posix.system.sendto(client, swt.ptr, swt.len, std.posix.MSG.NOSIGNAL, null, 0);
+                while (true) {
+                    const got = std.posix.read(client, &buffer) catch break;
+                    if (got == 0) break;
+                    _ = std.posix.system.sendto(client, buffer[0..got].ptr, got, std.posix.MSG.NOSIGNAL, null, 0);
+                }
+                _ = std.posix.system.close(client);
+                continue;
+            }
+            const reply = if (self.keep_alive)
+                "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nfake"
+            else
+                "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nfake";
+            _ = std.posix.system.sendto(client, reply.ptr, reply.len, std.posix.MSG.NOSIGNAL, null, 0);
             _ = std.posix.system.close(client);
         }
     }
@@ -874,4 +901,93 @@ fn roundTrip(port: u16, request: []const u8) ![]u8 {
         try answer.appendSlice(allocator, buffer[0..size]);
     }
     return answer.toOwnedSlice(allocator);
+}
+
+test "relay answers a HEAD without waiting for a body" {
+    const fake = try FakeUpstream.start(true);
+    defer fake.stop();
+    var wiring = try Wiring.start(fake);
+    defer wiring.deinit();
+    const request = try visitorRequest(wiring.visitor, "HEAD / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n\r\n");
+    defer allocator.free(request);
+    var answer: std.ArrayList(u8) = .empty;
+    defer answer.deinit(allocator);
+    // The fake answers with a body; the relay must not wait for one.
+    try exchange(wiring.socket, request, &answer, "200 OK", 1);
+}
+
+test "relay skips an interim 100 response" {
+    const fake = try FakeUpstream.start(true);
+    defer fake.stop();
+    var wiring = try Wiring.start(fake);
+    defer wiring.deinit();
+    const request = try visitorRequest(wiring.visitor, "POST /api/remote.mux HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nContent-Length: 0\r\n\r\n");
+    defer allocator.free(request);
+
+    var answer: std.ArrayList(u8) = .empty;
+    defer answer.deinit(allocator);
+    try exchange(wiring.socket, request, &answer, "200 OK", 1);
+    try exchange(wiring.socket, "", &answer, "fake", 1);
+    // The interim answer never reaches the visitor.
+    try std.testing.expect(std.mem.indexOf(u8, answer.items, "100 Continue") == null);
+}
+
+test "relay tunnels an upgraded connection both ways and stop ends it" {
+    const fake = try FakeUpstream.start(false);
+    defer fake.stop();
+    const visitor = try joinAsVisitor(fake);
+    defer stop();
+    defer visitor.deinit();
+    const socket = connectTo(visitor.port) orelse return error.SkipZigTest;
+    defer _ = std.posix.system.close(socket);
+    const request = try std.fmt.allocPrintSentinel(allocator, "GET /api/remote.mux HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n" ++ "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n", .{ visitor.authority, visitor.pair }, 0);
+    defer allocator.free(request);
+    var answer: std.ArrayList(u8) = .empty;
+    defer answer.deinit(allocator);
+    try exchange(socket, request, &answer, "101 Switching Protocols", 1);
+    // A byte the visitor sends after the upgrade reaches the fake and comes back.
+    try exchange(socket, "ping", &answer, "ping", 1);
+    // Both pumps still hold the sockets, so this only returns if cancel reaches
+    // them and the last one out closes both.
+    stop();
+    try std.testing.expect(!isRunning());
+    var buffer: [16]u8 = undefined;
+    const size = std.posix.read(socket, &buffer) catch 0;
+    try std.testing.expectEqual(@as(usize, 0), size);
+}
+
+test "relay cancels a visitor that never sent a request" {
+    try start(.{ .port = 13090, .cookie_pair = "dsh=x" });
+    defer stop();
+    const socket = connectTo(active.?.port) orelse return error.SkipZigTest;
+    defer _ = std.posix.system.close(socket);
+    stop();
+    try std.testing.expect(!isRunning());
+    var buffer: [16]u8 = undefined;
+    const size = std.posix.read(socket, &buffer) catch 0;
+    try std.testing.expectEqual(@as(usize, 0), size);
+}
+
+test "relay refuses a body framed two ways" {
+    const fake = try FakeUpstream.start(false);
+    defer fake.stop();
+    const visitor = try joinAsVisitor(fake);
+    defer stop();
+    defer visitor.deinit();
+    const request = try std.fmt.allocPrintSentinel(allocator, "POST / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nContent-Length: 4\r\nContent-Length: 5\r\n\r\nabcd", .{ visitor.authority, visitor.pair }, 0);
+    defer allocator.free(request);
+    const answer = try roundTrip(visitor.port, request);
+    defer allocator.free(answer);
+    try std.testing.expect(std.mem.startsWith(u8, answer, "HTTP/1.1 400"));
+}
+
+test "relay stops and releases its port" {
+    try start(.{ .port = 13080, .cookie_pair = "dsh=x" });
+    defer stop();
+    const port = active.?.port;
+    try std.testing.expect(isRunning());
+    stop();
+    try std.testing.expect(!isRunning());
+    const again = proxy.open(port) orelse return error.PortStillBound;
+    _ = std.posix.system.close(again);
 }

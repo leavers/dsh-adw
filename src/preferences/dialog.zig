@@ -122,11 +122,11 @@ pub const PreferencesDialog = extern struct {
         data.syncing = true;
         gtk.Editable.setText(gobject.ext.as(gtk.Editable, manual_url), saved);
         data.syncing = false;
-        // Inside the sandbox the host install is out of reach until the user
-        // grants `~/.dsh`; then the image's own runtime runs against it. Keep
-        // the choice visible but unavailable otherwise, with a warning that
-        // says why. Only the radio is disabled, not the row, so the warning
-        // keeps its colour and its tooltip still shows.
+        // The manifest grants `~/.dsh`, but the check cannot tell a revoked
+        // grant from a directory dsh never created, so the warning names both
+        // causes. Keep the choice visible but unavailable. Only the radio is
+        // disabled, not the row, so the warning keeps its colour and its
+        // tooltip still shows.
         if (user_dsh.flatpak and !user_dsh.hostAvailable()) {
             const user_row = C.templateChild(self, "user_dsh_row", adw.ActionRow);
             const hint = C.templateChild(self, "sandbox_hint", gtk.Image);

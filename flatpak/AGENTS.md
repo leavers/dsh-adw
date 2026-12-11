@@ -21,7 +21,7 @@ flatpak/
 - The image pins `dsh`: upgrading it means a new release of the application. The data directory holds only `dsh-home`, the user's own state, and never a runtime copy that could shadow `/app`.
 - `dsh` therefore has two version numbers: this `package.json` and `dsh_version` in `src/connect/builtin_dsh.zig`. `just static-check` fails when they disagree, so change both in the same commit.
 - `node_modules` is trimmed before it is copied into `/app`: source maps, markdown, non-declaration TypeScript and the packages' own `test`/`docs` directories go, about 400 MB of the 640 MB. They are reachable only through the `source` export condition, which Node never selects. Keep the `*.d.ts` files and the licence files; dropping the `libreoffice-kit-wasm` assets breaks office previews, so leave them.
-- The manifest grants no filesystem access. "Open the Default dsh web" therefore needs `flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-adw` from the user; until then it stays greyed out with that command as its hint. Never add this grant to `finish-args`.
+- The manifest grants exactly one host path, `--filesystem=~/.dsh`, read-write: dsh keeps its sessions and credentials there and the sandbox gets no other host-home path. Never widen it to `home`, `host`, or another directory. A user who revokes the grant in Flatseal loses "Open the Default dsh web" again, and the settings dialog then points at Flatseal.
 - Once `~/.dsh` is granted, the image's own runtime runs against the host directory on a port from 13080–13179 — never 3080, which is `dsh web`'s own default and often taken.
 - An already running `dsh web` is reused by reading the URL back from the daemon log, because `/proc` inside the sandbox cannot see a host process. Do not replace that with a `/proc` scan.
 
@@ -57,6 +57,6 @@ just flatpak-check # none mode: the init page, window classes, CRITICAL count
 just flatpak-check builtin-dsh 'ss -ltn | grep 1308' # drives the running app
 ```
 
-The mode must be a schema value: `none`, `manual`, `user-dsh`, or `builtin-dsh`. `flatpak run` locates installations through `$HOME`, so the script links the real `~/.local/share/flatpak` instead of copying it; everything the app writes stays under the temporary `HOME`. Accessibility stays off (`GTK_A11Y=none`) because a private bus has no registry and GTK aborts without one.
+The mode must be a schema value: `none`, `manual`, `user-dsh`, or `builtin-dsh`. To see the row without the grant, add `--nofilesystem=~/.dsh` to the `flatpak run` in the script's command form. `flatpak run` locates installations through `$HOME`, so the script links the real `~/.local/share/flatpak` instead of copying it; everything the app writes stays under the temporary `HOME`. Accessibility stays off (`GTK_A11Y=none`) because a private bus has no registry and GTK aborts without one.
 
 `flatpak ps --columns=pid,app` lists instances and `flatpak kill io.github.leavers.dsh-adw` stops one; the `command` column errors.

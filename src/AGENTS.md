@@ -28,10 +28,12 @@ src/
 ├── share/
 │   ├── address.zig        # shareable IPv4 addresses, ranked for a phone
 │   ├── dialog.zig         # the share switch, the link, and the QR code
-│   ├── http.zig           # request parsing and the rewrite for the web view
+│   ├── framing.zig        # HTTP/1.1 body framing and chunked scanner, pure
+│   ├── http.zig           # head reading, request parsing, and the rewrite for the web view
+│   ├── proxy.zig          # the share port range, its listener, the stop poke, and the forwarder
 │   ├── qr.zig             # QR encoder: byte mode, level Q, version 6, mask 0
 │   ├── qrcode.zig         # renders a QR matrix into a GdkTexture
-│   ├── relay.zig          # listener, token exchange, and the TCP forwarder
+│   ├── relay.zig          # zio runtime, token exchange, sessions, and rotation
 │   ├── session.zig        # table of devices that redeemed a token
 │   └── token.zig          # the rotating share token and its URL
 ├── ui/
@@ -72,6 +74,12 @@ src/
 - A widget belongs in `widgets/` only once a second scenario embeds it. A widget that a single scenario owns stays next to that scenario.
 - Keep Blueprint files together in `ui/` and name them after the class they build (`src/widgets/theme_selector.zig` ↔ `src/ui/theme-selector.blp`). Register a new template in `blueprint_names` in `build.zig`.
 - When a file moves, update every `@import` (they are relative), the `src/` tree in this file, and any line reference in `po/native/*.po` that `just i18n-update` reports.
+
+### 2.2 The share relay
+
+- `relay.zig` runs its zio runtime on the thread `start` spawned, one task per connection. Never touch widgets from a task: hand work to the main loop with `glib.idleAddOnce`. Blocking the runtime blocks every visitor, so wait with a `zio.Timeout`, not a sleep loop.
+- One visitor connection carries HTTP/1.1 keep-alive (5 s idle timeout): the loop in `serve` reads a head, forwards it, and reads again until the connection ends — the visitor or `dsh web` says `close`, the server does not take an upgrade, a body cannot be framed or finishes badly, or bytes arrive past the request that was forwarded. Framing decisions live in `framing.zig` and stay pure so they are tested without sockets. The forwarder and the tunnel live in `proxy.zig` and see the relay only as a `Target`, so they hold no relay state.
+- `stop` sets `Relay.stopping` and pokes the listener with one loopback connection, so the accept loop returns on its own instead of being woken from outside the runtime; `Group.cancel` then cancels every task before the relay is freed. Keep it that way: a task outliving `stop` is a use-after-free. An upgraded connection is the exception that proves the rule: its two pumps own both sockets and close them when the last one ends.
 
 ## 3. GTK/GObject Coding Standards
 

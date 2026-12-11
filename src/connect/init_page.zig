@@ -231,16 +231,17 @@ pub const InitPage = extern struct {
     /// Explains why the default dsh web is unavailable.
     fn syncPrereq(self: *Self) void {
         const row = private(self).default_dsh_row orelse return;
+        // Only the user can grant `~/.dsh` to the sandbox, so inside it the
+        // option is either ready or useless: hide it instead of leaving a
+        // disabled row whose hint tells the user to run a terminal command.
+        if (user_dsh.flatpak and !user_dsh.hostAvailable()) {
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, row), 0);
+            return;
+        }
         const hint: ?[:0]const u8 = switch (user_dsh.Prereq.check()) {
             .ready => null,
             .missing_command => i18n._("Install dsh to use this option."),
-            // The sandbox reaches the host data once the user grants it: the
-            // image then runs its own runtime against it, so no `dsh` command
-            // is needed on `PATH`.
-            .missing_home => if (user_dsh.flatpak)
-                i18n._("Grant access with: flatpak override --user --filesystem=~/.dsh io.github.leavers.dsh-adw")
-            else
-                i18n._("There is no ~/.dsh directory yet."),
+            .missing_home => i18n._("There is no ~/.dsh directory yet."),
         };
         gtk.Widget.setSensitive(
             gobject.ext.as(gtk.Widget, row),
