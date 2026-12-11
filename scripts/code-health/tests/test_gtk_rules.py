@@ -892,7 +892,10 @@ def test_handle_escape_and_tree_crawl_rules(tmp_path: Path) -> None:
         "    };\n"
         "    pub const properties = struct {\n"
         "        pub const leaked = gobject.ext.defineProperty(\n"
-        '            "leaked", Self, ?*adw.EntryRow, .{}\n'
+        '            "leaked", Self, ?*Child, .{}\n'
+        "        );\n"
+        "        pub const standard_widget = gobject.ext.defineProperty(\n"
+        '            "standard-widget", Self, ?*adw.TabView, .{}\n'
         "        );\n"
         "    };\n"
         "    pub fn new(app: *adw.Application, bad: *Child) *Self {\n"
@@ -910,7 +913,10 @@ def test_handle_escape_and_tree_crawl_rules(tmp_path: Path) -> None:
         "        _ = file.getParent();\n"
         "    }\n"
         "    fn classInit(c: *Class) void {\n"
-        "        gobject.ext.registerProperties(c, &.{properties.leaked.impl});\n"
+        "        gobject.ext.registerProperties(c, &.{\n"
+        "            properties.leaked.impl,\n"
+        "            properties.standard_widget.impl,\n"
+        "        });\n"
         "        gobject.Object.virtual_methods.dispose.implement(c, &dispose);\n"
         "    }\n"
         "};\n"
@@ -926,6 +932,7 @@ def test_handle_escape_and_tree_crawl_rules(tmp_path: Path) -> None:
     assert "widget-handle-escape (topEscape)" in details
     assert "widget-handle-escape (gobject.ext.defineSignal)" in details
     assert "widget-handle-escape (gobject.ext.defineProperty)" in details
+    assert details.count("widget-handle-escape (gobject.ext.defineProperty)") == 1
     assert "widget-tree-crawl (gtk.Widget.getFirstChild)" in details
     assert "widget-tree-crawl (gtk.Widget.getParent)" in details
     assert "file.getParent" not in details

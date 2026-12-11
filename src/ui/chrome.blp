@@ -97,10 +97,17 @@ template $dsh-adw-chrome: Adw.Bin {
       // tab bar lives here, so it starts right after the new-tab button.
       Box tab_row {
         hexpand: true;
-        // The tab bar arrives from window.blp: it needs the tab view, which
-        // only that template can name.
-        Box tab_host {
+
+        Adw.TabBar {
+          view: bind template.tab-view;
+          autohide: false;
+          expand-tabs: false;
           hexpand: true;
+
+          styles [
+            "inline",
+            "compact",
+          ]
         }
 
         Button {

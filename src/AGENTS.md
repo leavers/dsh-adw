@@ -47,7 +47,7 @@ src/
 │   ├── url-entry-row.blp  # address row with its connect button and status icon
 │   └── window.blp         # AdwViewStack: spinner page and web view page
 ├── web/
-│   ├── chrome.zig         # toolbar view, tab-bar landing zone, auto-hide, popover
+│   ├── chrome.zig         # toolbar view, tab-view property, auto-hide, popover
 │   ├── context_menu.zig   # right-click menu: editing actions or copy-only
 │   ├── header_bar.zig     # headerbar CSS node with `[start]`/`[mid]`/`[end]` slots
 │   ├── shortcuts_dialog.zig # Adw.ShortcutsDialog built from action names
@@ -87,5 +87,5 @@ Run `just code-health gtk-rules` to verify Zig and Blueprint changes against the
 
 - **Class layout and template plumbing**: Every GObject subclass must be an `extern struct` with `parent_instance: Parent` at offset 0, non-`pub` `Private` (with `pub var offset: c_int = 0;`), `const C = template.Common(Self, Private);`, non-`pub` `const private = C.private;`, and `dispose` implemented in `classInit`. Use `gobject.ext.newInstance` for construct properties and initialize actions/signals/runtime children in `init`.
 - **Declarative UI and i18n**: Put static widget trees in `src/ui/*.blp` with `translation-domain "dsh-adw";` and `_()` around user-visible strings (run `just i18n-update` after changes). Wrap final types such as `gtk.Overlay` in `adw.Bin` via `gtk.Buildable.add_child`. Expose state to Blueprint via registered `pub const properties` instead of holding redundant child handles.
-- **Component boundaries**: Keep helper methods non-`pub` and communicate downward via `gtk.Widget.activateAction*` and upward via GObject signals or `win.*` / `app.*` actions. Do not store `*Window` in non-`Application` state, pass or return widget/component pointers across `pub fn` / signals / properties, traverse the widget tree (`getFirstChild`, `getParent`, `getNextSibling`, `getAncestor`), or type an action-only child handle as a custom Zig component instead of `?*gtk.Widget`.
+- **Component boundaries**: Keep helper methods non-`pub` and communicate downward via `gtk.Widget.activateAction*` and upward via GObject signals or `win.*` / `app.*` actions. Do not store `*Window` in non-`Application` state, pass or return widget/component pointers across `pub fn` or signals (or custom component pointers in `defineProperty`), traverse the widget tree (`getFirstChild`, `getParent`, `getNextSibling`, `getAncestor`), or type an action-only child handle as a custom Zig component instead of `?*gtk.Widget`.
 - **Lifetimes and XDG paths**: Never `.unref()` a `GVariant` consumed by `gtk.Widget.activateActionVariant`. Use `gobject.signalConnectObject` for singletons, register `gio.Resource` before chaining up in `Application.startup`, and resolve data/cache paths via `glib.getUserDataDir()` / `glib.getUserCacheDir()` instead of reading `$XDG_*` or `$HOME`.

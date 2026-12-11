@@ -145,7 +145,7 @@ pub const Panel = extern struct {
 
 - **`cross-widget-call`**: Calling non-protocol methods on another custom component (via import alias, `Private` field, or local variable).
 - **`non-protocol-window-ref`**: Storing a `*Window` / `*ApplicationWindow` pointer in any non-`Application` component's `Private` struct.
-- **`widget-handle-escape`**: Passing or returning GTK/Adwaita/WebKit widget pointers or custom component pointers in `pub fn` signatures (outside protocol `widget`/`native` returns and `*adw.Application` in `new`/`create`), `gobject.ext.defineSignal` argument/return types, or `gobject.ext.defineProperty` value types.
+- **`widget-handle-escape`**: Passing or returning GTK/Adwaita/WebKit widget pointers or custom component pointers in `pub fn` signatures (outside protocol `widget`/`native` returns and `*adw.Application` in `new`/`create`), `gobject.ext.defineSignal` argument/return types, or custom component pointers in `gobject.ext.defineProperty` value types (standard GTK/Adwaita widget pointers are allowed in `defineProperty` for Blueprint property bindings).
 - **`widget-tree-crawl`**: Traversing widget hierarchies with `getFirstChild`, `getLastChild`, `getNextSibling`, `getPrevSibling`, `getAncestor`, `observeChildren`, or GTK/Adwaita `getParent`.
 - **`action-only-component-field`**: Storing a custom component type (such as `?*WebView`) in `Private` when every use of that field in the file only passes `.widget()` to `gtk.Widget.activateAction*`.
 
