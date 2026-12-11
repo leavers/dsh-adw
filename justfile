@@ -256,6 +256,13 @@ package-check *args:
 package-smoke:
     sh ci/smoke.sh
 
+# Open a dsh-adw window from a throwaway Ubuntu or Fedora container.
+# Examples: just try
+# just try fedora --image registry.fedoraproject.org/fedora:45
+[linux]
+try *args:
+    sh ci/manual-session.sh {{ forward }}
+
 # Prepare offline GNOME E2E dependencies; pass --host for the local toolchain.
 e2e-prepare *args:
     uv run --locked pytest --e2e-prepare {{ forward }}
