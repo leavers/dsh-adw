@@ -366,6 +366,30 @@ msgstr ""
 msgid "Close _Other Tabs"
 msgstr ""
 
+#: src/web/context_menu.zig:14
+msgid "Undo"
+msgstr ""
+
+#: src/web/context_menu.zig:15
+msgid "Redo"
+msgstr ""
+
+#: src/web/context_menu.zig:16
+msgid "Cut"
+msgstr ""
+
+#: src/web/context_menu.zig:17
+msgid "Copy"
+msgstr ""
+
+#: src/web/context_menu.zig:18
+msgid "Paste"
+msgstr ""
+
+#: src/web/context_menu.zig:19
+msgid "Select All"
+msgstr ""
+
 #: src/web/shortcuts_dialog.zig:26
 msgid "General"
 msgstr ""
