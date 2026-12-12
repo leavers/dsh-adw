@@ -1,24 +1,26 @@
-# just
+# scripts/just
 
 ## 1. Overview
 
-This directory is the Python side of the root `justfile`. The `just` package has one subpackage per command group; today that is only `just.worktree`, which provides `worktree-add`, `worktree-remove`, and `worktree-drain`. Usage examples are in [README.md](README.md).
+Modular `just` definitions (`*.just`), the unified `dsh_just` `uv` Python helper project, and lightweight POSIX shell scripts for packaging in Fedora 43 CI.
 
-## 2. Conventions
+## 2. Layout
 
-- Work only on local state. Do not decide whether a branch was merged, do not use the network, and do not change remote branches.
-- `worktree-add` copies `.agents/local`, `.agents/skills`, and `.pi` from the main worktree itself: gtr's copy patterns skip any path with a symlinked component, and these directories hold symlinks into a dotfiles checkout.
-- Write drop markers to `<absolute-git-dir>/drop-pending` with `branch=` and `commit=` lines. Keep them out of `.gitignore` and out of the worktree.
-- `worktree-drain` skips the caller's own worktree, worktrees without a marker, worktrees whose marker does not match the branch or HEAD, and dirty worktrees. On failure it warns and leaves the worktree in place. Delete the ref before the directory; restore the branch if directory removal fails.
-- Exit codes: `0` success, `1` refusal or failure, `2` usage error.
+- `pyproject.toml`, `uv.lock`, `.python-version`: the `dsh-just` `uv` project (`requires-python = ">=3.15"`, zero third-party runtime dependencies; `ruff` and `ty` in `dev`).
+- `src/dsh_just/`: Python helper package backing `app`, `check`, `format`, `i18n`, `test`, and `worktree`.
+  - `common/`: shared `argparse` builders, command runners (`cli.py`), and the formatter registry (`formatters.py`) shared by `format` and `check::format`.
+  - `flatpak_session.sh`: private headless GNOME Shell session runner invoked by `just test::flatpak-smoke`.
+  - `manual_session.sh`: container-side POSIX `sh` payload mounted by `just app::run ubuntu|fedora` inside minimal containers that lack Python and `uv`.
+  - `worktree/`: worktree management (`add`, `switch`, `remove`, `drain`).
+- `package/`: pure POSIX `sh` scripts (`build.sh`, `check.sh`, `smoke.sh`) kept free of Python/`uv` for `scripts/ci/fedora.Dockerfile` and `.github/workflows/release.yml`.
+- `*.just`: module files (`app.just`, `check.just`, `format.just`, `i18n.just`, `package.just`, `test.just`, `worktree.just`) delegating to `uv run --locked --project scripts/just -m dsh_just <module> <recipe>` (or `scripts/just/package/*.sh` for `package`).
 
-## 3. Layout
+## 3. Conventions
 
-- `src/just/__main__.py`: the `argparse` entry point. Define subcommands here and keep their implementations under `src/just/<group>/`.
-- `src/just/worktree/gitutil.py`: Git queries, `Worktree` parsing, and marker reads.
-- `src/just/worktree/add.py`, `src/just/worktree/remove.py`, and `src/just/worktree/drain.py`: worktree subcommand implementations.
-- `pyproject.toml` and `uv.lock`: the uv project. Run subcommands through `uv run --locked --project scripts/just -m just <command>` from the repository root.
-
-## 4. Checks
-
-This repository does not ship tests for the helper. Exercise a change in a throwaway Git repository with a local bare remote, then run `worktree-add` and `worktree-remove --no-confirm` against it. Do not point those commands at the real project while testing destructive paths.
+- Keep the root `justfile` limited to settings, `mod` declarations, and the default listing recipe.
+- In every `*.just` module file, set `set working-directory := "../.."` along with `shell`, `positional-arguments`, `dotenv-load`, and `dotenv-filename := ".agents/local/.env"` so recipes run from the repository root.
+- Every public recipe (`<module>::<recipe>`) must accept `*args`, support `-h` / `--help` with concise usage and examples via `argparse` (or `sh` in `package/`), never passing `--help` raw to underlying CLIs, and keep a single-line `# <summary>` comment directly above it for `just --list --list-submodules`.
+- Keep `package/` free of `uv` or Python dependencies: `scripts/ci/fedora.Dockerfile` and `.github/workflows/release.yml` build and check packages inside Fedora 43 without `uv`.
+- Keep imports under `src/dsh_just/` strictly acyclic (`common` imports only stdlib; modules import `common`).
+- Worktree safety invariants: `worktree::add` branches from local HEAD without fetching; `worktree::remove` inside the target worktree renames the branch to `dropped/<name>` with a `drop-pending` marker instead of deleting the running directory, and `worktree::drain` cleans it later from outside.
+- Format all `.just` files with `just format::just` (`just --fmt` does not recurse into submodules).

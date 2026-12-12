@@ -3,8 +3,8 @@ FROM registry.fedoraproject.org/fedora:44@sha256:34e4a13a72b22d77fdc6c03f73a0943
 # Set to 1 to download through a mirror in mainland China. The restore in the
 # same layer puts Fedora's own sources back: this image runs on GitHub.
 ARG CN_MIRROR=
-# cn-mirror.sh is the same one the packaging check and just package use.
-COPY ci/cn-mirror.sh /tmp/cn-mirror.sh
+# cn-mirror.sh is the same one the packaging check and just package::build use.
+COPY scripts/ci/cn-mirror.sh /tmp/cn-mirror.sh
 
 RUN DSH_ADW_CN_MIRROR="$CN_MIRROR" sh /tmp/cn-mirror.sh apply \
     && dnf -y --setopt=install_weak_deps=False install \

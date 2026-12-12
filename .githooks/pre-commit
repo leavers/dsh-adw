@@ -6,7 +6,7 @@ branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || :)
 
 if [ "$branch" = "main" ]; then
   echo "Refused: direct commits on 'main' are not allowed." >&2
-  echo "Create a development branch (e.g., 'just worktree-add <name>' or 'git switch -c <branch>') and commit there." >&2
+  echo "Create a development branch (e.g., 'just worktree::add <name>' or 'git switch -c <branch>') and commit there." >&2
   exit 1
 fi
 

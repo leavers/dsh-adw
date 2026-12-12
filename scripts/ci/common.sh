@@ -8,7 +8,7 @@
 
 set -eu
 
-repo=$(cd "$(dirname "$0")/.." && pwd)
+repo=$(cd "$(dirname "$0")/../.." && pwd)
 
 # Fails with the field it could not read rather than packaging an empty version.
 read_version() {

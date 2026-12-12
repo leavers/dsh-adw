@@ -15,7 +15,7 @@ from . import gitutil as git
 from .drain import drain
 
 # Agent CLIs that can name a branch and then run as the session process.
-HARNESSES = ("claude", "codex", "pi")
+HARNESSES = ("claude", "codex", "pi", "agy")
 # Branch prefixes accepted by the repository's branch naming rule.
 CATEGORIES = ("feat", "fix", "perf", "chore", "docs", "refactor", "test")
 # Shape of a branch name returned by a harness.
@@ -92,6 +92,7 @@ def generate_name(harness: str, prompt: str) -> str:
             prompt,
         ],
         "pi": ["pi", "-p", "--thinking", "off", "--", prompt],
+        "agy": ["agy", "--effort", "low", "-p", prompt],
     }
     result = subprocess.run(
         commands[harness], text=True, capture_output=True, check=False
@@ -109,7 +110,7 @@ def choose_harness(harness: str) -> str:
         detected = next((name for name in HARNESSES if shutil.which(name)), "")
         if detected:
             return detected
-        die("no supported agent CLI found (claude, codex, pi)")
+        die(f"no supported agent CLI found ({', '.join(HARNESSES)})")
     validate_harness(harness)
     return harness
 
@@ -117,7 +118,7 @@ def choose_harness(harness: str) -> str:
 def validate_harness(harness: str) -> None:
     """Refuses an unknown or missing agent CLI."""
     if harness not in HARNESSES:
-        die(f"unsupported harness '{harness}' (claude, codex, pi)")
+        die(f"unsupported harness '{harness}' ({', '.join(HARNESSES)})")
     if not shutil.which(harness):
         die(f"{harness} not found")
 
@@ -169,20 +170,34 @@ def add_arguments(harness: str, model: str, effort: str) -> list[str]:
     extra: list[str] = []
     if model:
         extra += ["--model", model]
-    if harness == "claude" and effort:
+    if not effort:
+        return extra
+    if harness in ("claude", "agy"):
         extra += ["--effort", "low" if effort == "off" else effort]
-    elif harness == "codex" and effort:
+    elif harness == "codex":
         extra += [
             "-c",
             f'model_reasoning_effort="{"minimal" if effort == "off" else effort}"',
         ]
-    elif harness == "pi" and effort:
+    elif harness == "pi":
         extra += ["--thinking", effort]
     return extra
 
 
+def launch_command(
+    harness: str, extra: list[str], subject: str, include_prompt: bool
+) -> list[str]:
+    """Builds the harness invocation for TTY exec or shell display."""
+    command = [harness, *extra]
+    if not include_prompt:
+        return command
+    if harness == "agy":
+        return [*command, "-i", subject]
+    return [*command, "--", subject]
+
+
 # Untracked local agent state copied into each new worktree. gtr's own copy
-# patterns skip any path with a symlinked component, so worktree-add copies
+# patterns skip any path with a symlinked component, so worktree::add copies
 # these directories itself.
 LOCAL_DIRS = (".agents/local", ".agents/skills", ".pi")
 
@@ -202,7 +217,7 @@ def copy_local_dirs(directory: Path) -> None:
         try:
             shutil.copytree(source, target, symlinks=True)
         except OSError as error:
-            print(f"worktree-add: cannot copy {source}: {error}", file=sys.stderr)
+            print(f"worktree::add: cannot copy {source}: {error}", file=sys.stderr)
 
 
 def run(arguments: Namespace) -> int:
@@ -211,7 +226,7 @@ def run(arguments: Namespace) -> int:
     prompt_mode = bool(WHITESPACE.search(subject) or NON_PRINTABLE.search(subject))
     if not prompt_mode and go:
         print(
-            "worktree-add: --go needs a prompt argument (a prompt must contain a "
+            "worktree::add: --go needs a prompt argument (a prompt must contain a "
             "space or non-ASCII text)",
             file=sys.stderr,
         )
@@ -220,7 +235,7 @@ def run(arguments: Namespace) -> int:
     current = git.run_git("rev-parse", "--abbrev-ref", "HEAD")
     name = current.stdout.strip() if current.returncode == 0 else ""
     if name.startswith("dropped/"):
-        die("this worktree is queued for removal; run worktree-add from another one")
+        die("this worktree is queued for removal; run worktree::add from another one")
     drain()
 
     harness = choose_harness(arguments.harness)
@@ -247,20 +262,14 @@ def run(arguments: Namespace) -> int:
     copy_local_dirs(directory)
 
     extra = add_arguments(harness, arguments.model, arguments.effort)
+    command = launch_command(harness, extra, subject, prompt_mode and go)
     if sys.stdin.isatty():
         os.chdir(directory)
-        command = [harness, *extra]
-        if prompt_mode and go:
-            command += ["--", subject]
         os.execvp(harness, command)
 
     print(directory)
-    command = ["cd", quote_arg(str(directory)), "&&", harness]
-    for argument in extra:
-        command.append(quote_arg(argument))
-    if prompt_mode and go:
-        command += ["--", quote_arg(subject)]
-    print(" ".join(command))
+    quoted = [quote_arg(part) for part in command]
+    print(" ".join(["cd", quote_arg(str(directory)), "&&", *quoted]))
     return 0
 
 
@@ -269,5 +278,5 @@ def cli(arguments: Namespace) -> int:
     try:
         return run(arguments)
     except (Failure, git.GitError) as error:
-        print(f"worktree-add: {error}", file=sys.stderr)
+        print(f"worktree::add: {error}", file=sys.stderr)
         return 1

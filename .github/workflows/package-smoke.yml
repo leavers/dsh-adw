@@ -15,7 +15,7 @@ permissions:
 jobs:
   package:
     name: Build and inspect the packages
-    # The image carries Zig, dpkg, and rpmbuild: ci/fedora.Dockerfile,
+    # The image carries Zig, dpkg, and rpmbuild: scripts/ci/fedora.Dockerfile,
     # rebuilt by ci-image.yml.
     runs-on: ubuntu-26.04
     container: ghcr.io/leavers/dsh-adw-packaging:fedora43
@@ -37,10 +37,10 @@ jobs:
           restore-keys: zig-
 
       - name: Build the packages and check the payload
-        # package-check builds first: baseline matches the release build, so the
-        # packaged binary is the users get. --runtime host because this job
+        # package::check builds first: baseline matches the release build, so the
+        # packaged binary is what users get. --runtime host because this job
         # already runs inside the toolchain image.
-        run: just package-check deb rpm --runtime host
+        run: just package::check deb rpm --runtime host
 
       - uses: actions/upload-artifact@v7
         with:
@@ -59,7 +59,7 @@ jobs:
         id: matrix
         run: |
           printf 'images={"include":[%s]}\n' \
-            "$(paste -sd, ci/smoke/images.jsonl)" >>"$GITHUB_OUTPUT"
+            "$(paste -sd, scripts/ci/smoke/images.jsonl)" >>"$GITHUB_OUTPUT"
 
   # The interpreter, the test dependencies, and the built-in runtime are the
   # same for every image, so they are prepared once and restored by each smoke
@@ -87,7 +87,7 @@ jobs:
           restore-keys: zig-
 
       - name: Prepare the test environment
-        run: sh ci/smoke-prepare.sh "$PWD/smoke"
+        run: sh scripts/ci/smoke-prepare.sh "$PWD/smoke"
 
       - name: Install the built-in runtime
         run: |
@@ -101,7 +101,7 @@ jobs:
           # Must match the smoke job's restore key, script included.
           key: >-
             smoke-${{ hashFiles(
-              'uv.lock', 'ci/smoke-prepare.sh'
+              'uv.lock', 'scripts/ci/smoke-prepare.sh'
             ) }}
       - uses: actions/cache/save@v6
         with:
@@ -150,7 +150,7 @@ jobs:
           path: smoke
           # The prepare script is what fills this, so it belongs in the key: a
           # changed script with an unchanged key would test the old environment.
-          key: smoke-${{ hashFiles('uv.lock', 'ci/smoke-prepare.sh') }}
+          key: smoke-${{ hashFiles('uv.lock', 'scripts/ci/smoke-prepare.sh') }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v6
         with:
@@ -165,7 +165,7 @@ jobs:
       - name: Install the package and run the tests
         # A cache restores under the work directory, which these images mount
         # at /__w/dsh-adw/dsh-adw; smoke.sh reads the absolute path.
-        run: sh ci/smoke.sh "${{ matrix.install }}" /pkg
+        run: sh scripts/ci/smoke.sh "${{ matrix.install }}" /pkg
         env:
           SMOKE_PREPARED: ${{ github.workspace }}/smoke
           RUNTIME_CACHE: ${{ github.workspace }}/cache/dsh-adw/runtime

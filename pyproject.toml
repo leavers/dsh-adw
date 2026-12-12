@@ -12,7 +12,7 @@ testpaths = ["tests/e2e"]
 
 [tool.ruff]
 line-length = 88
-include = ["tests/**/*.py", "ci/smoke/*.py"]
+include = ["tests/**/*.py", "scripts/ci/smoke/*.py"]
 
 [tool.ruff.lint]
 select = ["I", "F", "E", "ANN001", "ANN002", "ANN003"]

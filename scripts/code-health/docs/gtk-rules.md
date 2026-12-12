@@ -5,7 +5,7 @@
 Run it directly or as part of `code-health check`:
 
 ```sh
-just code-health gtk-rules
+just check::health gtk-rules
 ```
 
 Configure `includes`, `forbid`, `exclude`, `lint-rules`, `ignore-rules`, and `severity` under `[gtk-rules]` in [code-health.toml](../../../code-health.toml) (see [configuration.md](configuration.md)). Every GTK finding is a blocker.
@@ -506,7 +506,7 @@ fn startup(self: *Self) callconv(.c) void {
 
 ## 10. Wayland-only UI Verification
 
-**Rule:** No `gtk-rules` check enforces this; reviewers and the [tests standard](../../../tests/AGENTS.md) do. Verify GTK behaviour on Wayland only, inside the private session that `just e2e --host` / `just e2e` starts. Do not add Xvfb, Xwayland, `xdotool`, `xwd`, `import`, `wmctrl`, or any other X11 tool to the repository, and never point a test at the session you are sitting in.
+**Rule:** No `gtk-rules` check enforces this; reviewers and the [tests standard](../../../tests/AGENTS.md) do. Verify GTK behaviour on Wayland only, inside the private session that `just test::e2e --host` / `just test::e2e` starts. Do not add Xvfb, Xwayland, `xdotool`, `xwd`, `import`, `wmctrl`, or any other X11 tool to the repository, and never point a test at the session you are sitting in.
 
 dsh-adw is a GTK4/libadwaita application. X11 changes metrics, input delivery, and screenshot authority, so an X11 result says nothing about what ships. The harness already provides what the X11 tools were standing in for:
 
@@ -556,4 +556,4 @@ def test_about_from_menu_and_f1(desktop: Desktop, app: Popen[bytes]):
     desktop.screenshot(f"{os.environ['E2E_LOGS']}/about.png")
 ```
 
-Run it with `just e2e --host tests/e2e/cases/test_about.py`. Write screenshots under `$E2E_LOGS` or a cache directory the run keeps: the private session's `/tmp` and its log directory are removed when a run passes.
+Run it with `just test::e2e --host tests/e2e/cases/test_about.py`. Write screenshots under `$E2E_LOGS` or a cache directory the run keeps: the private session's `/tmp` and its log directory are removed when a run passes.

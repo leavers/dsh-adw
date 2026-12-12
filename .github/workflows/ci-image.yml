@@ -9,7 +9,7 @@ name: Packaging image
 on:
   push:
     paths:
-      - ci/**
+      - scripts/ci/**
       - .github/workflows/ci-image.yml
   workflow_dispatch:
 
@@ -34,7 +34,7 @@ jobs:
           set -eu
           image="ghcr.io/$OWNER/dsh-adw-packaging:fedora43"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          # The context is ci/, so the Dockerfile can COPY cn-mirror.sh from
-          # the directory above it.
-          docker build -f ci/fedora.Dockerfile -t "$image" ci
+          # The context is scripts/ci/, so the Dockerfile can COPY cn-mirror.sh
+          # from it.
+          docker build -f scripts/ci/fedora.Dockerfile -t "$image" scripts/ci
           docker push "$image"

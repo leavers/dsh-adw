@@ -73,7 +73,7 @@ src/
 - Add a new subdirectory for a new scenario; do not grow an existing one past its own concern. `connect/` owns every way of reaching a `dsh web` and the page that drives them, `web/` owns the browser surface and its chrome, `preferences/` owns settings and their dialog, `share/` owns the relay that lends the local web view to another device, `widgets/` owns reusable custom widgets that two or more scenarios embed.
 - A widget belongs in `widgets/` only once a second scenario embeds it. A widget that a single scenario owns stays next to that scenario.
 - Keep Blueprint files together in `ui/` and name them after the class they build (`src/widgets/theme_selector.zig` ↔ `src/ui/theme-selector.blp`). Register a new template in `blueprint_names` in `build.zig`.
-- When a file moves, update every `@import` (they are relative), the `src/` tree in this file, and any line reference in `po/native/*.po` that `just i18n-update` reports.
+- When a file moves, update every `@import` (they are relative), the `src/` tree in this file, and any line reference in `po/native/*.po` that `just i18n::update` reports.
 
 ### 2.2 The share relay
 
@@ -83,9 +83,9 @@ src/
 
 ## 3. GTK/GObject Coding Standards
 
-Run `just code-health gtk-rules` to verify Zig and Blueprint changes against these rules. See [the GTK rules guide](../scripts/code-health/docs/gtk-rules.md) for rule details, error fixes, and code examples.
+Run `just check::health gtk-rules` to verify Zig and Blueprint changes against these rules. See [the GTK rules guide](../scripts/code-health/docs/gtk-rules.md) for rule details, error fixes, and code examples.
 
 - **Class layout and template plumbing**: Every GObject subclass must be an `extern struct` with `parent_instance: Parent` at offset 0, non-`pub` `Private` (with `pub var offset: c_int = 0;`), `const C = template.Common(Self, Private);`, non-`pub` `const private = C.private;`, and `dispose` implemented in `classInit`. Use `gobject.ext.newInstance` for construct properties and initialize actions/signals/runtime children in `init`.
-- **Declarative UI and i18n**: Put static widget trees in `src/ui/*.blp` with `translation-domain "dsh-adw";` and `_()` around user-visible strings (run `just i18n-update` after changes). Wrap final types such as `gtk.Overlay` in `adw.Bin` via `gtk.Buildable.add_child`. Expose state to Blueprint via registered `pub const properties` instead of holding redundant child handles.
+- **Declarative UI and i18n**: Put static widget trees in `src/ui/*.blp` with `translation-domain "dsh-adw";` and `_()` around user-visible strings (run `just i18n::update` after changes). Wrap final types such as `gtk.Overlay` in `adw.Bin` via `gtk.Buildable.add_child`. Expose state to Blueprint via registered `pub const properties` instead of holding redundant child handles.
 - **Component boundaries**: Keep helper methods non-`pub` and communicate downward via `gtk.Widget.activateAction*` and upward via GObject signals or `win.*` / `app.*` actions. Do not store `*Window` in non-`Application` state, pass or return widget/component pointers across `pub fn` or signals (or custom component pointers in `defineProperty`), traverse the widget tree (`getFirstChild`, `getParent`, `getNextSibling`, `getAncestor`), or type an action-only child handle as a custom Zig component instead of `?*gtk.Widget`.
 - **Lifetimes and XDG paths**: Never `.unref()` a `GVariant` consumed by `gtk.Widget.activateActionVariant`. Use `gobject.signalConnectObject` for singletons, register `gio.Resource` before chaining up in `Application.startup`, and resolve data/cache paths via `glib.getUserDataDir()` / `glib.getUserCacheDir()` instead of reading `$XDG_*` or `$HOME`.

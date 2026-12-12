@@ -68,7 +68,7 @@ jobs:
         # the pull request proved. Host runtime: this image has the tools.
         # deb and rpm only: a pacman package cannot be installed without the
         # pacman database, and Arch users build it from the clone.
-        run: just package deb rpm --runtime host
+        run: just package::build deb rpm --runtime host
       - name: Archive
         run: |
           set -eu

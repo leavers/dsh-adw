@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -121,8 +120,3 @@ def marker_field(marker: Path, name: str) -> str:
         if line.startswith(prefix):
             return line.removeprefix(prefix)
     return ""
-
-
-def warn(message: str) -> None:
-    """Prints a worktree-remove style warning to stderr."""
-    print(f"worktree-remove: {message}", file=sys.stderr)
