@@ -1,7 +1,7 @@
 [project]
-name = "just"
+name = "dsh-just"
 version = "0.1.0"
-description = "Helper commands behind the root justfile."
+description = "Helper CLI behind the dsh-adw justfile modules."
 requires-python = ">=3.15"
 dependencies = []
 
@@ -17,7 +17,8 @@ line-length = 88
 include = ["pyproject.toml", "src/**/*.py", "tests/**/*.py"]
 
 [tool.ruff.lint]
-select = ["I"]
+select = ["I", "F", "E"]
+ignore = ["E501"]
 
 [tool.tombi.files]
 include = ["pyproject.toml"]

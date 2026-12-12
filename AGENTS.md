@@ -24,23 +24,21 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 │                         # see flatpak/AGENTS.md
 ├── .github/
 │   └── workflows/        # release on a version tag, PR checks, package smoke test, packaging image
-├── ci/                  # everything CI: packaging, the smoke suite, the checks
-│   ├── build-deb.sh      # write the .deb out of an install tree
-│   ├── build-rpm.sh      # write the .rpm out of an install tree
-│   ├── build-pacman.sh   # write the .pkg.tar.zst out of an install tree
-│   ├── ci-setup.sh       # install what one PR check needs on the runner
-│   ├── common.sh         # version and architecture mapping shared by the three
-│   ├── fedora.Dockerfile # the toolchain image the packaging check runs in
-│   ├── manual.md         # what to look at in `just try`, and its known limits
-│   ├── manual-session.sh # open one window from a throwaway distribution container
-│   ├── smoke/            # pytest suite: the installed app renders its web page
-│   ├── smoke-prepare.sh  # interpreter and test dependencies for the suite
-│   └── smoke.sh          # install each package on its distribution, run the suite
 ├── po/
 │   └── native/           # gettext template and Chinese catalog
 ├── scripts/
+│   ├── ci/               # everything CI: packaging, the smoke suite, the checks
+│   │   ├── build-deb.sh      # write the .deb out of an install tree
+│   │   ├── build-rpm.sh      # write the .rpm out of an install tree
+│   │   ├── build-pacman.sh   # write the .pkg.tar.zst out of an install tree
+│   │   ├── ci-setup.sh       # install what one PR check needs on the runner
+│   │   ├── common.sh         # version and architecture mapping shared by the three
+│   │   ├── fedora.Dockerfile # the toolchain image the packaging check runs in
+│   │   ├── smoke/            # pytest suite: the installed app renders its web page
+│   │   ├── smoke-prepare.sh  # interpreter and test dependencies for the suite
+│   │   └── smoke.sh          # install each package on its distribution, run the suite
 │   ├── code-health/      # vendored repository structure checker
-│   ├── just/             # Python worktree helper used by the justfile
+│   ├── just/             # modular justfile definitions and helper scripts (see scripts/just/AGENTS.md)
 │   ├── i18n.sh           # extract and check native catalogs
 │   └── install.sh        # install, uninstall, or purge a release archive under ~/.local
 ├── src/                  # Zig sources and Blueprint templates
@@ -91,42 +89,45 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
   become `latest`; any other tag, including `-post1`, becomes the latest.
 - Do not edit `README.md` without the user's permission; it is user-facing.
 - The Flatpak image has its own rules: read [flatpak/AGENTS.md](flatpak/AGENTS.md) before changing the manifest, its npm sources, or any code that branches on `-Dflatpak=true`.
-- Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed. The exception is a manual usability check: `just try` opens one window from a throwaway container on the host compositor, and [ci/manual.md](ci/manual.md) lists what to look at.
+- Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed. The exception is a manual usability check: `just app::run ubuntu` (or `fedora`) opens one window from a throwaway container on the host compositor; see `just app::run --help` for container isolation details.
 
 ## Workflow
 
 If `.agents/local/AGENTS.md` links shared workflow standards, follow them alongside the project rules below. Development is mandatory; investigation, design, review, and release depend on the task.
 
-Before finishing any code change, pass the project checks: `just format-check`, `just static-check`, `just i18n-check`, and `just code-health check`, plus `just e2e` when UI or runtime behavior changes.
+Before finishing any code change, pass the project checks: `just check::format`, `just check::static`, `just i18n::check`, and `just check::health check`, plus `just test::e2e` when UI or runtime behavior changes.
 
 Design documents and implementation plans default to `.agents/local/docs/plans/<yyyy-mm-dd>.<subject>.md`, which is not tracked. Move a plan to tracked docs only when the user asks.
 
 ## Commands
 
 ```sh
-just build # compile and install into zig-out/
-just run # build, then run the installed binary
-just run --target flatpak # build the Flatpak image, install it, then run that
-just package deb [rpm|pacman|all] # build the packages into dist/<format>/, in a container when the host lacks the tool
-just package-check deb # build, then assert the archives carry the right files
-just package-smoke # install each package and render the built-in page; slow
-just try # open one window from a throwaway Ubuntu container; see ci/manual.md
-just try fedora --image registry.fedoraproject.org/fedora:45 # another image
-just clean # remove .zig-cache, zig-out, zig-pkg, dist, and the Flatpak build trees
-just format # format sources, scripts, YAML, the Dockerfiles, and the justfile; requires dockerfmt and pnpm
-just format-check # verify the same files without modifying them
-just code-health check # run the repository structure checker
-just check-py # lint and type-check the helper packages
-just static-check # run Python and Zig static checks
-just i18n-update # refresh the gettext template after changing a string
-just i18n-check # verify the gettext template and catalogs
+just app::build # compile and install into zig-out/
+just app::run # build, then run the installed binary
+just app::run --target flatpak # build the Flatpak image, install it, then run that
+just app::run ubuntu # open one window from a throwaway Ubuntu container
+just app::run fedora --image registry.fedoraproject.org/fedora:45 # another container image
+just app::clean # remove .zig-cache, zig-out, zig-pkg, dist, and the Flatpak build trees
+just package::build deb [rpm|pacman|all] # build packages into dist/<format>/, in a container when needed
+just package::check deb # build, then assert the archives carry the right files
+just package::smoke # install each package and render the built-in page; slow
+just format::all # format sources, scripts, YAML, the Dockerfiles, and justfiles; requires dockerfmt and pnpm
+just check::format # verify formatting without modifying files
+just check::health check # run the repository structure checker
+just check::py # lint and type-check the helper packages
+just check::static # run Python and Zig static checks
+just i18n::update # refresh the gettext template after changing a string
+just i18n::check # verify the gettext template and catalogs
+just test::e2e # run GNOME E2E tests in a headless Wayland session
 zig build test # run the URL unit test
 zig fmt --check src build.zig
 ```
 
+Run `just` to list all modules and recipes, and pass `--help` to any `just <module>::<recipe>` for usage and examples.
+
 Enable the repository hooks once per clone with `git config core.hooksPath .githooks`.
 
-`just worktree-remove feat/my-change` queues a worktree and its local branch for deletion. Removal happens on a later run, so the current directory survives the command.
+`just worktree::remove feat/my-change` queues a worktree and its local branch for deletion. Removal happens on a later run, so the current directory survives the command.
 
 ## Documentation maintenance
 

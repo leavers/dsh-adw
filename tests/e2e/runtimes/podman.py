@@ -12,7 +12,7 @@ from . import base
 from .base import BaseRuntime
 
 DOCKERFILE = Path("tests/e2e/Dockerfile")
-CN_MIRROR = Path("ci/cn-mirror.sh")
+CN_MIRROR = Path("scripts/ci/cn-mirror.sh")
 IMAGE_INPUTS = (DOCKERFILE, Path("pyproject.toml"), Path("uv.lock"), CN_MIRROR)
 PODMAN = ("podman", "--remote=false")
 PYTHON = "/opt/e2e-venv/bin/python"
@@ -187,7 +187,9 @@ class PodmanRuntime(BaseRuntime):
     def test(self, state: Path, show: bool, args: tuple[str, ...]):
         """Run pytest offline and leave logs only on failure."""
         if not self.image_exists() or not base.runtime_ready(self.runtime, self.dsh):
-            raise ValueError("E2E image or runtime missing; run just e2e-prepare.")
+            raise ValueError(
+                "E2E image or runtime missing; run just test::e2e-prepare."
+            )
         visible = []
         if show:
             visible = [

@@ -14,7 +14,7 @@ ARG ZIG_SHA256=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
 ARG CN_MIRROR=
 COPY cn-mirror.sh /tmp/cn-mirror.sh
 
-# binutils is for `ar`: package-check reads the deb payload with it. dpkg and
+# binutils is for `ar`: package::check reads the deb payload with it. dpkg and
 # rpm-build are the two archive writers; cpio is rpmbuild's.
 RUN DSH_ADW_CN_MIRROR="$CN_MIRROR" sh /tmp/cn-mirror.sh apply \
     && dnf -y --setopt=install_weak_deps=False install \

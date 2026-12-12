@@ -3,8 +3,8 @@
 A session cannot survive the removal of its own directory: every later tool
 call fails on a missing cwd. Inside the target without `--no-confirm`, this
 command therefore only renames the branch to `dropped/...` and records the
-commit; the directory is removed later by `worktree-drain` from outside, on
-the next worktree-add or worktree-remove. `--no-confirm` skips both the prompt
+commit; the directory is removed later by `worktree::drain` from outside, on
+the next worktree::add or worktree::remove. `--no-confirm` skips both the prompt
 and that deferral.
 
 One y/N question is the only gate: the branch and the directory go, including
@@ -36,7 +36,7 @@ class UsageError(Exception):
 
 def warn(message: str) -> None:
     """Reports a problem that does not stop the cleanup."""
-    print(f"worktree-remove: {message}", file=sys.stderr)
+    print(f"worktree::remove: {message}", file=sys.stderr)
 
 
 def die(message: str) -> NoReturn:
@@ -96,7 +96,7 @@ def pick_worktree(main: Path) -> tuple[Path, str] | None:
     """Asks fzf for a worktree; the caller confirms the choice."""
     if not sys.stdin.isatty():
         print(
-            "worktree-remove: no terminal to pick a worktree; pass a branch or path",
+            "worktree::remove: no terminal to pick a worktree; pass a branch or path",
             file=sys.stderr,
         )
         raise UsageError
@@ -120,7 +120,7 @@ def confirm(path: Path, branch: str) -> bool:
     """Asks the one y/N question that authorizes an unconditional removal."""
     if not sys.stdin.isatty():
         print(
-            "worktree-remove: no terminal to confirm; pass --no-confirm",
+            "worktree::remove: no terminal to confirm; pass --no-confirm",
             file=sys.stderr,
         )
         raise UsageError
@@ -140,10 +140,9 @@ def write_marker(path: Path, branch: str, commit: str) -> None:
     """Records which branch and commit were queued, so the drain can refuse
     to delete later work."""
     try:
-        directory = git.check_git("rev-parse", "--absolute-git-dir", cwd=path)
+        marker = marker_path(path)
     except GitError:
         die(f"could not find the git dir of {path}")
-    marker = Path(directory.strip()) / "drop-pending"
     marker.write_text(f"branch={branch}\ncommit={commit}\n", encoding="utf-8")
 
 
@@ -204,7 +203,7 @@ def still_present(path: Path, branch: str) -> bool:
             f"the drain removed {path} but kept {branch}; inspect it, "
             "then delete that branch"
         )
-    print(f"worktree-remove: {path} was removed by the drain")
+    print(f"worktree::remove: {path} was removed by the drain")
     return False
 
 
@@ -243,17 +242,17 @@ def queue_self(path: Path, branch: str) -> int:
             "directory, or add --no-confirm to remove it now"
         )
     if branch.startswith("dropped/"):
-        print(f"worktree-remove: {branch} is already queued")
+        print(f"worktree::remove: {branch} is already queued")
         return 0
     tip = git.run_git("rev-parse", "HEAD", cwd=path).stdout.strip()
     write_marker(path, branch, tip)
     renamed = git.run_git("branch", "-m", branch, f"dropped/{branch}")
     if renamed.returncode != 0:
         die(f"could not rename {branch}")
-    print(f"worktree-remove: queued {branch} as dropped/{branch}")
+    print(f"worktree::remove: queued {branch} as dropped/{branch}")
     print(
-        "worktree-remove: this directory stays until the next worktree-add "
-        "or worktree-remove removes it"
+        "worktree::remove: this directory stays until the next worktree::add "
+        "or worktree::remove removes it"
     )
     return 0
 
@@ -268,11 +267,11 @@ def remove_target(path: Path, branch: str, no_confirm: bool, main: Path) -> int:
         tip = git.run_git("rev-parse", "HEAD", cwd=path).stdout.strip()
 
     remove_now(path, branch, tip)
-    print(f"worktree-remove: removed {path}")
+    print(f"worktree::remove: removed {path}")
     # --no-confirm may have deleted the caller's directory; main always lives.
     os.chdir(main)
     if branch:
-        print(f"worktree-remove: deleted {branch}")
+        print(f"worktree::remove: deleted {branch}")
     return 0
 
 
@@ -302,5 +301,5 @@ def cli(arguments: Namespace) -> int:
     except UsageError:
         return 2
     except (Failure, GitError) as error:
-        print(f"worktree-remove: {error}", file=sys.stderr)
+        print(f"worktree::remove: {error}", file=sys.stderr)
         return 1

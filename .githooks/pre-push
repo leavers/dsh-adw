@@ -24,6 +24,6 @@ fi
 # (such as code-health and git ls-files) resolve from the working tree cleanly.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
-just format-check
-just static-check
-just code-health check
+just check::format
+just check::static
+just check::health check

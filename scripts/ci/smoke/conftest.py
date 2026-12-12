@@ -1,11 +1,11 @@
 """Run the installed app on a headless compositor spaced away from the host.
 
-The package is already installed before these tests run: ``ci/smoke.sh``
+The package is already installed before these tests run: ``scripts/ci/smoke.sh``
 installs it and then starts pytest under ``dbus-run-session``, which gives every
 test its own private buses.
 
 Set ``RUNTIME_CACHE`` to a directory holding a prepared dsh runtime to skip
-    the first-run download; ``just package-smoke`` passes the cached one.
+    the first-run download; ``just package::smoke`` passes the cached one.
 """
 
 import os

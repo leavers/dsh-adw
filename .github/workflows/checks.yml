@@ -34,7 +34,7 @@ jobs:
             ~/.local/share/uv
           key: >-
             deps-${{ hashFiles(
-              'ci/ci-setup.sh', '**/uv.lock', 'pnpm-lock.yaml'
+              'scripts/ci/ci-setup.sh', '**/uv.lock', 'pnpm-lock.yaml'
             ) }}
           restore-keys: deps-
 
@@ -50,9 +50,9 @@ jobs:
           # back to the action's default path.
           cache_dependency_path: pnpm-lock.yaml
 
-      - run: sh ci/ci-setup.sh format
+      - run: sh scripts/ci/ci-setup.sh format
       - run: pnpm install --frozen-lockfile
-      - run: just format-check
+      - run: just check::format
 
   static:
     name: Static checks
@@ -71,11 +71,11 @@ jobs:
             ~/.local/share/uv
             .zig-cache
             zig-pkg
-          key: deps-${{ hashFiles('ci/ci-setup.sh', '**/uv.lock') }}
+          key: deps-${{ hashFiles('scripts/ci/ci-setup.sh', '**/uv.lock') }}
           restore-keys: deps-
 
-      - run: sh ci/ci-setup.sh static
-      - run: just static-check
+      - run: sh scripts/ci/ci-setup.sh static
+      - run: just check::static
 
   health:
     name: Code health
@@ -92,8 +92,8 @@ jobs:
             ~/.cache/dsh-adw
             ~/.cache/uv
             ~/.local/share/uv
-          key: deps-${{ hashFiles('ci/ci-setup.sh', '**/uv.lock') }}
+          key: deps-${{ hashFiles('scripts/ci/ci-setup.sh', '**/uv.lock') }}
           restore-keys: deps-
 
-      - run: sh ci/ci-setup.sh health
-      - run: just code-health check
+      - run: sh scripts/ci/ci-setup.sh health
+      - run: just check::health check

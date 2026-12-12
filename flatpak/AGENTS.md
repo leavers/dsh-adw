@@ -17,9 +17,9 @@ flatpak/
 
 - The image builds from `org.gnome.Platform//49` and bundles every build and run dependency: Node.js, dsh, and pnpm all end up under `/app`. There is no network access during the build.
 - The image ships Node.js and dsh under `/app/lib/dsh-adw/runtime`, so the code must keep the download path working for the plain tarball.
-- `-Dflatpak=true` is set only by this manifest and decides two facts at compile time: the sandbox hides the host `dsh`, and the image ships a runtime. `just static-check` compiles that branch.
+- `-Dflatpak=true` is set only by this manifest and decides two facts at compile time: the sandbox hides the host `dsh`, and the image ships a runtime. `just check::static` compiles that branch.
 - The image pins `dsh`: upgrading it means a new release of the application. The data directory holds only `dsh-home`, the user's own state, and never a runtime copy that could shadow `/app`.
-- `dsh` therefore has two version numbers: this `package.json` and `dsh_version` in `src/connect/builtin_dsh.zig`. `just static-check` fails when they disagree, so change both in the same commit.
+- `dsh` therefore has two version numbers: this `package.json` and `dsh_version` in `src/connect/builtin_dsh.zig`. `just check::static` fails when they disagree, so change both in the same commit.
 - `node_modules` is trimmed before it is copied into `/app`: source maps, markdown, non-declaration TypeScript and the packages' own `test`/`docs` directories go, about 400 MB of the 640 MB. They are reachable only through the `source` export condition, which Node never selects. Keep the `*.d.ts` files and the licence files; dropping the `libreoffice-kit-wasm` assets breaks office previews, so leave them.
 - The manifest grants exactly one host path, `--filesystem=~/.dsh`, read-write: dsh keeps its sessions and credentials there and the sandbox gets no other host-home path. Never widen it to `home`, `host`, or another directory. A user who revokes the grant in Flatseal loses "Open the Default dsh web" again, and the settings dialog then points at Flatseal.
 - Once `~/.dsh` is granted, the image's own runtime runs against the host directory on a port from 13080–13179 — never 3080, which is `dsh web`'s own default and often taken.
@@ -46,15 +46,15 @@ flatpak run --env=FLATPAK_BINARY=flatpak --command=sh org.flatpak.Builder -c "ex
 
 `FLATPAK_BINARY` must be the bare name `flatpak`, never a path. libflatpak writes it into the exported `.desktop` and launcher script, and without it the builder substitutes its own `/app/bin/flatpak`, which no host resolves: GLib then drops the entry, and because a desktop ID in a higher-priority directory masks the same ID below, the distro package's entry disappears with it. A path would work on common distributions but pins a `/nix/store` path on NixOS that dies at the next flatpak upgrade. The bare name also resolves through `PATH` there.
 
-Delete `flatpak/build-dir` (about 1.4 GB) afterwards; `just format-check` walks the tree and stalls on it. Two builders must never run at once: one `Emptying app dir` deletes the other's install.
+Delete `flatpak/build-dir` (about 1.4 GB) afterwards; `just check::format` walks the tree and stalls on it. Two builders must never run at once: one `Emptying app dir` deletes the other's install.
 
 ## 5. Checking it without seizing the screen
 
-Never run the image on the user's desktop. `scripts/flatpak-session.sh <mode> [command]` starts a private headless GNOME Shell on its own bus and private `HOME`, links only `~/.local/share/flatpak` in, and runs the image against it. It prints the window classes and the app's CRITICAL count, and runs `command` while the app is up.
+Never run the image on the user's desktop. `scripts/just/src/dsh_just/flatpak_session.sh <mode> [command]` starts a private headless GNOME Shell on its own bus and private `HOME`, links only `~/.local/share/flatpak` in, and runs the image against it. It prints the window classes and the app's CRITICAL count, and runs `command` while the app is up.
 
 ```sh
-just flatpak-check # none mode: the init page, window classes, CRITICAL count
-just flatpak-check builtin-dsh 'ss -ltn | grep 1308' # drives the running app
+just test::flatpak-smoke # none mode: the init page, window classes, CRITICAL count
+just test::flatpak-smoke builtin-dsh 'ss -ltn | grep 1308' # drives the running app
 ```
 
 The mode must be a schema value: `none`, `manual`, `user-dsh`, or `builtin-dsh`. To see the row without the grant, add `--nofilesystem=~/.dsh` to the `flatpak run` in the script's command form. `flatpak run` locates installations through `$HOME`, so the script links the real `~/.local/share/flatpak` instead of copying it; everything the app writes stays under the temporary `HOME`. Accessibility stays off (`GTK_A11Y=none`) because a private bus has no registry and GTK aborts without one.

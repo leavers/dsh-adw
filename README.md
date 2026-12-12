@@ -55,13 +55,13 @@ The runtime libraries above plus their development headers, and:
 
 - Zig >= 0.17.0
 - `blueprint-compiler`, `glib-compile-resources`
-- `just`, `uv` for the worktree helpers
+- `just`, `uv` for the task runner helpers
 
 ### Build And Run
 
 ```sh
 # Build the binary into zig-out/bin
-just build
+just app::build
 ```
 
 ```sh
@@ -73,12 +73,12 @@ just build
 
 ```sh
 # Build all three packages into dist/
-just package all
+just package::build all
 ```
 
 ```sh
 # Build only one of them: deb, rpm, or pacman
-just package deb
+just package::build deb
 ```
 
 ## License

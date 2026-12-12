@@ -1,4 +1,4 @@
-"""Delete worktrees that were queued for removal by `worktree-remove`."""
+"""Delete worktrees that were queued for removal by `worktree::remove`."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from . import gitutil as git
 
 def warn(message: str) -> None:
     """Reports a cleanup problem without stopping the caller."""
-    print(f"worktree-drain: {message}", file=sys.stderr)
+    print(f"worktree::drain: {message}", file=sys.stderr)
 
 
 def marker_path(worktree: Path) -> Path:
@@ -98,7 +98,7 @@ def _remove_worktree(path: Path, branch: str, recorded: str) -> None:
     """Removes the worktree, restoring its branch when removal fails."""
     removed = git.remove_worktree(path)
     if removed.returncode == 0:
-        print(f"worktree-drain: removed {path}")
+        print(f"worktree::drain: removed {path}")
         return
     sys.stderr.write(removed.stderr)
     # The branch is gone but the queue is not: restore it so the next run retries.

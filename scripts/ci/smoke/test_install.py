@@ -32,7 +32,7 @@ def test_schema_cache_holds_our_schema():
     Shipping our own copy would overwrite the system cache with a file holding
     only our schema, which breaks every other app on the machine. The cache
     existing here and naming our schema proves the trigger ran, not that we
-    shipped it: ``just package-check`` asserts the archive has no copy.
+    shipped it: ``just package::check`` asserts the archive has no copy.
     """
     compiled = SHARE / "glib-2.0/schemas/gschemas.compiled"
     if compiled.exists():
@@ -44,7 +44,7 @@ def test_icons_and_translations_are_present():
 
     Ubuntu's base image excludes ``*.mo`` through dpkg's path-exclude, so the
     catalogs are only asserted where the distribution keeps them; the archive
-    itself is checked by ``just package-check`` on every build.
+    itself is checked by ``just package::check`` on every build.
     """
     icons = list(SHARE.glob(f"icons/hicolor/*/apps/{SCHEMA}.svg"))
     assert icons, "no icon installed"

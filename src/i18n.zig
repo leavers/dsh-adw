@@ -1,5 +1,5 @@
 //! Native gettext catalog for the GTK client. The catalog lives under the
-//! executable's install prefix, so `just build` and installed copies agree.
+//! executable's install prefix, so `just app::build` and installed copies agree.
 const std = @import("std");
 const glib = @import("glib");
 const names = @import("names.zig");

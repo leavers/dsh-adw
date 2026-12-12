@@ -41,6 +41,7 @@ excludes = [
   "flatpak/.flatpak-builder/",
   "flatpak/build-dir/",
   "scripts/code-health/.venv/",
+  "scripts/just/.venv/",
   "zig-out/",
   "zig-pkg/",
 ]

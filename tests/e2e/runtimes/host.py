@@ -37,7 +37,9 @@ class HostRuntime(BaseRuntime):
             "ZIG_LOCAL_PKG_DIR": str(cache / "packages"),
         }
         if not prepare and not base.runtime_ready(runtime, dsh):
-            raise ValueError("Host E2E runtime missing; run just e2e-prepare --host.")
+            raise ValueError(
+                "Host E2E runtime missing; run just test::e2e-prepare --host."
+            )
         with TemporaryDirectory(
             prefix=base.run_prefix("dsh-e2e"), dir=cache if prepare else gettempdir()
         ) as path:
