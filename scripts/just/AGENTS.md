@@ -7,6 +7,7 @@ This directory is the Python side of the root `justfile`. The `just` package has
 ## 2. Conventions
 
 - Work only on local state. Do not decide whether a branch was merged, do not use the network, and do not change remote branches.
+- `worktree-add` copies `.agents/local`, `.agents/skills`, and `.pi` from the main worktree itself: gtr's copy patterns skip any path with a symlinked component, and these directories hold symlinks into a dotfiles checkout.
 - Write drop markers to `<absolute-git-dir>/drop-pending` with `branch=` and `commit=` lines. Keep them out of `.gitignore` and out of the worktree.
 - `worktree-drain` skips the caller's own worktree, worktrees without a marker, worktrees whose marker does not match the branch or HEAD, and dirty worktrees. On failure it warns and leaves the worktree in place. Delete the ref before the directory; restore the branch if directory removal fails.
 - Exit codes: `0` success, `1` refusal or failure, `2` usage error.

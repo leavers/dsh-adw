@@ -181,6 +181,30 @@ def add_arguments(harness: str, model: str, effort: str) -> list[str]:
     return extra
 
 
+# Untracked local agent state copied into each new worktree. gtr's own copy
+# patterns skip any path with a symlinked component, so worktree-add copies
+# these directories itself.
+LOCAL_DIRS = (".agents/local", ".agents/skills", ".pi")
+
+
+def copy_local_dirs(directory: Path) -> None:
+    """Copies the untracked agent directories that gtr's copy patterns skip.
+
+    gtr refuses any source path with a symlinked component, and these
+    directories hold symlinks into a dotfiles checkout.
+    """
+    source_root = git.main_worktree()
+    for name in LOCAL_DIRS:
+        source = source_root / name
+        target = directory / name
+        if not source.is_dir() or target.exists():
+            continue
+        try:
+            shutil.copytree(source, target, symlinks=True)
+        except OSError as error:
+            print(f"worktree-add: cannot copy {source}: {error}", file=sys.stderr)
+
+
 def run(arguments: Namespace) -> int:
     """Creates the worktree and hands the terminal to the agent CLI."""
     subject, go = arguments.subject, arguments.go
@@ -220,6 +244,7 @@ def run(arguments: Namespace) -> int:
     if created.returncode != 0:
         die(f"git gtr new {branch} failed")
     directory = Path(git.check_git("gtr", "go", branch).strip())
+    copy_local_dirs(directory)
 
     extra = add_arguments(harness, arguments.model, arguments.effort)
     if sys.stdin.isatty():

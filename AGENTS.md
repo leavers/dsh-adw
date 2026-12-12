@@ -17,7 +17,8 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 ```text
 .
 ├── .agents/
-│   └── local/            # untracked local overrides and standard pointers; highest priority
+│   ├── local/            # untracked local overrides and standard pointers; highest priority
+│   └── skills/           # untracked personal skills
 ├── data/                 # desktop entry, metainfo, app icon, and GSettings schema
 ├── flatpak/              # manifest, npm lock, and generated offline npm sources;
 │                         # see flatpak/AGENTS.md
@@ -46,7 +47,6 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 ├── tests/                # Python end-to-end tests
 ├── .gitignore
 ├── .githooks/            # pre-commit and pre-push Git hooks
-├── .worktreeinclude      # local files copied into a new worktree
 ├── AGENTS.md
 ├── README.md
 ├── LICENSE
