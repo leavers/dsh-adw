@@ -32,7 +32,7 @@ refactor = "Move the widget tree into a component (Zig class + .blp) or communic
 
 [common]
 excludes = [
-  ".agents/local/",
+  ".agents/",
   ".pi/",
   ".zig-cache/",
   # Throwaway prototypes: never shipped, so nothing in them is held to the

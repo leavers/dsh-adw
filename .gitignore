@@ -4,6 +4,7 @@ zig-pkg/
 dist/
 *.o
 .agents/local/
+.agents/skills/
 .pi/
 .venv/
 scripts/just/.ruff_cache/
