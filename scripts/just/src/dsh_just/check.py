@@ -39,16 +39,6 @@ def _check_py() -> int:
     cmds = (
         *ruff_cmds("check"),
         ["uv", "run", "--locked", "--directory", "scripts/just", "ty", "check"],
-        [
-            "uv",
-            "run",
-            "--project",
-            "scripts/code-health",
-            "--frozen",
-            "ty",
-            "check",
-            "scripts/code-health",
-        ],
     )
     for cmd in cmds:
         rc = run_cmd(cmd).returncode
@@ -141,7 +131,7 @@ _HANDLERS = {
                 "just check::health check gtk-rules",
             ),
         ),
-        ["uv", "run", "--project", "scripts/code-health", "--frozen", "code-health"],
+        ["uv", "run", "--locked", "code-health"],
         arg_name="CODE_HEALTH_ARGS",
         arg_help="Subcommand and flags forwarded to `code-health`.",
     ),

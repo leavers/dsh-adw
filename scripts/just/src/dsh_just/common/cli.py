@@ -75,18 +75,6 @@ def ruff_cmds(subcommand: str, *extra: str) -> list[list[str]]:
             subcommand,
             *extra,
         ],
-        [
-            "uv",
-            "run",
-            "--project",
-            "scripts/code-health",
-            "--frozen",
-            "ruff",
-            subcommand,
-            *extra,
-            "scripts/code-health/src",
-            "scripts/code-health/tests",
-        ],
     ]
 
 
