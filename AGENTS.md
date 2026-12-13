@@ -37,7 +37,6 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 │   │   ├── smoke/            # pytest suite: the installed app renders its web page
 │   │   ├── smoke-prepare.sh  # interpreter and test dependencies for the suite
 │   │   └── smoke.sh          # install each package on its distribution, run the suite
-│   ├── code-health/      # vendored repository structure checker
 │   ├── just/             # modular justfile definitions and helper scripts (see scripts/just/AGENTS.md)
 │   ├── i18n.sh           # extract and check native catalogs
 │   └── install.sh        # install, uninstall, or purge a release archive under ~/.local

@@ -1,5 +1,0 @@
-[src]
-exclude = ["tests"]
-
-[environment]
-python = ".venv"

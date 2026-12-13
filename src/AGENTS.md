@@ -83,7 +83,7 @@ src/
 
 ## 3. GTK/GObject Coding Standards
 
-Run `just check::health gtk-rules` to verify Zig and Blueprint changes against these rules. See [the GTK rules guide](../scripts/code-health/docs/gtk-rules.md) for rule details, error fixes, and code examples.
+Run `just check::health check gtk-rules` to verify Zig and Blueprint changes against these rules.
 
 - **Class layout and template plumbing**: Every GObject subclass must be an `extern struct` with `parent_instance: Parent` at offset 0, non-`pub` `Private` (with `pub var offset: c_int = 0;`), `const C = template.Common(Self, Private);`, non-`pub` `const private = C.private;`, and `dispose` implemented in `classInit`. Use `gobject.ext.newInstance` for construct properties and initialize actions/signals/runtime children in `init`.
 - **Declarative UI and i18n**: Put static widget trees in `src/ui/*.blp` with `translation-domain "dsh-adw";` and `_()` around user-visible strings (run `just i18n::update` after changes). Wrap final types such as `gtk.Overlay` in `adw.Bin` via `gtk.Buildable.add_child`. Expose state to Blueprint via registered `pub const properties` instead of holding redundant child handles.

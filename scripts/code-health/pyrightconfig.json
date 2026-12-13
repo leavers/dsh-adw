@@ -1,7 +1,0 @@
-{
-  "venvPath": ".",
-  "venv": ".venv",
-  "extraPaths": ["src"],
-  "include": ["src", "tests"],
-  "exclude": ["**/__pycache__"]
-}

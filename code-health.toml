@@ -6,7 +6,6 @@ includes = ["src/**/*.zig"]
 [comment-coverage]
 # Test fixtures are intentionally repetitive and undocumented.
 excludes = [
-  "scripts/code-health/tests/**",
   "scripts/just/tests/**",
   "**/test_*.py",
 ]
@@ -15,7 +14,6 @@ excludes = [
 # The flat src tree holds the application classes and their template helpers.
 max-code-files = 10
 excludes = [
-  "scripts/code-health/src/code_health/checks/gtk_rules",  # One module per rule family.
   "tests/e2e/cases",  # Keep scenarios separate from the runner even with one case.
 ]
 
@@ -40,7 +38,6 @@ excludes = [
   "experiments/",
   "flatpak/.flatpak-builder/",
   "flatpak/build-dir/",
-  "scripts/code-health/.venv/",
   "scripts/just/.venv/",
   "zig-out/",
   "zig-pkg/",
