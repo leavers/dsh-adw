@@ -105,7 +105,9 @@ def generate_name(harness: str, prompt: str) -> str:
 
 
 def choose_harness(harness: str) -> str:
-    """Resolves the agent CLI, auto-detecting when none was requested."""
+    """Resolves the agent CLI: the flag, the local setting, then a probe."""
+    if not harness:
+        harness = os.environ.get("AGENT_HARNESS", "").strip()
     if not harness:
         detected = next((name for name in HARNESSES if shutil.which(name)), "")
         if detected:

@@ -28,7 +28,7 @@ def _add_handler(argv: list[str]) -> int:
         "--harness",
         default="",
         choices=add.HARNESSES,
-        help="Agent CLI to start in the new worktree (default: auto-detect).",
+        help="Agent CLI to start in the new worktree (default: AGENT_HARNESS, then the first CLI found).",
     )
     parser.add_argument(
         "--model",
