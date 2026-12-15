@@ -22,7 +22,8 @@ src/
 │   ├── soup.zig           # libsoup 3 ABI used by the probe and the installer
 │   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig
 ├── preferences/
-│   ├── dialog.zig         # font, header-bar, tray, and startup controls
+│   ├── dialog.zig         # font, header-bar, tray, startup, and permission controls
+│   ├── permission_row.zig # one saved permission row with revoke button
 │   └── settings.zig       # shared GSettings schema and startup values; copies a
 │                          # stale installed schema over itself on start
 ├── share/
@@ -40,7 +41,8 @@ src/
 │   ├── chrome.blp         # toolbar view: header bar, tab row, theme/zoom menu
 │   ├── header-bar.blp     # header bar: window handle, three slots, window controls
 │   ├── init-page.blp      # connection controls and their independent menu
-│   ├── preferences-dialog.blp # one modal page for fonts, header bar, tray, startup
+│   ├── permission-row.blp # row showing one remembered permission and revoke action
+│   ├── preferences-dialog.blp # one modal page for fonts, header bar, tray, startup, permissions
 │   ├── share-dialog.blp   # toggle, network chooser, link row, and QR code
 │   ├── style.css          # custom styles for theme swatches, validation rows, and tab bar
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
@@ -50,6 +52,8 @@ src/
 │   ├── chrome.zig         # toolbar view, tab-view property, auto-hide, popover
 │   ├── context_menu.zig   # right-click menu: editing actions or copy-only
 │   ├── header_bar.zig     # headerbar CSS node with `[start]`/`[mid]`/`[end]` slots
+│   ├── permission_store.zig # per-origin / per-dsh-home permission persistence
+│   ├── permissions.zig    # WebKit permission requests, state queries, notifications
 │   ├── shortcuts_dialog.zig # Adw.ShortcutsDialog built from action names
 │   ├── web_fonts.zig      # applies font preferences to WebKitGTK
 │   ├── web_view.zig       # WebKitGTK wrapper, view.* actions, title-changed signal

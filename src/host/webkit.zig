@@ -1,6 +1,7 @@
 //! Minimal WebKitGTK 6 ABI used by the web view.
 
 const gdk = @import("gdk");
+const glib = @import("glib");
 
 /// Opaque `WebKitNetworkSession` instance.
 pub const NetworkSession = opaque {};
@@ -52,6 +53,8 @@ pub extern fn webkit_web_view_get_title(web_view: *WebView) ?[*:0]const u8;
 pub extern fn webkit_web_view_get_uri(web_view: *WebView) ?[*:0]const u8;
 /// Returns the mutable `WebKitSettings` of a view.
 pub extern fn webkit_web_view_get_settings(web_view: *WebView) *anyopaque;
+/// Enables mock audio/video capture devices for automated tests.
+pub extern fn webkit_settings_set_enable_mock_capture_devices(settings: *anyopaque, enabled: c_int) void;
 /// Converts a point font size into the pixel size WebKit settings expect.
 pub extern fn webkit_settings_font_size_to_pixels(points: c_uint) c_uint;
 
@@ -140,6 +143,14 @@ pub const context_menu_copy: c_int = 14;
 pub extern fn webkit_web_context_get_default() *Context;
 /// Turns spell checking, and the enchant backends behind it, on or off.
 pub extern fn webkit_web_context_set_spell_checking_enabled(context: *Context, enabled: c_int) void;
+/// Exposes a host path (such as the PipeWire socket) inside WebKit's process sandbox.
+pub extern fn webkit_web_context_add_path_to_sandbox(context: *Context, path: [*:0]const u8, read_only: c_int) void;
+/// Seeds initial notification allow/deny origins before launching web processes.
+pub extern fn webkit_web_context_initialize_notification_permissions(
+    context: *Context,
+    allowed_origins: ?*glib.List,
+    disallowed_origins: ?*glib.List,
+) void;
 /// Evaluates `script` in the view's page; the result arrives through `callback`.
 pub extern fn webkit_web_view_evaluate_javascript(web_view: *WebView, script: [*:0]const u8, length: isize, world_name: ?[*:0]const u8, source_uri: ?[*:0]const u8, cancellable: ?*anyopaque, callback: ?AsyncReadyCallback, user_data: ?*anyopaque) void;
 /// Releases the result of `webkit_web_view_evaluate_javascript`.
@@ -177,3 +188,75 @@ pub extern fn webkit_context_menu_item_new_from_stock_action_with_label(action: 
 pub extern fn webkit_navigation_action_get_request(action: *NavigationAction) *URIRequest;
 /// Returns the URI of a WebKit URI request.
 pub extern fn webkit_uri_request_get_uri(request: *URIRequest) [*:0]const u8;
+
+/// Interface implemented by WebKit permission requests.
+pub const PermissionRequest = opaque {};
+/// Permission request for audio, video, or display capture devices.
+pub const UserMediaPermissionRequest = opaque {};
+/// Permission request for reading the clipboard via the Async Clipboard API.
+pub const ClipboardPermissionRequest = opaque {};
+/// Permission request for showing web notifications.
+pub const NotificationPermissionRequest = opaque {};
+/// Query object passed to `query-permission-state`.
+pub const PermissionStateQuery = opaque {};
+/// Serialized web security origin (`scheme`, `host`, `port`).
+pub const SecurityOrigin = opaque {};
+/// Web notification passed to `show-notification`.
+pub const Notification = opaque {};
+
+/// `WEBKIT_PERMISSION_STATE_GRANTED`: feature access is granted.
+pub const permission_state_granted: c_int = 0;
+/// `WEBKIT_PERMISSION_STATE_DENIED`: feature access is denied.
+pub const permission_state_denied: c_int = 1;
+/// `WEBKIT_PERMISSION_STATE_PROMPT`: feature access prompts the user.
+pub const permission_state_prompt: c_int = 2;
+
+/// Returns the GType of `WebKitPermissionRequest`.
+pub extern fn webkit_permission_request_get_type() usize;
+/// Grants a pending permission request.
+pub extern fn webkit_permission_request_allow(request: *PermissionRequest) void;
+/// Denies a pending permission request.
+pub extern fn webkit_permission_request_deny(request: *PermissionRequest) void;
+
+/// Returns the GType of `WebKitUserMediaPermissionRequest`.
+pub extern fn webkit_user_media_permission_request_get_type() usize;
+/// Whether the media request asks for an audio input device (microphone).
+pub extern fn webkit_user_media_permission_is_for_audio_device(request: *UserMediaPermissionRequest) c_int;
+/// Whether the media request asks for a video input device (camera).
+pub extern fn webkit_user_media_permission_is_for_video_device(request: *UserMediaPermissionRequest) c_int;
+/// Whether the media request asks for a display capture device (screen share).
+pub extern fn webkit_user_media_permission_is_for_display_device(request: *UserMediaPermissionRequest) c_int;
+
+/// Returns the GType of `WebKitClipboardPermissionRequest`.
+pub extern fn webkit_clipboard_permission_request_get_type() usize;
+/// Returns the GType of `WebKitNotificationPermissionRequest`.
+pub extern fn webkit_notification_permission_request_get_type() usize;
+
+/// Increments the reference count of a permission state query.
+pub extern fn webkit_permission_state_query_ref(query: *PermissionStateQuery) *PermissionStateQuery;
+/// Decrements the reference count of a permission state query.
+pub extern fn webkit_permission_state_query_unref(query: *PermissionStateQuery) void;
+/// Returns the W3C permission name queried by the page.
+pub extern fn webkit_permission_state_query_get_name(query: *PermissionStateQuery) [*:0]const u8;
+/// Returns the security origin making the permission query.
+pub extern fn webkit_permission_state_query_get_security_origin(query: *PermissionStateQuery) *SecurityOrigin;
+/// Completes a permission state query with a `WebKitPermissionState` value.
+pub extern fn webkit_permission_state_query_finish(query: *PermissionStateQuery, state: c_int) void;
+
+/// Creates a `WebKitSecurityOrigin` for `uri`, or NULL if invalid.
+pub extern fn webkit_security_origin_new_for_uri(uri: [*:0]const u8) ?*SecurityOrigin;
+/// Drops a reference to `origin`.
+pub extern fn webkit_security_origin_unref(origin: *SecurityOrigin) void;
+/// Serializes `origin` into a newly allocated string owned by the caller.
+pub extern fn webkit_security_origin_to_string(origin: *SecurityOrigin) ?[*:0]u8;
+
+/// Returns the numeric identifier of a WebKit notification.
+pub extern fn webkit_notification_get_id(notification: *Notification) u64;
+/// Returns the title of a WebKit notification, if any.
+pub extern fn webkit_notification_get_title(notification: *Notification) ?[*:0]const u8;
+/// Returns the body text of a WebKit notification, if any.
+pub extern fn webkit_notification_get_body(notification: *Notification) ?[*:0]const u8;
+/// Notifies the page that the user clicked on the notification.
+pub extern fn webkit_notification_clicked(notification: *Notification) void;
+/// Requests closing an active WebKit notification.
+pub extern fn webkit_notification_close(notification: *Notification) void;

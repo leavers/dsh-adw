@@ -1,0 +1,23 @@
+using Gtk 4.0;
+using Adw 1;
+translation-domain "dsh-adw";
+
+template $dsh-adw-permission-row: Adw.ActionRow {
+  activatable: false;
+
+  [suffix]
+  Button {
+    icon-name: "edit-delete-symbolic";
+    tooltip-text: _("Revoke Permission");
+    valign: center;
+    clicked => $on_revoke();
+
+    styles [
+      "flat",
+    ]
+
+    accessibility {
+      label: _("Revoke Permission");
+    }
+  }
+}

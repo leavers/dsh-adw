@@ -15,91 +15,131 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/connect/coordinator.zig:398
+#: src/connect/coordinator.zig:461
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr "这个 dsh web 需要 token。请复制带 ?token= 的完整链接再粘贴到这里。"
 
-#: src/connect/coordinator.zig:399
+#: src/connect/coordinator.zig:462
 msgid "That address is not a dsh web server."
 msgstr "该地址不是 dsh web 服务器。"
 
-#: src/connect/coordinator.zig:400
+#: src/connect/coordinator.zig:463
 msgid "That address could not be reached."
 msgstr "无法连接到该地址。"
 
-#: src/connect/coordinator.zig:401
+#: src/connect/coordinator.zig:464
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:402 src/connect/init_page.zig:244
+#: src/connect/coordinator.zig:465 src/connect/init_page.zig:249
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
-#: src/connect/coordinator.zig:403
+#: src/connect/coordinator.zig:466
 msgid "The built-in runtime does not support this processor."
 msgstr "内置运行时暂不支持此处理器。"
 
-#: src/connect/coordinator.zig:404
+#: src/connect/coordinator.zig:467
 msgid "There is no free port between 13080 and 13179."
 msgstr "13080 到 13179 之间没有空闲端口。"
 
-#: src/connect/coordinator.zig:405
+#: src/connect/coordinator.zig:468
 msgid "The dsh web server did not start."
 msgstr "dsh web 服务未能启动。"
 
-#: src/connect/coordinator.zig:406
+#: src/connect/coordinator.zig:469
 msgid "The built-in runtime could not be installed."
 msgstr "内置运行时安装失败。"
 
-#: src/connect/coordinator.zig:407
+#: src/connect/coordinator.zig:470
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "无法读取 ~/.dsh 中的凭据。"
 
-#: src/connect/coordinator.zig:408 src/share/dialog.zig:108
+#: src/connect/coordinator.zig:471 src/share/dialog.zig:108
 #: src/share/dialog.zig:256
 msgid "Not enough memory."
 msgstr "内存不足。"
 
-#: src/connect/init_page.zig:243
+#: src/connect/init_page.zig:248
 msgid "Install dsh to use this option."
 msgstr "安装 dsh 后才能使用该选项。"
 
-#: src/connect/init_page.zig:253
+#: src/connect/init_page.zig:258
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr "接入使用 ~/.dsh 的 dsh web"
 
-#: src/connect/init_page.zig:378
+#: src/connect/init_page.zig:386
 msgid "Locating the Node.js release…"
 msgstr "正在查找 Node.js 版本…"
 
-#: src/connect/init_page.zig:379
+#: src/connect/init_page.zig:387
 msgid "Downloading Node.js…"
 msgstr "正在下载 Node.js…"
 
-#: src/connect/init_page.zig:380
+#: src/connect/init_page.zig:388
 msgid "Unpacking Node.js…"
 msgstr "正在解压 Node.js…"
 
-#: src/connect/init_page.zig:381
+#: src/connect/init_page.zig:389
 msgid "Installing dsh…"
 msgstr "正在安装 dsh…"
 
-#: src/connect/init_page.zig:382
+#: src/connect/init_page.zig:390
 msgid "Finishing the installation…"
 msgstr "正在完成安装…"
 
-#: src/connect/init_page.zig:392
+#: src/connect/init_page.zig:400
 msgid "Preparing the built-in dsh web…"
 msgstr "正在准备内置 dsh web…"
 
-#: src/preferences/dialog.zig:96
+#: src/preferences/dialog.zig:113
 msgid "Settings are unavailable."
 msgstr "无法读取设置。"
 
-#: src/preferences/dialog.zig:182 src/preferences/dialog.zig:196
+#: src/preferences/dialog.zig:199 src/preferences/dialog.zig:213
 msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
+
+#: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
+msgid "Built-in dsh web"
+msgstr "内置 dsh web"
+
+#: src/preferences/permission_row.zig:124
+msgid "Microphone"
+msgstr "麦克风"
+
+#: src/preferences/permission_row.zig:125
+msgid "Camera"
+msgstr "摄像头"
+
+#: src/preferences/permission_row.zig:126
+msgid "Camera and Microphone"
+msgstr "摄像头和麦克风"
+
+#: src/preferences/permission_row.zig:127
+msgid "Screen Sharing"
+msgstr "屏幕共享"
+
+#: src/preferences/permission_row.zig:128
+msgid "Clipboard"
+msgstr "剪贴板"
+
+#: src/preferences/permission_row.zig:129
+msgid "Notifications"
+msgstr "通知"
+
+#: src/preferences/permission_row.zig:132
+msgid "Allowed"
+msgstr "已允许"
+
+#: src/preferences/permission_row.zig:133
+msgid "Denied (Ask Again)"
+msgstr "已拒绝（下次仍询问）"
+
+#: src/preferences/permission_row.zig:134
+msgid "Never Allowed"
+msgstr "拒绝且不再询问"
 
 #: src/share/dialog.zig:251
 msgid "The credentials of the local dsh web could not be read."
@@ -223,6 +263,10 @@ msgstr "设为默认"
 msgid "Open this connection automatically next time"
 msgstr "下次自动使用此连接"
 
+#: src/ui/permission-row.blp:11 src/ui/permission-row.blp:20
+msgid "Revoke Permission"
+msgstr "撤销权限"
+
 #: src/ui/preferences-dialog.blp:6
 msgid "Choose a Font"
 msgstr "选择字体"
@@ -290,6 +334,22 @@ msgstr "需要 ~/.dsh 目录，并在 Flatseal 中允许访问"
 #: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
 msgstr "每次启动时选择"
+
+#: src/ui/preferences-dialog.blp:165
+msgid "Permissions"
+msgstr "权限"
+
+#: src/ui/preferences-dialog.blp:169
+msgid "Clear All"
+msgstr "全部清空"
+
+#: src/ui/preferences-dialog.blp:180
+msgid "No saved site permissions"
+msgstr "暂无已保存的站点权限"
+
+#: src/ui/preferences-dialog.blp:181
+msgid "Site permission decisions will appear here."
+msgstr "在权限弹窗中允许或拒绝的选项会显示在这里。"
 
 #: src/ui/share-dialog.blp:6
 msgid "Share via QR Code"
@@ -389,6 +449,74 @@ msgstr "粘贴"
 msgid "Select All"
 msgstr "全选"
 
+#: src/web/permissions.zig:251
+msgid "DeepSeek Harness"
+msgstr "DeepSeek Harness"
+
+#: src/web/permissions.zig:379
+msgid "Allow _Once"
+msgstr "本次允许(_O)"
+
+#: src/web/permissions.zig:381
+msgid "_Always Allow"
+msgstr "永久允许(_A)"
+
+#: src/web/permissions.zig:383
+msgid "_Deny"
+msgstr "拒绝(_D)"
+
+#: src/web/permissions.zig:385
+msgid "Deny and Do _Not Ask Again"
+msgstr "拒绝且不再询问(_N)"
+
+#: src/web/permissions.zig:609
+msgid "Allow microphone access?"
+msgstr "允许访问麦克风？"
+
+#: src/web/permissions.zig:610
+msgid "{s} wants to use your microphone."
+msgstr "{s} 请求使用麦克风。"
+
+#: src/web/permissions.zig:613
+msgid "Allow camera access?"
+msgstr "允许访问摄像头？"
+
+#: src/web/permissions.zig:614
+msgid "{s} wants to use your camera."
+msgstr "{s} 请求使用摄像头。"
+
+#: src/web/permissions.zig:617
+msgid "Allow camera and microphone access?"
+msgstr "允许访问摄像头和麦克风？"
+
+#: src/web/permissions.zig:618
+msgid "{s} wants to use your camera and microphone."
+msgstr "{s} 请求使用摄像头和麦克风。"
+
+#: src/web/permissions.zig:621
+msgid "Allow screen sharing?"
+msgstr "允许共享屏幕？"
+
+#: src/web/permissions.zig:622
+msgid "{s} wants to share your screen for this request only."
+msgstr "{s} 请求仅在本次共享屏幕。"
+
+#: src/web/permissions.zig:625
+msgid "Allow clipboard reading?"
+msgstr "允许读取剪贴板？"
+
+#: src/web/permissions.zig:626
+msgid "{s} wants to read text and images from your clipboard."
+msgstr "{s} 请求读取剪贴板中的文本和图片。"
+
+#: src/web/permissions.zig:629
+msgid "Allow notifications?"
+msgstr "允许显示通知？"
+
+#: src/web/permissions.zig:630
+msgid "{s} wants to show desktop notifications."
+msgstr "{s} 请求发送桌面通知。"
+
 #: src/web/shortcuts_dialog.zig:26
 msgid "General"
 msgstr "通用"
@@ -437,30 +565,69 @@ msgstr "视图"
 msgid "Enter a valid URL"
 msgstr "请输入有效的 URL"
 
-#: src/window.zig:577
+#: src/window.zig:684
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/window.zig:584
+#: src/window.zig:691
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
 
-#: src/window.zig:636
+#: src/window.zig:743
 msgid "Stop the dsh web you started?"
 msgstr "要停止你启动的 dsh web 吗？"
 
-#: src/window.zig:637
+#: src/window.zig:744
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr "本次会话启动了 dsh web 服务，关闭它会一并停止该服务。"
 
-#: src/window.zig:639
+#: src/window.zig:746
 msgid "_Keep Running"
 msgstr "保持运行(_K)"
 
-#: src/window.zig:640
+#: src/window.zig:747
 msgid "_Stop Server"
 msgstr "停止服务(_S)"
+
+#~ msgid "Microphone — Allowed"
+#~ msgstr "麦克风 — 已允许"
+
+#~ msgid "Microphone — Denied"
+#~ msgstr "麦克风 — 已拒绝"
+
+#~ msgid "Camera — Allowed"
+#~ msgstr "摄像头 — 已允许"
+
+#~ msgid "Camera — Denied"
+#~ msgstr "摄像头 — 已拒绝"
+
+#~ msgid "Screen Sharing — Allowed"
+#~ msgstr "屏幕共享 — 已允许"
+
+#~ msgid "Screen Sharing — Denied"
+#~ msgstr "屏幕共享 — 已拒绝"
+
+#~ msgid "Clipboard — Allowed"
+#~ msgstr "剪贴板 — 已允许"
+
+#~ msgid "Clipboard — Denied"
+#~ msgstr "剪贴板 — 已拒绝"
+
+#~ msgid "Notifications — Allowed"
+#~ msgstr "通知 — 已允许"
+
+#~ msgid "Notifications — Denied"
+#~ msgstr "通知 — 已拒绝"
+
+#~ msgid "Permissions you remember when prompted will appear here."
+#~ msgstr "在权限弹窗中勾选记住后的选项会显示在这里。"
+
+#~ msgid "_Allow"
+#~ msgstr "允许(_A)"
+
+#~ msgid "Remember this decision for this site"
+#~ msgstr "记住该站点的选择"
 
 #~ msgid "Allow ~/.dsh in Flatseal"
 #~ msgstr "请在 Flatseal 中允许 ~/.dsh"

@@ -64,4 +64,69 @@
       <summary>Monospace font description</summary>
     </key>
   </schema>
+
+  <schema id="io.github.leavers.dsh-adw.permissions">
+    <key name="scope-key" type="s">
+      <default>''</default>
+      <summary>Permission scope key</summary>
+      <description>
+        Stable scope identifier, either a normalized scheme://host[:port] origin
+        or a dsh-home:&lt;path&gt; local runtime identifier.
+      </description>
+    </key>
+    <key name="scope-label" type="s">
+      <default>''</default>
+      <summary>Display label for the permission scope</summary>
+    </key>
+    <key name="microphone" type="s">
+      <default>'undecided'</default>
+      <choices>
+        <choice value="undecided"/>
+        <choice value="allow"/>
+        <choice value="deny"/>
+        <choice value="deny-forever"/>
+      </choices>
+      <summary>Saved microphone permission decision</summary>
+    </key>
+    <key name="camera" type="s">
+      <default>'undecided'</default>
+      <choices>
+        <choice value="undecided"/>
+        <choice value="allow"/>
+        <choice value="deny"/>
+        <choice value="deny-forever"/>
+      </choices>
+      <summary>Saved camera permission decision</summary>
+    </key>
+    <key name="screen" type="s">
+      <default>'undecided'</default>
+      <choices>
+        <choice value="undecided"/>
+        <choice value="allow"/>
+        <choice value="deny"/>
+        <choice value="deny-forever"/>
+      </choices>
+      <summary>Saved screen sharing refusal history</summary>
+    </key>
+    <key name="clipboard-read" type="s">
+      <default>'undecided'</default>
+      <choices>
+        <choice value="undecided"/>
+        <choice value="allow"/>
+        <choice value="deny"/>
+        <choice value="deny-forever"/>
+      </choices>
+      <summary>Saved clipboard read permission decision</summary>
+    </key>
+    <key name="notifications" type="s">
+      <default>'undecided'</default>
+      <choices>
+        <choice value="undecided"/>
+        <choice value="allow"/>
+        <choice value="deny"/>
+        <choice value="deny-forever"/>
+      </choices>
+      <summary>Saved desktop notifications permission decision</summary>
+    </key>
+  </schema>
 </schemalist>

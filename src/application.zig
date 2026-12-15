@@ -14,6 +14,8 @@ const share = @import("share/relay.zig");
 const template = @import("host/template.zig");
 const tray = @import("tray.zig");
 const url = @import("connect/url.zig");
+const permissions = @import("web/permissions.zig");
+const permission_store = @import("web/permission_store.zig");
 const Window = @import("window.zig").Window;
 const resources = @import("native_resources");
 
@@ -151,6 +153,12 @@ pub const Application = extern struct {
         }
         gtk.Window.setDefaultIconName(names.app_id);
         addIconResourcePath();
+        if (settings.openSchema(permission_store.schema_id, &permission_store.required_keys)) |schema| {
+            permission_store.setSharedSchema(schema);
+            gio.SettingsSchema.unref(schema);
+        } else |err| {
+            std.debug.print("Cannot open permissions schema: {s}\n", .{@errorName(err)});
+        }
         self.registerActions();
         self.registerAccels();
         const app = gobject.ext.as(gtk.Application, self);
@@ -253,6 +261,20 @@ pub const Application = extern struct {
             .name = "quit",
             .callback = &onQuit,
         });
+        actions.add(Self, self, gobject.ext.as(gio.ActionMap, self), .{
+            .name = "activate-notification",
+            .callback = &onActivateNotification,
+            .parameter_type = "s",
+        });
+    }
+
+    /// Presents the most recent window and notifies WebKit of a notification click.
+    fn onActivateNotification(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        if (private(self).last_window) |window| present(window);
+        if (parameter) |param| {
+            permissions.clickNotification(std.mem.span(glib.Variant.getString(param, null)));
+        }
     }
 
     /// Creates an independent window that asks for its connection, so a second
@@ -385,6 +407,7 @@ pub const Application = extern struct {
             data.tray = null;
             running.stop();
         }
+        permissions.withdrawAll();
         coordinator.release();
         share.release();
         gio.Application.virtual_methods.shutdown.call(Class.parent, self.native());
