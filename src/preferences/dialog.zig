@@ -10,6 +10,9 @@ const settings = @import("settings.zig");
 const user_dsh = @import("../connect/user_dsh.zig");
 const template = @import("../host/template.zig");
 const UrlEntryRow = @import("../widgets/url_entry_row.zig").UrlEntryRow;
+const PermissionRow = @import("permission_row.zig").PermissionRow;
+const permission_store = @import("../web/permission_store.zig");
+const RowTarget = permission_store.Target;
 
 const allocator = std.heap.page_allocator;
 
@@ -47,6 +50,14 @@ pub const PreferencesDialog = extern struct {
         ask: *gtk.CheckButton = undefined,
         /// Label reporting why a choice was rejected.
         status: *gtk.Label = undefined,
+        /// Preferences group listing saved site permissions.
+        permissions_group: *adw.PreferencesGroup = undefined,
+        /// Header button clearing all saved permissions.
+        clear_permissions: *gtk.Button = undefined,
+        /// Empty-state row shown when no permissions are saved.
+        permissions_empty: *adw.ActionRow = undefined,
+        /// Dynamically added permission row widgets owned by `permissions_group`.
+        permission_rows: std.ArrayList(*gtk.Widget) = .empty,
         /// Settings store, absent when the schema could not be opened.
         store: ?settings.Store = null,
         /// Whether radios are being updated from the store instead of the user.
@@ -61,9 +72,10 @@ pub const PreferencesDialog = extern struct {
     /// Loads the template, binds child controls, and installs the callbacks.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         _ = UrlEntryRow.getGObjectType();
+        _ = PermissionRow.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/preferences-dialog.ui");
-        inline for (.{ "manual", "user_dsh", "builtin_dsh", "ask", "status" }) |name| {
+        inline for (.{ "manual", "user_dsh", "builtin_dsh", "ask", "status", "permissions_group", "clear_permissions", "permissions_empty" }) |name| {
             class.bindTemplateChildPrivate(name, .{});
         }
         // `getTemplateChild` only finds children this class bound, so every
@@ -73,12 +85,17 @@ pub const PreferencesDialog = extern struct {
         }
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
         class.bindTemplateCallback("on_url_changed", &onUrlChanged);
+        class.bindTemplateCallback("on_clear_permissions", &onClearPermissions);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
     /// Binds every control to the store and shows the saved startup mode.
     fn init(self: *Self, _: *Class) callconv(.c) void {
         C.initInstance(self);
+        permission_store.shared().addListener(self, &onPermissionsChanged) catch |err| {
+            std.debug.print("Cannot observe permission store: {s}\n", .{@errorName(err)});
+        };
+        self.syncPermissions();
         const data = private(self);
         const custom_fonts = C.templateChild(self, "custom_fonts", adw.ExpanderRow);
         const serif_font = C.templateChild(self, "serif_font", gtk.FontDialogButton);
@@ -203,11 +220,58 @@ pub const PreferencesDialog = extern struct {
         gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, status), @intFromBool(text != null));
     }
 
+    /// Refreshes the Permissions group when the shared store mutates.
+    fn onPermissionsChanged(context: ?*anyopaque) void {
+        const self: *Self = @ptrCast(@alignCast(context.?));
+        self.syncPermissions();
+    }
+
+    /// Clears all saved site permissions.
+    fn onClearPermissions(_: *gtk.Button, self: *Self) callconv(.c) void {
+        _ = self;
+        permission_store.shared().clearAll() catch |err| {
+            std.debug.print("Cannot clear permissions: {s}\n", .{@errorName(err)});
+        };
+    }
+
+    /// Rebuilds the permission rows from the shared permission store.
+    fn syncPermissions(self: *Self) void {
+        const data = private(self);
+        for (data.permission_rows.items) |row| {
+            adw.PreferencesGroup.remove(data.permissions_group, row);
+        }
+        data.permission_rows.clearRetainingCapacity();
+
+        const entries = permission_store.shared().entries.items;
+        data.permission_rows.ensureUnusedCapacity(allocator, entries.len) catch return;
+        for (entries) |entry| {
+            const target: RowTarget = switch (entry.permission) {
+                .microphone => if (hasMatchingDecision(entries, entry.scope_key, .camera, entry.decision))
+                    .camera_and_microphone
+                else
+                    .microphone,
+                .camera => if (hasMatchingDecision(entries, entry.scope_key, .microphone, entry.decision))
+                    continue
+                else
+                    .camera,
+                else => RowTarget.fromPermission(entry.permission),
+            };
+            const row = PermissionRow.new(entry.scope_key, entry.scope_label, target, entry.decision);
+            adw.PreferencesGroup.add(data.permissions_group, row);
+            data.permission_rows.appendAssumeCapacity(row);
+        }
+        const empty = entries.len == 0;
+        gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, data.permissions_empty), @intFromBool(empty));
+        gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, data.clear_permissions), @intFromBool(!empty));
+    }
+
     /// Releases the settings store and chains to the parent.
     fn dispose(self: *Self) callconv(.c) void {
         const data = private(self);
         if (C.beginDispose(self)) {
             data.syncing = true;
+            permission_store.shared().removeListener(self, &onPermissionsChanged);
+            data.permission_rows.deinit(allocator);
             if (data.store) |*store| store.deinit();
             data.store = null;
             C.disposeTemplate(self);
@@ -215,3 +279,18 @@ pub const PreferencesDialog = extern struct {
         C.chainDispose(self);
     }
 };
+
+/// Returns whether `entries` already holds `(scope_key, perm)` with `decision`.
+fn hasMatchingDecision(
+    entries: []const permission_store.Entry,
+    scope_key: []const u8,
+    perm: permission_store.Permission,
+    decision: permission_store.Decision,
+) bool {
+    for (entries) |item| {
+        if (item.permission == perm and item.decision == decision and std.mem.eql(u8, item.scope_key, scope_key)) {
+            return true;
+        }
+    }
+    return false;
+}

@@ -11,10 +11,28 @@ const probe = @import("probe.zig");
 const settings = @import("../preferences/settings.zig");
 const url = @import("url.zig");
 const user_dsh = @import("user_dsh.zig");
+const permission_store = @import("../web/permission_store.zig");
 
 const allocator = std.heap.page_allocator;
 const poll_interval_us: c_ulong = 200_000;
 const spawn_attempts: u32 = 20_000 * 1000 / 200_000;
+
+/// Permission scope metadata attached to a resolved `dsh web` connection.
+pub const PermissionScope = struct {
+    /// Origin on which `scope_key` applies (e.g. `http://127.0.0.1:13080`).
+    origin: [:0]u8,
+    /// Persistent permission key (`dsh-home:<abs_path>`).
+    key: [:0]u8,
+    /// Human-readable label shown in permission dialogs and Preferences.
+    label: [:0]u8,
+
+    /// Frees the scope strings.
+    pub fn deinit(self: PermissionScope) void {
+        allocator.free(self.origin);
+        allocator.free(self.key);
+        allocator.free(self.label);
+    }
+};
 
 /// A resolved connection: where to navigate and which cookie to install first.
 pub const Link = struct {
@@ -24,12 +42,15 @@ pub const Link = struct {
     clean: ?[:0]u8 = null,
     /// Cookie to install before loading `uri`, when the server has no token.
     cookie: ?cookie.Minted = null,
+    /// Local `dsh-home` scope bound to this connection's origin, if any.
+    scope: ?PermissionScope = null,
 
-    /// Frees the URL and cookie.
+    /// Frees the URL, cookie, and scope metadata.
     pub fn deinit(self: Link) void {
         allocator.free(self.uri);
         if (self.clean) |clean| allocator.free(clean);
         if (self.cookie) |minted| minted.deinit(allocator);
+        if (self.scope) |scope| scope.deinit();
     }
 
     /// Returns the `name=value` pair to hand to the web view.
@@ -155,6 +176,7 @@ pub fn manual(raw: []const u8) Failure!Link {
             return .{
                 .uri = try copy(if (parsed.has_token) parsed.full else parsed.clean),
                 .clean = try copy(parsed.clean),
+                .scope = manualScope(parsed),
             };
         },
         .auth_required => return error.AuthenticationRequired,
@@ -216,7 +238,7 @@ pub fn userDsh() Failure!Link {
     if (daemon) |previous| previous.deinit(allocator);
     daemon = spawned;
     rememberDefaultHome(uri);
-    return .{ .uri = uri };
+    return .{ .uri = uri, .scope = defaultHomeScope(uri) };
 }
 
 /// Attaches to a server this application can see without `/proc`: the daemon
@@ -246,12 +268,12 @@ fn attachToVerified(target: [:0]const u8) Failure!?Link {
         // Already authorized: the page loads without a cookie.
         .ok => {
             rememberDefaultHome(target);
-            return .{ .uri = try copy(target) };
+            return .{ .uri = try copy(target), .scope = defaultHomeScope(target) };
         },
         .auth_required => {
             const minted = try mintFromDefaultHome(target);
             rememberDefaultHome(target);
-            return .{ .uri = try copy(target), .cookie = minted };
+            return .{ .uri = try copy(target), .cookie = minted, .scope = defaultHomeScope(target) };
         },
         .not_dsh_web, .offline => return null,
     }
@@ -287,13 +309,17 @@ fn rememberDefaultHome(target: [:0]const u8) void {
 /// from the shared secret, since a running server never reveals its token.
 fn attachTo(instance: user_dsh.Instance) Failure!Link {
     const minted = try mintFromDefaultHome(instance.url);
-    return .{ .uri = try copy(instance.url), .cookie = minted };
+    return .{ .uri = try copy(instance.url), .cookie = minted, .scope = defaultHomeScope(instance.url) };
 }
 
 /// Runs the private runtime, installing it first when it is missing.
 pub fn builtinDsh(reporter: ?builtin_dsh.Reporter) Failure!Link {
     // A second window reuses the running server instead of replacing it.
-    if (server) |running| return .{ .uri = try copy(running.url) };
+    if (server) |running| {
+        const paths = builtin_dsh.runtime(allocator) catch return .{ .uri = try copy(running.url) };
+        defer paths.deinit(allocator);
+        return .{ .uri = try copy(running.url), .scope = builtinScope(running.url, paths.home) };
+    }
     if (!builtin_dsh.isInstalled(allocator)) {
         const report = reporter orelse builtin_dsh.Reporter{ .context = null, .report = &ignoreProgress };
         builtin_dsh.install(allocator, report) catch return error.InstallFailed;
@@ -304,9 +330,46 @@ pub fn builtinDsh(reporter: ?builtin_dsh.Reporter) Failure!Link {
     const running = builtin_dsh.start(allocator, paths, port) catch return error.SpawnFailed;
     if (server) |previous| previous.deinit(allocator);
     server = running;
-    const link = Link{ .uri = try copy(running.url) };
+    const link = Link{ .uri = try copy(running.url), .scope = builtinScope(running.url, paths.home) };
     setOriginForPrivate(paths.home, port);
     return link;
+}
+
+/// Builds a `PermissionScope` for a known `dsh-home` directory and URL.
+fn makeHomeScope(target_uri: []const u8, home_path: []const u8, label: []const u8) ?PermissionScope {
+    return makeHomeScopeFallible(target_uri, home_path, label) catch null;
+}
+
+/// Fallible helper ensuring partial allocations unwind cleanly on OOM.
+fn makeHomeScopeFallible(target_uri: []const u8, home_path: []const u8, label: []const u8) !PermissionScope {
+    const origin_str = (try permission_store.normalizeOrigin(allocator, target_uri)) orelse return error.OutOfMemory;
+    errdefer allocator.free(origin_str);
+    const key = try permission_store.formatHomeKey(allocator, home_path);
+    errdefer allocator.free(key);
+    const label_copy = try allocator.dupeSentinel(u8, label, 0);
+    return .{ .origin = origin_str, .key = key, .label = label_copy };
+}
+
+/// Returns the `~/.dsh` permission scope for `target_uri`.
+fn defaultHomeScope(target_uri: []const u8) ?PermissionScope {
+    const home = user_dsh.defaultHomePath();
+    defer user_dsh.freePath(home);
+    return makeHomeScope(target_uri, home, "dsh");
+}
+
+/// Returns the built-in runtime's permission scope for `target_uri`.
+fn builtinScope(target_uri: []const u8, home_path: []const u8) ?PermissionScope {
+    return makeHomeScope(target_uri, home_path, "Built-in dsh web");
+}
+
+/// Resolves the `DSH_HOME` scope of a manually entered loopback `dsh web` URL.
+fn manualScope(parsed: url.Parsed) ?PermissionScope {
+    if (!isLoopback(parsed.host) or user_dsh.flatpak) return null;
+    const port = portOf(parsed.authority) orelse return null;
+    const resolved_home = (user_dsh.dshHomeForLoopbackPort(allocator, port) catch null) orelse return null;
+    defer allocator.free(resolved_home);
+    const label: []const u8 = if (user_dsh.isDefaultHome(resolved_home)) "dsh" else resolved_home;
+    return makeHomeScope(parsed.clean, resolved_home, label);
 }
 
 /// Remembers the private runtime as the local target a share would forward to.

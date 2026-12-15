@@ -285,8 +285,58 @@ fn readProcessFile(allocator: std.mem.Allocator, pid: []const u8, name: []const 
     return try allocator.dupe(u8, contents[0..length]);
 }
 
+/// Returns whether `home` matches the user's default `~/.dsh` directory.
+pub fn isDefaultHome(home: []const u8) bool {
+    const default_home = defaultHomePath();
+    defer freePath(default_home);
+    return usesDefaultHome(home, default_home);
+}
+
+/// Scans `/proc` for a `dsh web` process listening on `port` and returns its
+/// `DSH_HOME` (or `~/.dsh` when `DSH_HOME` is unset). Returns `null` under
+/// Flatpak or when no matching `dsh web` listener is visible.
+pub fn dshHomeForLoopbackPort(allocator: std.mem.Allocator, port: u16) !?[:0]u8 {
+    if (flatpak or port == 0) return null;
+    const proc = glib.Dir.open("/proc", 0, null) orelse return null;
+    defer glib.Dir.close(proc);
+
+    while (true) {
+        const pid = nextDshWebPid(allocator, proc) orelse break;
+        const matched = try findListeningSocket(allocator, pid, port) orelse continue;
+        allocator.free(matched);
+        const environ = try readProcessFile(allocator, pid, "environ") orelse continue;
+        defer allocator.free(environ);
+        if (dshHomeFrom(environ)) |custom_home| {
+            return try allocator.dupeSentinel(u8, std.mem.trimEnd(u8, custom_home, "/"), 0);
+        }
+        const default_home = defaultHomePath();
+        defer freePath(default_home);
+        return try allocator.dupeSentinel(u8, default_home, 0);
+    }
+    return null;
+}
+
+/// Advances `proc` to the next numeric PID belonging to a `dsh web` process.
+fn nextDshWebPid(allocator: std.mem.Allocator, proc: *glib.Dir) ?[]const u8 {
+    while (true) {
+        const entry = glib.Dir.readName(proc);
+        if (@intFromPtr(entry) == 0) return null;
+        const pid = std.mem.span(entry);
+        if (std.fmt.parseInt(i32, pid, 10) catch null == null) continue;
+        const cmdline = (readProcessFile(allocator, pid, "cmdline") catch return null) orelse continue;
+        defer allocator.free(cmdline);
+        if (isDshWeb(cmdline)) return pid;
+    }
+}
+
 /// Returns the loopback URL of the first listening socket owned by a process.
 fn listenUrl(allocator: std.mem.Allocator, pid: []const u8) !?[:0]u8 {
+    return findListeningSocket(allocator, pid, null);
+}
+
+/// Returns the loopback URL of a listening socket owned by `pid`, optionally
+/// matching `target_port`.
+fn findListeningSocket(allocator: std.mem.Allocator, pid: []const u8, target_port: ?u16) !?[:0]u8 {
     const directory = try std.fmt.allocPrintSentinel(allocator, "/proc/{s}/fd", .{pid}, 0);
     defer allocator.free(directory);
     const dir = glib.Dir.open(directory, 0, null) orelse return null;
@@ -305,15 +355,30 @@ fn listenUrl(allocator: std.mem.Allocator, pid: []const u8) !?[:0]u8 {
         const target = glib.fileReadLink(link_path, null) orelse continue;
         defer glib.free(target);
         const inode = parseSocketInode(std.mem.span(target)) orelse continue;
-        for ([_][]const u8{ "net/tcp", "net/tcp6" }, 0..) |name, index| {
-            if (tables[index] == null) tables[index] = try readProcessFile(allocator, pid, name);
-            const table = tables[index] orelse continue;
-            const local = listenLocal(table, inode) orelse continue;
-            const port = portFromLocal(local) orelse continue;
-            const host = try hostFromLocal(allocator, local);
-            defer allocator.free(host);
-            return try std.fmt.allocPrintSentinel(allocator, "http://{s}:{d}/", .{ host, port }, 0);
+        if (try matchSocketInTables(allocator, pid, inode, &tables, target_port)) |url| return url;
+    }
+    return null;
+}
+
+/// Checks `net/tcp` and `net/tcp6` of `pid` for a listening `inode` matching `target_port`.
+fn matchSocketInTables(
+    allocator: std.mem.Allocator,
+    pid: []const u8,
+    inode: u64,
+    tables: *[2]?[]u8,
+    target_port: ?u16,
+) !?[:0]u8 {
+    for ([_][]const u8{ "net/tcp", "net/tcp6" }, 0..) |name, index| {
+        if (tables[index] == null) tables[index] = try readProcessFile(allocator, pid, name);
+        const table = tables[index] orelse continue;
+        const local = listenLocal(table, inode) orelse continue;
+        const port = portFromLocal(local) orelse continue;
+        if (target_port) |want| {
+            if (port != want) continue;
         }
+        const host = try hostFromLocal(allocator, local);
+        defer allocator.free(host);
+        return try std.fmt.allocPrintSentinel(allocator, "http://{s}:{d}/", .{ host, port }, 0);
     }
     return null;
 }
@@ -340,13 +405,7 @@ pub fn findInstance(allocator: std.mem.Allocator) !?Instance {
     // The binding types the NULL terminator as a valid pointer; /proc is
     // readable but pid entries are numbers, so stop on the first null.
     while (true) {
-        const entry = glib.Dir.readName(proc);
-        if (@intFromPtr(entry) == 0) break;
-        const pid = std.mem.span(entry);
-        if (std.fmt.parseInt(i32, pid, 10) catch null == null) continue;
-        const cmdline = try readProcessFile(allocator, pid, "cmdline") orelse continue;
-        defer allocator.free(cmdline);
-        if (!isDshWeb(cmdline)) continue;
+        const pid = nextDshWebPid(allocator, proc) orelse break;
         const environ = try readProcessFile(allocator, pid, "environ") orelse continue;
         defer allocator.free(environ);
         if (!usesDefaultHome(dshHomeFrom(environ), default_home)) continue;

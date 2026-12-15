@@ -160,6 +160,28 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
           }
         }
       }
+
+      Adw.PreferencesGroup permissions_group {
+        title: _("Permissions");
+
+        [header-suffix]
+        Button clear_permissions {
+          label: _("Clear All");
+          valign: center;
+          sensitive: false;
+          clicked => $on_clear_permissions();
+
+          styles [
+            "flat",
+          ]
+        }
+
+        Adw.ActionRow permissions_empty {
+          title: _("No saved site permissions");
+          subtitle: _("Site permission decisions will appear here.");
+          activatable: false;
+        }
+      }
     };
   };
 }

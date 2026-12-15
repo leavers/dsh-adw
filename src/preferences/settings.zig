@@ -21,12 +21,46 @@ pub const mono_font = "monospace-font";
 /// Every key the schema must carry; an installed copy can be older than the app.
 const required_keys = [_][:0]const u8{ key_mode, key_manual_url, key_remember, hide_header_bar, system_tray, custom_fonts, serif_font, sans_font, mono_font };
 
-/// Returns whether the schema carries every key this version reads.
-fn schemaHasKeys(schema: *gio.SettingsSchema) bool {
-    inline for (required_keys) |key| {
+/// Returns whether `schema` carries every key in `keys`.
+fn schemaHasAllKeys(schema: *gio.SettingsSchema, keys: []const [:0]const u8) bool {
+    for (keys) |key| {
         if (gio.SettingsSchema.hasKey(schema, key) == 0) return false;
     }
     return true;
+}
+
+/// Returns whether the main schema carries every key this version reads.
+fn schemaHasKeys(schema: *gio.SettingsSchema) bool {
+    return schemaHasAllKeys(schema, &required_keys);
+}
+
+/// Opens `schema_id` from the default schema source, installing the bundled
+/// schema under `XDG_DATA_HOME` when missing or lacking any `keys`.
+/// Caller owns the returned `SettingsSchema` reference.
+pub fn openSchema(schema_id: [*:0]const u8, keys: []const [:0]const u8) !*gio.SettingsSchema {
+    const default_source = gio.SettingsSchemaSource.getDefault();
+    const system = if (default_source) |source| gio.SettingsSchemaSource.lookup(source, schema_id, 1) else null;
+    if (system) |schema| {
+        if (schemaHasAllKeys(schema, keys)) return schema;
+        installSchema();
+    }
+    if (lookupInstalledSchema(default_source, schema_id)) |local| {
+        if (system) |schema| gio.SettingsSchema.unref(schema);
+        return local;
+    } else |err| {
+        if (system) |schema| return schema;
+        return err;
+    }
+}
+
+/// Looks up `schema_id` in the schema directory next to `/proc/self/exe`.
+fn lookupInstalledSchema(parent: ?*gio.SettingsSchemaSource, schema_id: [*:0]const u8) !*gio.SettingsSchema {
+    const directory = try installedSchemaDirectory();
+    defer std.heap.page_allocator.free(directory);
+    const source = gio.SettingsSchemaSource.newFromDirectory(directory, parent, 0, null) orelse
+        return error.MissingSchemaSource;
+    defer gio.SettingsSchemaSource.unref(source);
+    return gio.SettingsSchemaSource.lookup(source, schema_id, 0) orelse return error.MissingSchema;
 }
 
 /// How dsh-adw connects to a `dsh web` instance at startup.
@@ -74,27 +108,7 @@ pub const Store = struct {
 
     /// Reads the system schema and installs the bundled copy when it is older.
     pub fn open() !Store {
-        const default_source = gio.SettingsSchemaSource.getDefault();
-        const system = if (default_source) |source| gio.SettingsSchemaSource.lookup(source, names.app_id, 1) else null;
-        defer if (system) |schema| gio.SettingsSchema.unref(schema);
-        if (system) |schema| {
-            if (schemaHasKeys(schema)) return fromSchema(schema);
-            installSchema();
-        }
-        if (openInstalled(default_source)) |local| return local else |err| {
-            if (system) |schema| return fromSchema(schema);
-            return err;
-        }
-    }
-
-    /// Opens the schema installed next to the executable.
-    fn openInstalled(parent: ?*gio.SettingsSchemaSource) !Store {
-        const directory = try installedSchemaDirectory();
-        defer std.heap.page_allocator.free(directory);
-        const source = gio.SettingsSchemaSource.newFromDirectory(directory, parent, 0, null) orelse
-            return error.MissingSchemaSource;
-        defer gio.SettingsSchemaSource.unref(source);
-        const schema = gio.SettingsSchemaSource.lookup(source, names.app_id, 0) orelse return error.MissingSchema;
+        const schema = try openSchema(names.app_id, &required_keys);
         defer gio.SettingsSchema.unref(schema);
         return fromSchema(schema);
     }

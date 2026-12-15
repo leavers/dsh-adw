@@ -15,92 +15,132 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/connect/coordinator.zig:398
+#: src/connect/coordinator.zig:461
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 
-#: src/connect/coordinator.zig:399
+#: src/connect/coordinator.zig:462
 msgid "That address is not a dsh web server."
 msgstr "That address is not a dsh web server."
 
-#: src/connect/coordinator.zig:400
+#: src/connect/coordinator.zig:463
 msgid "That address could not be reached."
 msgstr "That address could not be reached."
 
-#: src/connect/coordinator.zig:401
+#: src/connect/coordinator.zig:464
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
-#: src/connect/coordinator.zig:402 src/connect/init_page.zig:244
+#: src/connect/coordinator.zig:465 src/connect/init_page.zig:249
 msgid "There is no ~/.dsh directory yet."
 msgstr "There is no ~/.dsh directory yet."
 
-#: src/connect/coordinator.zig:403
+#: src/connect/coordinator.zig:466
 msgid "The built-in runtime does not support this processor."
 msgstr "The built-in runtime does not support this processor."
 
-#: src/connect/coordinator.zig:404
+#: src/connect/coordinator.zig:467
 msgid "There is no free port between 13080 and 13179."
 msgstr "There is no free port between 13080 and 13179."
 
-#: src/connect/coordinator.zig:405
+#: src/connect/coordinator.zig:468
 msgid "The dsh web server did not start."
 msgstr "The dsh web server did not start."
 
-#: src/connect/coordinator.zig:406
+#: src/connect/coordinator.zig:469
 msgid "The built-in runtime could not be installed."
 msgstr "The built-in runtime could not be installed."
 
-#: src/connect/coordinator.zig:407
+#: src/connect/coordinator.zig:470
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "The credentials in ~/.dsh could not be read."
 
-#: src/connect/coordinator.zig:408 src/share/dialog.zig:108
+#: src/connect/coordinator.zig:471 src/share/dialog.zig:108
 #: src/share/dialog.zig:256
 msgid "Not enough memory."
 msgstr "Not enough memory."
 
-#: src/connect/init_page.zig:243
+#: src/connect/init_page.zig:248
 msgid "Install dsh to use this option."
 msgstr "Install dsh to use this option."
 
-#: src/connect/init_page.zig:253
+#: src/connect/init_page.zig:258
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr "Attach to the dsh web that uses ~/.dsh"
 
-#: src/connect/init_page.zig:378
+#: src/connect/init_page.zig:386
 msgid "Locating the Node.js release…"
 msgstr "Locating the Node.js release…"
 
-#: src/connect/init_page.zig:379
+#: src/connect/init_page.zig:387
 msgid "Downloading Node.js…"
 msgstr "Downloading Node.js…"
 
-#: src/connect/init_page.zig:380
+#: src/connect/init_page.zig:388
 msgid "Unpacking Node.js…"
 msgstr "Unpacking Node.js…"
 
-#: src/connect/init_page.zig:381
+#: src/connect/init_page.zig:389
 msgid "Installing dsh…"
 msgstr "Installing dsh…"
 
-#: src/connect/init_page.zig:382
+#: src/connect/init_page.zig:390
 msgid "Finishing the installation…"
 msgstr "Finishing the installation…"
 
-#: src/connect/init_page.zig:392
+#: src/connect/init_page.zig:400
 msgid "Preparing the built-in dsh web…"
 msgstr "Preparing the built-in dsh web…"
 
-#: src/preferences/dialog.zig:96
+#: src/preferences/dialog.zig:113
 msgid "Settings are unavailable."
 msgstr "Settings are unavailable."
 
-#: src/preferences/dialog.zig:182 src/preferences/dialog.zig:196
+#: src/preferences/dialog.zig:199 src/preferences/dialog.zig:213
 msgid "Could not save the startup settings."
 msgstr "Could not save the startup settings."
+
+#: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
+msgid "Built-in dsh web"
+msgstr "Built-in dsh web"
+
+#: src/preferences/permission_row.zig:124
+msgid "Microphone"
+msgstr "Microphone"
+
+#: src/preferences/permission_row.zig:125
+msgid "Camera"
+msgstr "Camera"
+
+#: src/preferences/permission_row.zig:126
+msgid "Camera and Microphone"
+msgstr "Camera and Microphone"
+
+#: src/preferences/permission_row.zig:127
+msgid "Screen Sharing"
+msgstr "Screen Sharing"
+
+#: src/preferences/permission_row.zig:128
+msgid "Clipboard"
+msgstr "Clipboard"
+
+#: src/preferences/permission_row.zig:129
+msgid "Notifications"
+msgstr "Notifications"
+
+#: src/preferences/permission_row.zig:132
+msgid "Allowed"
+msgstr "Allowed"
+
+#: src/preferences/permission_row.zig:133
+msgid "Denied (Ask Again)"
+msgstr "Denied (Ask Again)"
+
+#: src/preferences/permission_row.zig:134
+msgid "Never Allowed"
+msgstr "Never Allowed"
 
 #: src/share/dialog.zig:251
 msgid "The credentials of the local dsh web could not be read."
@@ -224,6 +264,10 @@ msgstr "Set as Default"
 msgid "Open this connection automatically next time"
 msgstr "Open this connection automatically next time"
 
+#: src/ui/permission-row.blp:11 src/ui/permission-row.blp:20
+msgid "Revoke Permission"
+msgstr "Revoke Permission"
+
 #: src/ui/preferences-dialog.blp:6
 msgid "Choose a Font"
 msgstr "Choose a Font"
@@ -291,6 +335,22 @@ msgstr "Needs ~/.dsh, and access to it in Flatseal"
 #: src/ui/preferences-dialog.blp:152
 msgid "Ask Every Time"
 msgstr "Ask Every Time"
+
+#: src/ui/preferences-dialog.blp:165
+msgid "Permissions"
+msgstr "Permissions"
+
+#: src/ui/preferences-dialog.blp:169
+msgid "Clear All"
+msgstr "Clear All"
+
+#: src/ui/preferences-dialog.blp:180
+msgid "No saved site permissions"
+msgstr "No saved site permissions"
+
+#: src/ui/preferences-dialog.blp:181
+msgid "Site permission decisions will appear here."
+msgstr "Site permission decisions will appear here."
 
 #: src/ui/share-dialog.blp:6
 msgid "Share via QR Code"
@@ -392,6 +452,74 @@ msgstr "Paste"
 msgid "Select All"
 msgstr "Select All"
 
+#: src/web/permissions.zig:251
+msgid "DeepSeek Harness"
+msgstr "DeepSeek Harness"
+
+#: src/web/permissions.zig:379
+msgid "Allow _Once"
+msgstr "Allow _Once"
+
+#: src/web/permissions.zig:381
+msgid "_Always Allow"
+msgstr "_Always Allow"
+
+#: src/web/permissions.zig:383
+msgid "_Deny"
+msgstr "_Deny"
+
+#: src/web/permissions.zig:385
+msgid "Deny and Do _Not Ask Again"
+msgstr "Deny and Do _Not Ask Again"
+
+#: src/web/permissions.zig:609
+msgid "Allow microphone access?"
+msgstr "Allow microphone access?"
+
+#: src/web/permissions.zig:610
+msgid "{s} wants to use your microphone."
+msgstr "{s} wants to use your microphone."
+
+#: src/web/permissions.zig:613
+msgid "Allow camera access?"
+msgstr "Allow camera access?"
+
+#: src/web/permissions.zig:614
+msgid "{s} wants to use your camera."
+msgstr "{s} wants to use your camera."
+
+#: src/web/permissions.zig:617
+msgid "Allow camera and microphone access?"
+msgstr "Allow camera and microphone access?"
+
+#: src/web/permissions.zig:618
+msgid "{s} wants to use your camera and microphone."
+msgstr "{s} wants to use your camera and microphone."
+
+#: src/web/permissions.zig:621
+msgid "Allow screen sharing?"
+msgstr "Allow screen sharing?"
+
+#: src/web/permissions.zig:622
+msgid "{s} wants to share your screen for this request only."
+msgstr "{s} wants to share your screen for this request only."
+
+#: src/web/permissions.zig:625
+msgid "Allow clipboard reading?"
+msgstr "Allow clipboard reading?"
+
+#: src/web/permissions.zig:626
+msgid "{s} wants to read text and images from your clipboard."
+msgstr "{s} wants to read text and images from your clipboard."
+
+#: src/web/permissions.zig:629
+msgid "Allow notifications?"
+msgstr "Allow notifications?"
+
+#: src/web/permissions.zig:630
+msgid "{s} wants to show desktop notifications."
+msgstr "{s} wants to show desktop notifications."
+
 #: src/web/shortcuts_dialog.zig:26
 msgid "General"
 msgstr "General"
@@ -440,31 +568,70 @@ msgstr "View"
 msgid "Enter a valid URL"
 msgstr "Enter a valid URL"
 
-#: src/window.zig:577
+#: src/window.zig:684
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "DeepSeek Harness wrapped with libadwaita."
 
-#: src/window.zig:584
+#: src/window.zig:691
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 
-#: src/window.zig:636
+#: src/window.zig:743
 msgid "Stop the dsh web you started?"
 msgstr "Stop the dsh web you started?"
 
-#: src/window.zig:637
+#: src/window.zig:744
 msgid ""
 "This session started a dsh web server. Closing it also stops the server."
 msgstr ""
 "This session started a dsh web server. Closing it also stops the server."
 
-#: src/window.zig:639
+#: src/window.zig:746
 msgid "_Keep Running"
 msgstr "_Keep Running"
 
-#: src/window.zig:640
+#: src/window.zig:747
 msgid "_Stop Server"
 msgstr "_Stop Server"
+
+#~ msgid "Microphone — Allowed"
+#~ msgstr "Microphone — Allowed"
+
+#~ msgid "Microphone — Denied"
+#~ msgstr "Microphone — Denied"
+
+#~ msgid "Camera — Allowed"
+#~ msgstr "Camera — Allowed"
+
+#~ msgid "Camera — Denied"
+#~ msgstr "Camera — Denied"
+
+#~ msgid "Screen Sharing — Allowed"
+#~ msgstr "Screen Sharing — Allowed"
+
+#~ msgid "Screen Sharing — Denied"
+#~ msgstr "Screen Sharing — Denied"
+
+#~ msgid "Clipboard — Allowed"
+#~ msgstr "Clipboard — Allowed"
+
+#~ msgid "Clipboard — Denied"
+#~ msgstr "Clipboard — Denied"
+
+#~ msgid "Notifications — Allowed"
+#~ msgstr "Notifications — Allowed"
+
+#~ msgid "Notifications — Denied"
+#~ msgstr "Notifications — Denied"
+
+#~ msgid "Permissions you remember when prompted will appear here."
+#~ msgstr "Permissions you remember when prompted will appear here."
+
+#~ msgid "_Allow"
+#~ msgstr "_Allow"
+
+#~ msgid "Remember this decision for this site"
+#~ msgstr "Remember this decision for this site"
 
 #~ msgid "Allow ~/.dsh in Flatseal"
 #~ msgstr "Allow ~/.dsh in Flatseal"

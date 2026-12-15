@@ -12,6 +12,7 @@ const menu = @import("menu.zig");
 const zoom = @import("zoom.zig");
 const settings = @import("../preferences/settings.zig");
 const web_fonts = @import("web_fonts.zig");
+const permissions = @import("permissions.zig");
 const allocator = std.heap.page_allocator;
 
 /// Wrapper around `WebKitWebView` exposing navigation actions and title updates.
@@ -29,6 +30,8 @@ pub const WebView = extern struct {
     const Private = struct {
         /// Settings handle watched for font changes while the view is alive.
         font_store: ?settings.Store = null,
+        /// Permission prompt queue and notification bridge for this view.
+        permissions: ?*permissions.Controller = null,
         /// Guard preventing duplicate cleanup during GObject disposal.
         disposed: bool = false,
         /// The `view` action group, borrowed from the widget that holds it.
@@ -84,13 +87,22 @@ pub const WebView = extern struct {
             .default = null,
             .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getCurrentUri }),
         });
+        /// Bound `dsh-home` scope serialized as `origin\nkey\nlabel`, if any.
+        pub const @"permission-scope" = gobject.ext.defineProperty("permission-scope", Self, ?[:0]const u8, .{
+            .default = null,
+            .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getPermissionScope }),
+        });
     };
 
     /// Registers the title signal and dispose hook.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         signals.title_changed.impl.register(.{});
-        gobject.ext.registerProperties(class, &.{ properties.@"zoom-percent", properties.@"current-uri" });
+        gobject.ext.registerProperties(class, &.{
+            properties.@"zoom-percent",
+            properties.@"current-uri",
+            properties.@"permission-scope",
+        });
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
 
@@ -114,6 +126,7 @@ pub const WebView = extern struct {
 
     /// Creates the WebKit view and its view-scoped actions.
     fn setup(self: *Self) !void {
+        configureWebContext();
         const object = gobject.Object.new(
             webkit.webkit_web_view_get_type(),
             "network-session",
@@ -122,12 +135,18 @@ pub const WebView = extern struct {
         );
 
         const web_widget: *gtk.Widget = @ptrCast(@alignCast(object));
+        const data = private(self);
         gtk.Widget.setHexpand(web_widget, 1);
         gtk.Widget.setVexpand(web_widget, 1);
         const web_view: *webkit.WebView = @ptrCast(@alignCast(object));
-        // Spell checking needs an enchant backend Linux does not guarantee, and
-        // every backend WebKit cannot load is a warning the first time a menu opens.
-        webkit.webkit_web_context_set_spell_checking_enabled(webkit.webkit_web_context_get_default(), 0);
+        if (glib.getenv("DSH_TEST_MOCK_MEDIA")) |value| {
+            if (std.mem.eql(u8, std.mem.span(value), "1")) {
+                webkit.webkit_settings_set_enable_mock_capture_devices(
+                    webkit.webkit_web_view_get_settings(web_view),
+                    1,
+                );
+            }
+        }
         // Make the webview tranparent so as to let the window's theme show through until the page paints its own background.
         webkit.webkit_web_view_set_background_color(web_view, &.{ .f_red = 0, .f_green = 0, .f_blue = 0, .f_alpha = 0 });
         // The Harness paints `body` white until its theme tokens arrive; take the canvas over
@@ -143,10 +162,14 @@ pub const WebView = extern struct {
         webkit.webkit_user_style_sheet_unref(sheet);
         adw.Bin.setChild(gobject.ext.as(adw.Bin, self), web_widget);
         self.watchFonts();
+        data.permissions = permissions.Controller.create(self.widget()) catch null;
 
-        _ = gobject.signalConnectData(object, "create", @ptrCast(&onCreate), self, null, .{});
-        _ = gobject.signalConnectData(object, "context-menu", @ptrCast(&onContextMenu), self, null, .{});
-        _ = gobject.signalConnectData(object, "notify::title", @ptrCast(&onTitle), self, null, .{});
+        _ = gobject.signalConnectObject(@ptrCast(object), "create", @ptrCast(&onCreate), C.as(self, gobject.Object), .{});
+        _ = gobject.signalConnectObject(@ptrCast(object), "context-menu", @ptrCast(&onContextMenu), C.as(self, gobject.Object), .{});
+        _ = gobject.signalConnectObject(@ptrCast(object), "permission-request", @ptrCast(&onPermissionRequest), C.as(self, gobject.Object), .{});
+        _ = gobject.signalConnectObject(@ptrCast(object), "query-permission-state", @ptrCast(&onQueryPermissionState), C.as(self, gobject.Object), .{});
+        _ = gobject.signalConnectObject(@ptrCast(object), "show-notification", @ptrCast(&onShowNotification), C.as(self, gobject.Object), .{});
+        _ = gobject.signalConnectObject(@ptrCast(object), "notify::title", @ptrCast(&onTitle), C.as(self, gobject.Object), .{});
         _ = gobject.signalConnectObject(@ptrCast(object), "notify::zoom-level", @ptrCast(&onZoomLevel), C.as(self, gobject.Object), .{});
 
         const scroll = gtk.EventControllerScroll.new(.{ .vertical = true, .discrete = true });
@@ -211,6 +234,11 @@ pub const WebView = extern struct {
             .callback = &onLoad,
             .parameter_type = "(ss)",
         });
+        actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
+            .name = "set-scope",
+            .callback = &onSetScope,
+            .parameter_type = "(sss)",
+        });
         inline for (@typeInfo(menu.Action).@"enum".field_names) |name| {
             const entry = @field(menu.Action, name);
             actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
@@ -235,7 +263,53 @@ pub const WebView = extern struct {
     /// One session for the whole process, so a tab opened from another tab
     /// reuses its cookies instead of handshaking again. Never released: the
     /// app owns it for its lifetime, like the tray flag in `src/tray.zig`.
+    /// Process-wide WebKit network session reused across views.
     var shared_session: ?*webkit.NetworkSession = null;
+    /// Guards one-time configuration of the default WebKit context.
+    var context_configured: bool = false;
+
+    /// Configures the default `WebKitWebContext` once before spawning a web process.
+    fn configureWebContext() void {
+        if (context_configured) return;
+        context_configured = true;
+        const context = webkit.webkit_web_context_get_default();
+        // Spell checking needs an enchant backend Linux does not guarantee, and
+        // every backend WebKit cannot load is a warning the first time a menu opens.
+        webkit.webkit_web_context_set_spell_checking_enabled(context, 0);
+        _ = gobject.signalConnectData(
+            @ptrCast(@alignCast(context)),
+            "initialize-notification-permissions",
+            @ptrCast(&onInitializeNotificationPermissions),
+            null,
+            null,
+            .{},
+        );
+
+        // WebKit's Bubblewrap sandbox hides `$XDG_RUNTIME_DIR/pipewire-0`, so
+        // GStreamer's `pipewiredeviceprovider` fails on audio initialization and
+        // cannot fall back if WebKit's 10ms Camera portal query times out.
+        const runtime_dir = if (glib.getenv("PIPEWIRE_RUNTIME_DIR")) |dir|
+            std.mem.span(dir)
+        else
+            std.mem.span(glib.getUserRuntimeDir());
+        if (runtime_dir.len > 0) {
+            if (std.fmt.allocPrintSentinel(allocator, "{s}/pipewire-0", .{runtime_dir}, 0)) |pw_socket| {
+                defer allocator.free(pw_socket);
+                if (glib.fileTest(pw_socket, .{ .exists = true }) != 0) {
+                    webkit.webkit_web_context_add_path_to_sandbox(context, pw_socket, 1);
+                }
+            } else |_| {}
+        }
+        const system_pw = "/run/pipewire/pipewire-0";
+        if (glib.fileTest(system_pw, .{ .exists = true }) != 0) {
+            webkit.webkit_web_context_add_path_to_sandbox(context, system_pw, 1);
+        }
+    }
+
+    /// Seeds saved notification decisions whenever WebKit launches a web process.
+    fn onInitializeNotificationPermissions(context: *webkit.Context, _: ?*anyopaque) callconv(.c) void {
+        permissions.initializeNotificationPermissions(context);
+    }
 
     /// Returns the process-wide session, creating it and its cookie store once.
     fn sharedSession() !*webkit.NetworkSession {
@@ -323,9 +397,32 @@ pub const WebView = extern struct {
         return std.mem.span(uri);
     }
 
+    /// Returns the bound `dsh-home` scope encoded as `origin\nkey\nlabel`, if any.
+    fn getPermissionScope(self: *Self) ?[:0]const u8 {
+        const controller = private(self).permissions orelse return null;
+        return controller.serializedScope();
+    }
+
     /// Republishes the engine's zoom level as the `zoom-percent` property.
     fn onZoomLevel(_: *gobject.Object, _: *gobject.ParamSpec, self: *Self) callconv(.c) void {
         C.as(self, gobject.Object).notify("zoom-percent");
+    }
+
+    /// Binds a local `dsh-home` permission scope `(origin, key, label)` to this view.
+    fn onSetScope(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const controller = private(self).permissions orelse return;
+        const origin_v = glib.Variant.getChildValue(parameter.?, 0);
+        defer glib.Variant.unref(origin_v);
+        const key_v = glib.Variant.getChildValue(parameter.?, 1);
+        defer glib.Variant.unref(key_v);
+        const label_v = glib.Variant.getChildValue(parameter.?, 2);
+        defer glib.Variant.unref(label_v);
+        controller.setScope(
+            std.mem.span(glib.Variant.getString(origin_v, null)),
+            std.mem.span(glib.Variant.getString(key_v, null)),
+            std.mem.span(glib.Variant.getString(label_v, null)),
+        );
     }
 
     /// Loads a URI received from the load-uri action.
@@ -431,6 +528,45 @@ pub const WebView = extern struct {
         return context_menu.populate(view, web_menu, result, group);
     }
 
+    /// Prompts or resolves WebKit permission requests through the controller.
+    fn onPermissionRequest(
+        view: *webkit.WebView,
+        request: ?*webkit.PermissionRequest,
+        data: ?*anyopaque,
+    ) callconv(.c) c_int {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const req = request orelse return 0;
+        const controller = private(self).permissions orelse {
+            webkit.webkit_permission_request_deny(req);
+            return 1;
+        };
+        return controller.handlePermissionRequest(view, req);
+    }
+
+    /// Answers `navigator.permissions.query()` from the saved permission store.
+    fn onQueryPermissionState(
+        _: *webkit.WebView,
+        query: ?*webkit.PermissionStateQuery,
+        data: ?*anyopaque,
+    ) callconv(.c) c_int {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const q = query orelse return 0;
+        const controller = private(self).permissions orelse return 0;
+        return controller.handleQueryPermissionState(q);
+    }
+
+    /// Forwards web notifications to `GNotification`.
+    fn onShowNotification(
+        _: *webkit.WebView,
+        notification: ?*webkit.Notification,
+        data: ?*anyopaque,
+    ) callconv(.c) c_int {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const notif = notification orelse return 0;
+        const controller = private(self).permissions orelse return 0;
+        return controller.handleShowNotification(notif);
+    }
+
     /// Emits title-changed with the current document title.
     fn onTitle(_: *webkit.WebView, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
@@ -443,6 +579,8 @@ pub const WebView = extern struct {
     fn dispose(self: *Self) callconv(.c) void {
         if (C.beginDispose(self)) {
             const data = private(self);
+            if (data.permissions) |controller| controller.dispose();
+            data.permissions = null;
             if (data.font_store) |*store| store.deinit();
             data.action_group = null;
             adw.Bin.setChild(C.as(self, adw.Bin), null);

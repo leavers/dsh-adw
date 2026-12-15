@@ -9,6 +9,7 @@ const blueprint_names = [_][]const u8{
     "init-page",
     "url-entry-row",
     "preferences-dialog",
+    "permission-row",
     "share-dialog",
 };
 
@@ -96,8 +97,8 @@ fn addNativeResources(b: *std.Build) std.Build.LazyPath {
 }
 
 /// Compiles the GSettings schema into the install prefix so `zig-out` runs
-/// resolve it without a system-wide install.
-fn addSchema(b: *std.Build) void {
+/// resolve it without a system-wide install, and returns its directory.
+fn addSchema(b: *std.Build) std.Build.LazyPath {
     const files = b.addWriteFiles();
     const source = files.addCopyFile(b.path(b.fmt("data/{s}.gschema.xml", .{names.app_id})), b.fmt("{s}.gschema.xml", .{names.app_id}));
     const directory = source.dirname();
@@ -114,6 +115,7 @@ fn addSchema(b: *std.Build) void {
         .{ .custom = "share/glib-2.0/schemas" },
         b.fmt("{s}.gschema.xml", .{names.app_id}),
     ).step);
+    return compiled;
 }
 
 /// Installs the native catalogs. Both are explicit: LANGUAGE=en:zh_CN otherwise
@@ -173,6 +175,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     webkit.addImport("gdk", gobject.module("gdk4"));
+    webkit.addImport("glib", gobject.module("glib2"));
     const soup = b.createModule(.{
         .root_source_file = b.path("src/host/soup.zig"),
         .target = target,
@@ -203,7 +206,7 @@ pub fn build(b: *std.Build) void {
     b.getInstallStep().dependOn(&install_exe.step);
 
     addDesktopFiles(b);
-    addSchema(b);
+    const compiled_schemas = addSchema(b);
     addTranslations(b);
 
     const run = b.addRunFile(.{ .relative = .{ .base = .install_bin, .sub_path = "dsh-adw" } });
@@ -211,28 +214,66 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run dsh-adw").dependOn(&run.step);
 
     const test_step = b.step("test", "Run unit tests");
-    for ([_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig", "src/web/menu.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/share/relay.zig" }) |root| {
-        const test_module = b.createModule(.{
-            .root_source_file = b.path(root),
+    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/share/relay.zig" };
+    for (test_roots) |root| {
+        addUnitTest(b, test_step, root, .{
             .target = target,
             .optimize = optimize,
+            .gobject = gobject,
+            .zio = zio,
+            .soup = soup,
+            .build_options = build_options,
+            .compiled_schemas = compiled_schemas,
         });
-        addGObjectImports(test_module, gobject);
-        test_module.addImport("zio", zio.module("zio"));
-        test_module.addImport("soup_abi", soup);
-        test_module.addOptions("build_options", build_options);
-        const tests = b.addTest(.{ .root_module = test_module });
-        test_step.dependOn(&b.addRunArtifact(tests).step);
-        if (std.mem.eql(u8, root, "src/connect/builtin_dsh.zig")) {
-            // The installer writes outside Zig's cache, to the requested XDG_DATA_HOME.
-            const install = std.Build.Step.Run.create(b, "install the built-in dsh runtime");
-            install.addArtifactArg(tests);
-            install.setEnvironmentVariable("DSH_TEST_INSTALL", "1");
-            // It writes into the caller's XDG_DATA_HOME, not into Zig's cache,
-            // so a cached run must not skip it: a fresh HOME would find nothing.
-            install.has_side_effects = true;
-            install.stdio = .inherit;
-            b.step("e2e-runtime", "Prepare the built-in runtime in XDG_DATA_HOME").dependOn(&install.step);
-        }
+    }
+}
+
+/// Dependencies shared across standalone Zig unit test binaries.
+const TestDeps = struct {
+    /// Cross/native compilation target.
+    target: std.Build.ResolvedTarget,
+    /// Build optimization mode.
+    optimize: std.builtin.OptimizeMode,
+    /// Zig-GObject bindings dependency.
+    gobject: *std.Build.Dependency,
+    /// Async runtime module dependency.
+    zio: *std.Build.Dependency,
+    /// libsoup ABI bridge module.
+    soup: *std.Build.Module,
+    /// Shared compile-time build options.
+    build_options: *std.Build.Step.Options,
+    /// Directory containing compiled GSettings schemas for tests.
+    compiled_schemas: std.Build.LazyPath,
+};
+
+/// Registers one unit test binary and optional `e2e-runtime` / schema fixtures.
+fn addUnitTest(b: *std.Build, test_step: *std.Build.Step, root: []const u8, deps: TestDeps) void {
+    const test_module = b.createModule(.{
+        .root_source_file = b.path(root),
+        .target = deps.target,
+        .optimize = deps.optimize,
+    });
+    addGObjectImports(test_module, deps.gobject);
+    test_module.addImport("zio", deps.zio.module("zio"));
+    test_module.addImport("soup_abi", deps.soup);
+    test_module.addOptions("build_options", deps.build_options);
+    const tests = b.addTest(.{ .root_module = test_module });
+    if (std.mem.eql(u8, root, "src/web/permission_store.zig")) {
+        const schema_files = b.addWriteFiles();
+        _ = schema_files.addCopyFile(deps.compiled_schemas.path(b, "gschemas.compiled"), "gschemas.compiled");
+        const schema_root = schema_files.add("root.zig", "pub const compiled = @embedFile(\"gschemas.compiled\");\n");
+        test_module.addAnonymousImport("test_schemas", .{ .root_source_file = schema_root });
+    }
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+    if (std.mem.eql(u8, root, "src/connect/builtin_dsh.zig")) {
+        // The installer writes outside Zig's cache, to the requested XDG_DATA_HOME.
+        const install = std.Build.Step.Run.create(b, "install the built-in dsh runtime");
+        install.addArtifactArg(tests);
+        install.setEnvironmentVariable("DSH_TEST_INSTALL", "1");
+        // It writes into the caller's XDG_DATA_HOME, not into Zig's cache,
+        // so a cached run must not skip it: a fresh HOME would find nothing.
+        install.has_side_effects = true;
+        install.stdio = .inherit;
+        b.step("e2e-runtime", "Prepare the built-in runtime in XDG_DATA_HOME").dependOn(&install.step);
     }
 }
