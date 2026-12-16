@@ -1,0 +1,41 @@
+[project]
+name = "dsh-screenshots"
+version = "0.1.0"
+description = "Generate README banner and Flathub screenshots for dsh-adw."
+requires-python = ">=3.15"
+dependencies = ["jeepney==0.9.0"]
+
+[dependency-groups]
+dev = ["ruff", "ty"]
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 88
+include = ["pyproject.toml", "src/**/*.py"]
+
+[tool.ruff.lint]
+select = ["I", "F", "E"]
+ignore = ["E501"]
+
+[tool.tombi.files]
+include = ["pyproject.toml"]
+
+[tool.tombi.format.rules]
+indent-style = "space"
+indent-width = 2
+line-width = 88
+
+[tool.tombi.schema]
+enabled = false
+
+[tool.ty.environment]
+extra-paths = ["../../tests/e2e"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.build-backend]
+module-root = "src"

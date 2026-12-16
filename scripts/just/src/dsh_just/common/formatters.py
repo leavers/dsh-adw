@@ -76,6 +76,7 @@ def _fmt_zig(check: bool, capture: bool) -> int:
         "flatpak/build-dir",
         "flatpak/.flatpak-builder",
         "scripts/just/.venv",
+        "scripts/screenshots/.venv",
     ):
         cmd.extend(["--exclude", excluded])
     cmd.append(".")
@@ -110,6 +111,7 @@ def _fmt_toml(check: bool, capture: bool) -> int:
             "--offline",
             "pyproject.toml",
             "scripts/just/pyproject.toml",
+            "scripts/screenshots/pyproject.toml",
             "code-health.toml",
         ]
     )

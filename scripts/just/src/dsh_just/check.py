@@ -39,6 +39,7 @@ def _check_py() -> int:
     cmds = (
         *ruff_cmds("check"),
         ["uv", "run", "--locked", "--directory", "scripts/just", "ty", "check"],
+        ["uv", "run", "--locked", "--directory", "scripts/screenshots", "ty", "check"],
     )
     for cmd in cmds:
         rc = run_cmd(cmd).returncode
