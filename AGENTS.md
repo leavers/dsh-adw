@@ -10,14 +10,14 @@ This file is the entry point for working in this repository. Read it before chan
 
 This repository uses a tree of `AGENTS.md` files. Read this file first, then the nearest `AGENTS.md` for the directory you change. Each file describes only its own directory and points down; it does not repeat rules from its parent.
 
-`.agents/local/AGENTS.md` is not tracked by Git. If it exists, it takes precedence over this file for the local machine: shared cross-project standards, tool paths, model choices, worktree locations, and personal preferences. Read it before starting work.
+`.agents/local/AGENTS.md` is not tracked by Git. If it exists, it takes precedence over this file for the local machine: tool paths, model choices, worktree locations, and personal preferences. Read it before starting work.
 
 ## Project layout
 
 ```text
 .
 ├── .agents/
-│   ├── local/            # untracked local overrides and standard pointers; highest priority
+│   ├── local/            # untracked local overrides and preferences; highest priority
 │   └── skills/           # untracked personal skills
 ├── data/                 # desktop entry, metainfo, app icon, and GSettings schema
 ├── flatpak/              # manifest, npm lock, and generated offline npm sources;
@@ -91,8 +91,6 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 - Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed. The exception is a manual usability check: `just app::run ubuntu` (or `fedora`) opens one window from a throwaway container on the host compositor; see `just app::run --help` for container isolation details.
 
 ## Workflow
-
-If `.agents/local/AGENTS.md` links shared workflow standards, follow them alongside the project rules below. Development is mandatory; investigation, design, review, and release depend on the task.
 
 Before finishing any code change, pass the project checks: `just check::format`, `just check::static`, `just i18n::check`, and `just check::health check`, plus `just test::e2e` when UI or runtime behavior changes.
 
