@@ -14,6 +14,7 @@ excludes = [
 # The flat src tree holds the application classes and their template helpers.
 max-code-files = 10
 excludes = [
+  "scripts/just/tests",  # Holds unit tests for the just helper package.
   "tests/e2e/cases",  # Keep scenarios separate from the runner even with one case.
 ]
 

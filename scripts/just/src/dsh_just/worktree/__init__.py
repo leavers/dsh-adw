@@ -83,7 +83,7 @@ def _remove_handler(argv: list[str]) -> int:
     parser.add_argument(
         "--no-confirm",
         action="store_true",
-        help="Remove immediately without prompting, even when run inside the target.",
+        help="Skip the interactive confirmation prompt when removing from outside the target.",
     )
     return remove.cli(parser.parse_args(argv))
 
