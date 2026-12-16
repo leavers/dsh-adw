@@ -8,6 +8,7 @@ dist/
 .pi/
 .venv/
 scripts/just/.ruff_cache/
+scripts/screenshots/.ruff_cache/
 __pycache__/
 .pytest_cache/
 .gtrconfig

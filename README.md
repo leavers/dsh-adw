@@ -2,6 +2,8 @@
 
 DeepSeek Harness wrapped with libadwaita.
 
+![dsh-adw banner](data/images/banner/banner.webp)
+
 ## Installation
 
 ### Prerequisites
@@ -84,3 +86,9 @@ just package::build deb
 ## License
 
 [MIT](LICENSE)
+
+## Disclaimer
+
+`dsh-adw` is an independent, unofficial project and is not affiliated with, endorsed by, or officially supported by DeepSeek. DeepSeek, DeepSeek Harness, and related marks and logos belong to their respective owners.
+
+This software is provided "as is", without warranty of any kind, express or implied, as set forth in the [MIT License](LICENSE).

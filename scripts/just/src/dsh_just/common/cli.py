@@ -75,6 +75,16 @@ def ruff_cmds(subcommand: str, *extra: str) -> list[list[str]]:
             subcommand,
             *extra,
         ],
+        [
+            "uv",
+            "run",
+            "--locked",
+            "--directory",
+            "scripts/screenshots",
+            "ruff",
+            subcommand,
+            *extra,
+        ],
     ]
 
 
