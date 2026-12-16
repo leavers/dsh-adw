@@ -1,11 +1,11 @@
 """Remove a worktree, or queue it when the caller runs inside it.
 
 A session cannot survive the removal of its own directory: every later tool
-call fails on a missing cwd. Inside the target without `--no-confirm`, this
-command therefore only renames the branch to `dropped/...` and records the
-commit; the directory is removed later by `worktree::drain` from outside, on
-the next worktree::add or worktree::remove. `--no-confirm` skips both the prompt
-and that deferral.
+call fails on a missing cwd. Inside the target, this command therefore only
+renames the branch to `dropped/...` and records the commit; the directory is
+removed later by `worktree::drain` from outside, on the next `worktree::add`
+or `worktree::remove`. `--no-confirm` skips only the interactive y/N prompt
+when removing from outside; inside the target it still defers removal.
 
 One y/N question is the only gate: the branch and the directory go, including
 uncommitted files, without a merge or cleanliness analysis.
@@ -238,8 +238,7 @@ def queue_self(path: Path, branch: str) -> int:
     """Queues the worktree that contains the running session."""
     if not branch:
         die(
-            "detached HEAD; there is no branch to queue. Run this from another "
-            "directory, or add --no-confirm to remove it now"
+            "detached HEAD; there is no branch to queue. Run this from another directory"
         )
     if branch.startswith("dropped/"):
         print(f"worktree::remove: {branch} is already queued")
@@ -268,7 +267,7 @@ def remove_target(path: Path, branch: str, no_confirm: bool, main: Path) -> int:
 
     remove_now(path, branch, tip)
     print(f"worktree::remove: removed {path}")
-    # --no-confirm may have deleted the caller's directory; main always lives.
+    # Keep cwd on the surviving main worktree after removing another worktree.
     os.chdir(main)
     if branch:
         print(f"worktree::remove: deleted {branch}")
@@ -289,7 +288,7 @@ def run(target: str, no_confirm: bool) -> int:
         die("refusing to remove the main worktree")
 
     inside = str(self_path) == str(path) or str(self_path).startswith(f"{path}/")
-    if inside and not no_confirm:
+    if inside:
         return queue_self(path, branch)
     return remove_target(path, branch, no_confirm, main)
 
