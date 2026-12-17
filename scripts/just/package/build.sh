@@ -148,4 +148,4 @@ for format in $formats; do
   fi
 done
 
-ls -l dist/*
+ls -l dist/*/*
