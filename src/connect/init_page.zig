@@ -243,7 +243,7 @@ pub const InitPage = extern struct {
             gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, row), 0);
             return;
         }
-        const hint: ?[:0]const u8 = switch (user_dsh.Prereq.check()) {
+        const hint: ?[:0]const u8 = switch (coordinator.userDshPrereq()) {
             .ready => null,
             .missing_command => i18n._("Install dsh to use this option."),
             .missing_home => i18n._("There is no ~/.dsh directory yet."),

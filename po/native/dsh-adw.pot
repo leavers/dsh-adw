@@ -16,48 +16,48 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:461
+#: src/connect/coordinator.zig:527
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 
-#: src/connect/coordinator.zig:462
+#: src/connect/coordinator.zig:528
 msgid "That address is not a dsh web server."
 msgstr ""
 
-#: src/connect/coordinator.zig:463
+#: src/connect/coordinator.zig:529
 msgid "That address could not be reached."
 msgstr ""
 
-#: src/connect/coordinator.zig:464
+#: src/connect/coordinator.zig:530
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:465 src/connect/init_page.zig:249
+#: src/connect/coordinator.zig:531 src/connect/init_page.zig:249
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:466
+#: src/connect/coordinator.zig:532
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:467
+#: src/connect/coordinator.zig:533
 msgid "There is no free port between 13080 and 13179."
 msgstr ""
 
-#: src/connect/coordinator.zig:468
+#: src/connect/coordinator.zig:534
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:469
+#: src/connect/coordinator.zig:535
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:470
+#: src/connect/coordinator.zig:536
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:471 src/share/dialog.zig:108
+#: src/connect/coordinator.zig:537 src/share/dialog.zig:108
 #: src/share/dialog.zig:256
 msgid "Not enough memory."
 msgstr ""

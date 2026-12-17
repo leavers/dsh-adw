@@ -2,14 +2,19 @@
 //! executable and is copied into `XDG_DATA_HOME` when the installed copy is
 //! older than the app.
 const std = @import("std");
+const builtin = @import("builtin");
+const build_options = @import("build_options");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
-const names = @import("../names.zig");
+
+const app_id = build_options.app_id;
 
 const key_mode = "default-mode";
 const key_manual_url = "manual-url";
 const key_remember = "remember-connection";
+const key_user_dsh_path = "user-dsh-path";
+const key_detected_dsh_path = "detected-dsh-path";
 
 pub const hide_header_bar = "hide-header-bar";
 pub const system_tray = "system-tray";
@@ -19,7 +24,19 @@ pub const sans_font = "sans-serif-font";
 pub const mono_font = "monospace-font";
 
 /// Every key the schema must carry; an installed copy can be older than the app.
-const required_keys = [_][:0]const u8{ key_mode, key_manual_url, key_remember, hide_header_bar, system_tray, custom_fonts, serif_font, sans_font, mono_font };
+const required_keys = [_][:0]const u8{
+    key_mode,
+    key_manual_url,
+    key_remember,
+    key_user_dsh_path,
+    key_detected_dsh_path,
+    hide_header_bar,
+    system_tray,
+    custom_fonts,
+    serif_font,
+    sans_font,
+    mono_font,
+};
 
 /// Returns whether `schema` carries every key in `keys`.
 fn schemaHasAllKeys(schema: *gio.SettingsSchema, keys: []const [:0]const u8) bool {
@@ -105,22 +122,33 @@ pub const Store = struct {
     header_available: bool,
     /// Whether the schema carries the system-tray key.
     tray_available: bool,
+    /// Whether the schema carries the user-dsh-path key.
+    user_dsh_path_available: bool,
+    /// Whether the schema carries the detected-dsh-path key.
+    detected_dsh_path_available: bool,
 
     /// Reads the system schema and installs the bundled copy when it is older.
     pub fn open() !Store {
-        const schema = try openSchema(names.app_id, &required_keys);
+        const schema = try openSchema(app_id, &required_keys);
         defer gio.SettingsSchema.unref(schema);
         return fromSchema(schema);
     }
 
     /// Wraps a schema and records which optional key sets it carries.
     fn fromSchema(schema: *gio.SettingsSchema) Store {
+        return fromSettings(schema, gio.Settings.newFull(schema, null, null));
+    }
+
+    /// Wraps an already-constructed `GSettings` instance against `schema`.
+    fn fromSettings(schema: *gio.SettingsSchema, settings_obj: *gio.Settings) Store {
         return .{
-            .settings = gio.Settings.newFull(schema, null, null),
+            .settings = settings_obj,
             .fonts_available = schemaHasKeys(schema),
             .remember_available = gio.SettingsSchema.hasKey(schema, key_remember) != 0,
             .header_available = gio.SettingsSchema.hasKey(schema, hide_header_bar) != 0,
             .tray_available = gio.SettingsSchema.hasKey(schema, system_tray) != 0,
+            .user_dsh_path_available = gio.SettingsSchema.hasKey(schema, key_user_dsh_path) != 0,
+            .detected_dsh_path_available = gio.SettingsSchema.hasKey(schema, key_detected_dsh_path) != 0,
         };
     }
 
@@ -149,9 +177,46 @@ pub const Store = struct {
 
     /// Returns the stored manual URL without its launch token, or an empty string.
     pub fn readManualUrl(self: *const Store) [:0]u8 {
-        const value = gio.Settings.getString(self.settings, key_manual_url);
+        return self.readStringKey(key_manual_url, true);
+    }
+
+    /// Returns the user-configured `dsh` path, or an empty string when unset.
+    pub fn readUserDshPath(self: *const Store) [:0]u8 {
+        return self.readStringKey(key_user_dsh_path, self.user_dsh_path_available);
+    }
+
+    /// Stores the user-configured `dsh` path when it differs from the current value.
+    pub fn writeUserDshPath(self: *const Store, value: [:0]const u8) bool {
+        return self.writeStringKeyIfChanged(key_user_dsh_path, self.user_dsh_path_available, value);
+    }
+
+    /// Returns the last `dsh` path detected from an interactive shell, or empty string.
+    pub fn readDetectedDshPath(self: *const Store) [:0]u8 {
+        return self.readStringKey(key_detected_dsh_path, self.detected_dsh_path_available);
+    }
+
+    /// Stores the detected `dsh` path when it differs from the current value.
+    pub fn writeDetectedDshPath(self: *const Store, value: [:0]const u8) bool {
+        return self.writeStringKeyIfChanged(key_detected_dsh_path, self.detected_dsh_path_available, value);
+    }
+
+    /// Reads a string key with the page allocator, returning `""` when unavailable.
+    fn readStringKey(self: *const Store, key: [*:0]const u8, available: bool) [:0]u8 {
+        if (!available) return std.heap.page_allocator.dupeSentinel(u8, "", 0) catch unreachable;
+        const value = gio.Settings.getString(self.settings, key);
         defer glib.free(value);
         return std.fmt.allocPrintSentinel(std.heap.page_allocator, "{s}", .{std.mem.span(value)}, 0) catch unreachable;
+    }
+
+    /// Writes `value` to `key` and flushes via `gio.Settings.sync` only on change.
+    fn writeStringKeyIfChanged(self: *const Store, key: [*:0]const u8, available: bool, value: [:0]const u8) bool {
+        if (!available) return false;
+        const current = self.readStringKey(key, true);
+        defer std.heap.page_allocator.free(current);
+        if (std.mem.eql(u8, current, value)) return true;
+        if (gio.Settings.setString(self.settings, key, value.ptr) == 0) return false;
+        gio.Settings.sync();
+        return true;
     }
 
     /// Saves the tokenless URL and selects manual mode as one settings batch.
@@ -205,7 +270,7 @@ fn installSchema() void {
     const allocator = std.heap.page_allocator;
     const directory = installedSchemaDirectory() catch return;
     defer allocator.free(directory);
-    const name = names.app_id ++ ".gschema.xml";
+    const name = app_id ++ ".gschema.xml";
     const source_path = std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ directory, name }, 0) catch return;
     defer allocator.free(source_path);
     var bundled: [*]u8 = undefined;
@@ -227,4 +292,57 @@ fn installSchema() void {
     defer if (err) |detail| detail.free();
     if (glib.spawnSync(null, list, null, .{ .search_path = true }, null, null, null, null, null, &err) != 0) return;
     std.debug.print("Cannot compile the updated settings schema: {s}\n", .{if (err) |detail| detail.f_message orelse "unknown error" else "unknown error"});
+}
+
+test "Store reads, updates, and clears user-dsh-path and detected-dsh-path" {
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const io = std.testing.io;
+
+    const dir = try tmp.dir.realPathFileAlloc(io, ".", allocator);
+    defer allocator.free(dir);
+    const embedded = if (builtin.is_test) @import("test_schemas").compiled else "";
+    try tmp.dir.writeFile(io, .{ .sub_path = "gschemas.compiled", .data = embedded });
+
+    const source = gio.SettingsSchemaSource.newFromDirectory(dir, null, 0, null) orelse
+        return error.MissingSchemaSource;
+    defer gio.SettingsSchemaSource.unref(source);
+    const schema = gio.SettingsSchemaSource.lookup(source, app_id, 0) orelse
+        return error.MissingSchema;
+    defer gio.SettingsSchema.unref(schema);
+
+    const ini_path = try std.fmt.allocPrintSentinel(allocator, "{s}/settings.ini", .{dir}, 0);
+    defer allocator.free(ini_path);
+    const backend = gio.keyfileSettingsBackendNew(ini_path, "/", null);
+    defer gobject.Object.unref(@ptrCast(@alignCast(backend)));
+
+    var store = Store.fromSettings(schema, gio.Settings.newFull(schema, backend, null));
+    defer store.deinit();
+
+    try std.testing.expect(store.user_dsh_path_available);
+    try std.testing.expect(store.detected_dsh_path_available);
+
+    const initial_user = store.readUserDshPath();
+    defer std.heap.page_allocator.free(initial_user);
+    try std.testing.expectEqualStrings("", initial_user);
+
+    try std.testing.expect(store.writeUserDshPath("/home/me/bin/dsh"));
+    try std.testing.expect(store.writeUserDshPath("/home/me/bin/dsh"));
+    try std.testing.expect(store.writeDetectedDshPath("/home/me/.local/share/pnpm/bin/dsh"));
+
+    var reloaded = Store.fromSettings(schema, gio.Settings.newFull(schema, backend, null));
+    defer reloaded.deinit();
+
+    const user_path = reloaded.readUserDshPath();
+    defer std.heap.page_allocator.free(user_path);
+    const detected_path = reloaded.readDetectedDshPath();
+    defer std.heap.page_allocator.free(detected_path);
+    try std.testing.expectEqualStrings("/home/me/bin/dsh", user_path);
+    try std.testing.expectEqualStrings("/home/me/.local/share/pnpm/bin/dsh", detected_path);
+
+    try std.testing.expect(reloaded.writeUserDshPath(""));
+    const cleared = reloaded.readUserDshPath();
+    defer std.heap.page_allocator.free(cleared);
+    try std.testing.expectEqualStrings("", cleared);
 }

@@ -6,6 +6,7 @@ const gio = @import("gio");
 const glib = @import("glib");
 const builtin_dsh = @import("builtin_dsh.zig");
 const cookie = @import("cookie.zig");
+const dsh_path = @import("dsh_path.zig");
 const i18n = @import("../i18n.zig");
 const probe = @import("probe.zig");
 const settings = @import("../preferences/settings.zig");
@@ -185,11 +186,71 @@ pub fn manual(raw: []const u8) Failure!Link {
     }
 }
 
+/// Lazy GSettings holder backing `dsh-path` overrides for `user_dsh`.
+const DshPathStore = struct {
+    /// Opened GSettings store, initialized on first read/write.
+    store: ?settings.Store = null,
+    /// Prevents retrying `Store.open` after an error.
+    attempted: bool = false,
+
+    /// Returns the open store or null when schemas are unavailable.
+    fn get(self: *DshPathStore) ?*settings.Store {
+        if (!self.attempted) {
+            self.attempted = true;
+            self.store = settings.Store.open() catch null;
+        }
+        return if (self.store) |*s| s else null;
+    }
+
+    /// Closes the store if opened.
+    fn deinit(self: *DshPathStore) void {
+        if (self.store) |*s| s.deinit();
+        self.store = null;
+    }
+
+    /// Reads `key` from GSettings into `allocator`.
+    fn readFn(ctx: ?*anyopaque, alloc: std.mem.Allocator, key: dsh_path.PathKey) ?[:0]u8 {
+        const self: *DshPathStore = @ptrCast(@alignCast(ctx.?));
+        const store = self.get() orelse return null;
+        const raw = switch (key) {
+            .user => store.readUserDshPath(),
+            .detected => store.readDetectedDshPath(),
+        };
+        defer allocator.free(raw);
+        return alloc.dupeSentinel(u8, raw, 0) catch null;
+    }
+
+    /// Persists `value` for `key` to GSettings.
+    fn writeFn(ctx: ?*anyopaque, key: dsh_path.PathKey, value: [:0]const u8) void {
+        const self: *DshPathStore = @ptrCast(@alignCast(ctx.?));
+        const store = self.get() orelse return;
+        _ = switch (key) {
+            .user => store.writeUserDshPath(value),
+            .detected => store.writeDetectedDshPath(value),
+        };
+    }
+
+    /// Returns a `dsh_path.PathStore` view backed by this holder.
+    fn pathStore(self: *DshPathStore) dsh_path.PathStore {
+        return .{ .context = self, .read = &readFn, .write = &writeFn };
+    }
+};
+
+/// Checks whether the user's default `dsh web` mode is ready to connect.
+pub fn userDshPrereq() user_dsh.Prereq {
+    var holder = DshPathStore{};
+    defer holder.deinit();
+    return user_dsh.Prereq.check(holder.pathStore());
+}
+
 /// Attaches to the user's `dsh web` on `~/.dsh`, starting it when no instance
 /// is running. A running instance has no readable token, so the shared secret
 /// mints an equivalent cookie instead.
 pub fn userDsh() Failure!Link {
-    switch (user_dsh.Prereq.check()) {
+    var holder = DshPathStore{};
+    defer holder.deinit();
+    const path_store = holder.pathStore();
+    switch (user_dsh.Prereq.check(path_store)) {
         .ready => {},
         .missing_command => return error.MissingCommand,
         .missing_home => return error.MissingDataDirectory,
@@ -205,7 +266,7 @@ pub fn userDsh() Failure!Link {
         rememberDefaultHome(instance.url);
         return link;
     }
-    const launch = try launchCommand();
+    const launch = try launchCommand(path_store);
     defer launch.deinit(allocator);
     const log_path = user_dsh.logPath(allocator) catch return error.SpawnFailed;
     defer allocator.free(log_path);
@@ -282,8 +343,13 @@ fn attachToVerified(target: [:0]const u8) Failure!?Link {
 /// Picks what starts `dsh web`: the host command, or the runtime that ships in
 /// the image. The image has no `dsh` on `PATH`, so it runs the script with its
 /// own `node`, on the port range that belongs to this application.
-fn launchCommand() Failure!user_dsh.Launch {
-    if (!user_dsh.flatpak) return .{};
+fn launchCommand(path_store: dsh_path.PathStore) Failure!user_dsh.Launch {
+    if (!user_dsh.flatpak) {
+        return user_dsh.hostLaunch(allocator, path_store) catch |err| switch (err) {
+            error.MissingCommand => return error.MissingCommand,
+            error.OutOfMemory => return error.OutOfMemory,
+        };
+    }
     const paths = builtin_dsh.runtime(allocator) catch return error.InstallFailed;
     defer paths.deinit(allocator);
     const port = builtin_dsh.pickPort() orelse return error.NoFreePort;
