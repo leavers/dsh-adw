@@ -202,6 +202,9 @@ def launch_command(
 # patterns skip any path with a symlinked component, so worktree::add copies
 # these directories itself.
 LOCAL_DIRS = (".agents/local", ".agents/skills", ".pi")
+# Untracked local Kata bindings symlinked from the main worktree so `kata` works
+# inside each worktree without duplicating configuration files.
+LOCAL_LINKS = (".kata.toml", ".kata.local.toml")
 
 
 def copy_local_dirs(directory: Path) -> None:
@@ -220,6 +223,20 @@ def copy_local_dirs(directory: Path) -> None:
             shutil.copytree(source, target, symlinks=True)
         except OSError as error:
             print(f"worktree::add: cannot copy {source}: {error}", file=sys.stderr)
+
+
+def link_local_files(directory: Path) -> None:
+    """Symlinks untracked local Kata files from the main worktree."""
+    source_root = git.main_worktree()
+    for name in LOCAL_LINKS:
+        source = source_root / name
+        target = directory / name
+        if not source.is_file() or target.exists() or target.is_symlink():
+            continue
+        try:
+            target.symlink_to(source)
+        except OSError as error:
+            print(f"worktree::add: cannot link {source}: {error}", file=sys.stderr)
 
 
 def run(arguments: Namespace) -> int:
@@ -262,6 +279,7 @@ def run(arguments: Namespace) -> int:
         die(f"git gtr new {branch} failed")
     directory = Path(git.check_git("gtr", "go", branch).strip())
     copy_local_dirs(directory)
+    link_local_files(directory)
 
     extra = add_arguments(harness, arguments.model, arguments.effort)
     command = launch_command(harness, extra, subject, prompt_mode and go)
