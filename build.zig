@@ -165,6 +165,7 @@ pub fn build(b: *std.Build) void {
     const flatpak = b.option(bool, "flatpak", "Build for the Flatpak image") orelse false;
     const build_options = b.addOptions();
     build_options.addOption([:0]const u8, "version", manifestVersion(b));
+    build_options.addOption([:0]const u8, "app_id", names.app_id);
     build_options.addOption(bool, "flatpak", flatpak);
     const gobject = b.dependency("gobject", .{ .target = target, .optimize = optimize });
     const zio = b.dependency("zio", .{ .target = target, .optimize = optimize });
@@ -214,7 +215,7 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run dsh-adw").dependOn(&run.step);
 
     const test_step = b.step("test", "Run unit tests");
-    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/share/relay.zig" };
+    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/dsh_path.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig", "src/preferences/settings.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/share/relay.zig" };
     for (test_roots) |root| {
         addUnitTest(b, test_step, root, .{
             .target = target,
@@ -258,7 +259,7 @@ fn addUnitTest(b: *std.Build, test_step: *std.Build.Step, root: []const u8, deps
     test_module.addImport("soup_abi", deps.soup);
     test_module.addOptions("build_options", deps.build_options);
     const tests = b.addTest(.{ .root_module = test_module });
-    if (std.mem.eql(u8, root, "src/web/permission_store.zig")) {
+    if (std.mem.eql(u8, root, "src/web/permission_store.zig") or std.mem.eql(u8, root, "src/preferences/settings.zig")) {
         const schema_files = b.addWriteFiles();
         _ = schema_files.addCopyFile(deps.compiled_schemas.path(b, "gschemas.compiled"), "gschemas.compiled");
         const schema_root = schema_files.add("root.zig", "pub const compiled = @embedFile(\"gschemas.compiled\");\n");

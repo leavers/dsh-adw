@@ -29,6 +29,23 @@
         so the connection relies on the session cookie that dsh-adw keeps.
       </description>
     </key>
+    <key name="user-dsh-path" type="s">
+      <default>''</default>
+      <summary>User-configured path to the dsh executable</summary>
+      <description>
+        Optional path to the local dsh executable set by the user. When
+        non-empty and executable, dsh-adw uses it directly without running
+        auto-detection, and clears it if the target is missing or invalid.
+      </description>
+    </key>
+    <key name="detected-dsh-path" type="s">
+      <default>''</default>
+      <summary>Last dsh executable path detected from an interactive shell</summary>
+      <description>
+        Path to the dsh executable resolved from PATH when dsh-adw was last
+        started from an interactive shell, reused for desktop launches.
+      </description>
+    </key>
     <key name="hide-header-bar" type="b">
       <default>false</default>
       <summary>Hide the browser header bar</summary>

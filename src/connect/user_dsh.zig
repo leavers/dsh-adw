@@ -6,6 +6,7 @@ const build_options = @import("build_options");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
+const dsh_path = @import("dsh_path.zig");
 
 /// Whether the Flatpak sandbox hides the host `dsh` command and `~/.dsh`.
 pub const flatpak = build_options.flatpak;
@@ -20,12 +21,12 @@ pub const Prereq = enum {
     missing_home,
 
     /// Checks for the `dsh` command and the `~/.dsh` data directory.
-    pub fn check() Prereq {
+    pub fn check(store: dsh_path.PathStore) Prereq {
         // The image runs its own `node` against the host data directory, so
         // inside the sandbox only the directory has to be reachable.
         if (!flatpak) {
-            const command = glib.findProgramInPath("dsh") orelse return .missing_command;
-            glib.free(command);
+            const command = (dsh_path.findCommand(std.heap.page_allocator, store) catch null) orelse return .missing_command;
+            std.heap.page_allocator.free(command);
         }
         const home = defaultHomePath();
         defer freePath(home);
@@ -37,7 +38,7 @@ pub const Prereq = enum {
 /// Inside the sandbox this needs the manifest's `~/.dsh` grant and a directory
 /// the user has already created by running dsh here.
 pub fn hostAvailable() bool {
-    return Prereq.check() == .ready;
+    return Prereq.check(dsh_path.empty_store) == .ready;
 }
 
 /// Returns `~/.dsh`, allocated with the page allocator.
@@ -92,15 +93,15 @@ pub const Spawned = struct {
 /// How to start `dsh web` from this build.
 pub const Launch = struct {
     /// What runs `dsh`.
-    command: Command = .path,
+    command: Command,
     /// Port to bind. 0 lets the kernel pick: 3080 often belongs to something
     /// else, and `dsh web` exits when its default port is taken.
     port: u16 = 0,
 
     /// The executable that carries the `dsh` command.
     pub const Command = union(enum) {
-        /// `dsh` found on `PATH`.
-        path,
+        /// Resolved host `dsh` executable path.
+        executable: [:0]const u8,
         /// The runtime that ships in the image: `node` runs the dsh script.
         runtime: struct {
             /// `node` executable.
@@ -110,10 +111,10 @@ pub const Launch = struct {
         },
     };
 
-    /// Frees the paths of a runtime command.
+    /// Frees the paths of a resolved or runtime command.
     pub fn deinit(self: Launch, allocator: std.mem.Allocator) void {
         switch (self.command) {
-            .path => {},
+            .executable => |exe| allocator.free(exe),
             .runtime => |runtime| {
                 allocator.free(runtime.node);
                 allocator.free(runtime.script);
@@ -121,6 +122,12 @@ pub const Launch = struct {
         }
     }
 };
+
+/// Resolves the host `dsh` launch command for non-Flatpak builds.
+pub fn hostLaunch(allocator: std.mem.Allocator, store: dsh_path.PathStore) !Launch {
+    const exe = (try dsh_path.findCommand(allocator, store)) orelse return error.MissingCommand;
+    return .{ .command = .{ .executable = exe } };
+}
 
 /// Returns a `socket:[inode]` file descriptor target as an inode number.
 fn parseSocketInode(link: []const u8) ?u64 {
@@ -276,13 +283,7 @@ test "preferred keeps port 3080 first, then the newest process" {
 
 /// Reads a process file, returning null when it is unreadable.
 fn readProcessFile(allocator: std.mem.Allocator, pid: []const u8, name: []const u8) !?[]u8 {
-    const path = try std.fmt.allocPrintSentinel(allocator, "/proc/{s}/{s}", .{ pid, name }, 0);
-    defer allocator.free(path);
-    var contents: [*]u8 = undefined;
-    var length: usize = 0;
-    if (glib.fileGetContents(path, &contents, &length, null) == 0) return null;
-    defer glib.free(contents);
-    return try allocator.dupe(u8, contents[0..length]);
+    return dsh_path.readProcessFile(allocator, pid, name);
 }
 
 /// Returns whether `home` matches the user's default `~/.dsh` directory.
@@ -483,6 +484,17 @@ pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8, launch: L
     const port_text = std.fmt.allocPrintSentinel(allocator, "{d}", .{launch.port}, 0) catch return error.OutOfMemory;
     defer allocator.free(port_text);
 
+    if (launch.command != .runtime) {
+        const exe: ?[:0]const u8 = switch (launch.command) {
+            .executable => |value| value,
+            .runtime => null,
+        };
+        if (dsh_path.buildSpawnPath(allocator, exe) catch null) |path_env| {
+            defer allocator.free(path_env);
+            gio.SubprocessLauncher.setenv(launcher, "PATH", path_env, 1);
+        }
+    }
+
     var argv: [7]?[*:0]const u8 = @splat(null);
     _ = fillArgv(launch, port_text, &argv);
 
@@ -499,8 +511,8 @@ pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8, launch: L
 fn fillArgv(launch: Launch, port: [*:0]const u8, argv: *[7]?[*:0]const u8) usize {
     var index: usize = 0;
     switch (launch.command) {
-        .path => {
-            argv[index] = "dsh";
+        .executable => |exe| {
+            argv[index] = exe.ptr;
             index += 1;
         },
         .runtime => |runtime| {
@@ -519,9 +531,9 @@ fn fillArgv(launch: Launch, port: [*:0]const u8, argv: *[7]?[*:0]const u8) usize
 
 test "fillArgv runs the host command or the image runtime" {
     var buffer: [7]?[*:0]const u8 = undefined;
-    const count = fillArgv(.{}, "0", &buffer);
-    try std.testing.expectEqual(@as(usize, 5), count);
-    try std.testing.expectEqualStrings("dsh", std.mem.span(buffer[0].?));
+    const resolved = fillArgv(.{ .command = .{ .executable = "/home/me/.local/share/pnpm/bin/dsh" } }, "0", &buffer);
+    try std.testing.expectEqual(@as(usize, 5), resolved);
+    try std.testing.expectEqualStrings("/home/me/.local/share/pnpm/bin/dsh", std.mem.span(buffer[0].?));
     try std.testing.expectEqualStrings("--port", std.mem.span(buffer[3].?));
 
     const runtime = fillArgv(

@@ -12,6 +12,7 @@ src/
 │   ├── builtin_dsh.zig    # private Node.js + dsh runtime, installer, server
 │   ├── cookie.zig         # mints a dsh-auth cookie from the shared secret
 │   ├── coordinator.zig    # resolves the three connection modes into a link
+│   ├── dsh_path.zig       # locates host dsh, checks shell launch, builds PATH
 │   ├── init_page.zig      # connection page; page.show-error action, linked signal
 │   ├── job.zig            # runs a connection attempt off the main loop
 │   ├── probe.zig          # classifies a URL as dsh web, plain web, or offline

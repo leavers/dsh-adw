@@ -15,48 +15,48 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/connect/coordinator.zig:461
+#: src/connect/coordinator.zig:527
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr "这个 dsh web 需要 token。请复制带 ?token= 的完整链接再粘贴到这里。"
 
-#: src/connect/coordinator.zig:462
+#: src/connect/coordinator.zig:528
 msgid "That address is not a dsh web server."
 msgstr "该地址不是 dsh web 服务器。"
 
-#: src/connect/coordinator.zig:463
+#: src/connect/coordinator.zig:529
 msgid "That address could not be reached."
 msgstr "无法连接到该地址。"
 
-#: src/connect/coordinator.zig:464
+#: src/connect/coordinator.zig:530
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:465 src/connect/init_page.zig:249
+#: src/connect/coordinator.zig:531 src/connect/init_page.zig:249
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
-#: src/connect/coordinator.zig:466
+#: src/connect/coordinator.zig:532
 msgid "The built-in runtime does not support this processor."
 msgstr "内置运行时暂不支持此处理器。"
 
-#: src/connect/coordinator.zig:467
+#: src/connect/coordinator.zig:533
 msgid "There is no free port between 13080 and 13179."
 msgstr "13080 到 13179 之间没有空闲端口。"
 
-#: src/connect/coordinator.zig:468
+#: src/connect/coordinator.zig:534
 msgid "The dsh web server did not start."
 msgstr "dsh web 服务未能启动。"
 
-#: src/connect/coordinator.zig:469
+#: src/connect/coordinator.zig:535
 msgid "The built-in runtime could not be installed."
 msgstr "内置运行时安装失败。"
 
-#: src/connect/coordinator.zig:470
+#: src/connect/coordinator.zig:536
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "无法读取 ~/.dsh 中的凭据。"
 
-#: src/connect/coordinator.zig:471 src/share/dialog.zig:108
+#: src/connect/coordinator.zig:537 src/share/dialog.zig:108
 #: src/share/dialog.zig:256
 msgid "Not enough memory."
 msgstr "内存不足。"
