@@ -2,26 +2,34 @@
 
 from __future__ import annotations
 
+from argparse import Namespace
+
 from ..common.cli import RecipeHelp, dispatch_module, make_parser
 from . import add, drain, remove, switch
 
 
-def _add_handler(argv: list[str]) -> int:
-    """Parse arguments for `just worktree::add` and create a worktree."""
+def parse_add(argv: list[str]) -> Namespace:
+    """Parse the arguments of `just worktree::add`.
+
+    Everything after `--` is one value, so a task prompt may contain options.
+    """
     parser = make_parser(
         RecipeHelp(
             "worktree",
             "add",
-            "Create a worktree from the current local branch without fetching, then start the agent in it.",
+            "Create a worktree from the current local branch without fetching, then start the agent or a shell in it.",
             examples=(
                 "just worktree::add feat/my-change",
+                "just worktree::add feat/my-change --shell",
                 'just worktree::add "fix the login page layout"',
                 'just worktree::add "fix the login page layout" --go',
+                "just worktree::add -- fix --login redirect",
             ),
         )
     )
     parser.add_argument(
         "subject",
+        nargs="+",
         help="Branch name (<category>/<slug>) or a task prompt for the agent to name.",
     )
     parser.add_argument(
@@ -45,7 +53,20 @@ def _add_handler(argv: list[str]) -> int:
         action="store_true",
         help="Send the prompt text to the agent automatically on startup.",
     )
-    return add.cli(parser.parse_args(argv))
+    parser.add_argument(
+        "--shell",
+        action="store_true",
+        help="Enter a subshell in the worktree, or print its path, instead of starting the agent.",
+    )
+    arguments = parser.parse_args(argv)
+    # `--` keeps its usual meaning: everything after it is one value.
+    arguments.subject = " ".join(arguments.subject)
+    return arguments
+
+
+def _add_handler(argv: list[str]) -> int:
+    """Create a worktree and start the agent or a shell in it."""
+    return add.cli(parse_add(argv))
 
 
 def _switch_handler(argv: list[str]) -> int:
