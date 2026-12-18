@@ -32,10 +32,8 @@ pub const Target = struct {
     cookie_pair: [:0]const u8,
 };
 
-/// Port range reserved for sharing, next to the range `dsh web` uses.
+/// First port reserved for sharing, next to the ports `dsh web` uses.
 pub const first_port: u16 = 13180;
-/// End of the share port range.
-pub const last_port: u16 = 13279;
 /// Marker for an unused socket.
 pub const no_socket: std.posix.socket_t = -1;
 
@@ -47,12 +45,23 @@ pub const Bound = struct {
     port: u16,
 };
 
-/// Binds the first free port of the share range.
+/// Binds the first free share port from `first_port` upward.
 pub fn bind() error{NoFreePort}!Bound {
-    var port = first_port;
-    while (port <= last_port) : (port += 1) {
-        const socket = open(port) orelse continue;
-        return .{ .socket = socket, .port = port };
+    return bindFrom(first_port, {}, struct {
+        /// Opens a share listener on `candidate`.
+        fn attempt(_: void, candidate: u16) ?std.posix.socket_t {
+            return open(candidate);
+        }
+    }.attempt);
+}
+
+/// Attempts `attempt_open` from `start` through `65535`, returning the first bound socket.
+fn bindFrom(start: u16, context: anytype, comptime attempt_open: fn (@TypeOf(context), u16) ?std.posix.socket_t) error{NoFreePort}!Bound {
+    var port: u32 = start;
+    while (port <= std.math.maxInt(u16)) : (port += 1) {
+        const candidate: u16 = @intCast(port);
+        const socket = attempt_open(context, candidate) orelse continue;
+        return .{ .socket = socket, .port = candidate };
     }
     return error.NoFreePort;
 }
@@ -346,4 +355,28 @@ pub fn malformedRequest() ?[]u8 {
         "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         .{},
     ) catch null;
+}
+
+/// Stub socket opener controlled by a minimum free port threshold for unit tests.
+const FakeSocketOpener = struct {
+    /// Minimum port number accepted by the stub.
+    min_free: u32,
+
+    /// Returns a sentinel socket descriptor once `candidate` reaches `min_free`.
+    fn attempt(self: @This(), candidate: u16) ?std.posix.socket_t {
+        return if (candidate >= self.min_free) 42 else null;
+    }
+};
+
+test "bindFrom searches from 13180 beyond 13279 and reports NoFreePort at 65535" {
+    const first = try bindFrom(first_port, FakeSocketOpener{ .min_free = 0 }, FakeSocketOpener.attempt);
+    try std.testing.expectEqual(@as(u16, 13180), first.port);
+
+    const past_old_cap = try bindFrom(first_port, FakeSocketOpener{ .min_free = 13300 }, FakeSocketOpener.attempt);
+    try std.testing.expectEqual(@as(u16, 13300), past_old_cap.port);
+
+    const top = try bindFrom(65534, FakeSocketOpener{ .min_free = 65535 }, FakeSocketOpener.attempt);
+    try std.testing.expectEqual(@as(u16, 65535), top.port);
+
+    try std.testing.expectError(error.NoFreePort, bindFrom(65534, FakeSocketOpener{ .min_free = 65536 }, FakeSocketOpener.attempt));
 }

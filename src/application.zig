@@ -408,7 +408,7 @@ pub const Application = extern struct {
             running.stop();
         }
         permissions.withdrawAll();
-        coordinator.release();
+        coordinator.releaseAll();
         share.release();
         gio.Application.virtual_methods.shutdown.call(Class.parent, self.native());
     }

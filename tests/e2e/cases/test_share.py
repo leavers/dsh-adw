@@ -103,7 +103,7 @@ def test_share_url_opens_dsh_web_through_the_relay(desktop: Desktop, app: Popen[
     match = re.fullmatch(rf"http://{LAN}:(\d+)/\?token=([A-Za-z0-9_-]{{22}})", url)
     assert match, f"Unexpected share URL {url}"
     port, token = int(match[1]), match[2]
-    assert 13180 <= port <= 13279, f"Port {port} is outside the relay range"
+    assert 13180 <= port <= 65535, f"Port {port} is outside the relay range"
 
     width, height = wait_for(lambda: qr_bounds(desktop, root), "the QR picture")
     # The code keeps its rendered size, 41 modules plus the 4-module quiet zone at

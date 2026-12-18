@@ -15,48 +15,48 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/connect/coordinator.zig:527
+#: src/connect/coordinator.zig:533
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr "这个 dsh web 需要 token。请复制带 ?token= 的完整链接再粘贴到这里。"
 
-#: src/connect/coordinator.zig:528
+#: src/connect/coordinator.zig:534
 msgid "That address is not a dsh web server."
 msgstr "该地址不是 dsh web 服务器。"
 
-#: src/connect/coordinator.zig:529
+#: src/connect/coordinator.zig:535
 msgid "That address could not be reached."
 msgstr "无法连接到该地址。"
 
-#: src/connect/coordinator.zig:530
+#: src/connect/coordinator.zig:536
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:531 src/connect/init_page.zig:249
+#: src/connect/coordinator.zig:537 src/connect/init_page.zig:249
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
-#: src/connect/coordinator.zig:532
+#: src/connect/coordinator.zig:538
 msgid "The built-in runtime does not support this processor."
 msgstr "内置运行时暂不支持此处理器。"
 
-#: src/connect/coordinator.zig:533
-msgid "There is no free port between 13080 and 13179."
-msgstr "13080 到 13179 之间没有空闲端口。"
+#: src/connect/coordinator.zig:539 src/share/dialog.zig:252
+msgid "No free port available to start."
+msgstr "没有找到空闲端口启动。"
 
-#: src/connect/coordinator.zig:534
+#: src/connect/coordinator.zig:540
 msgid "The dsh web server did not start."
 msgstr "dsh web 服务未能启动。"
 
-#: src/connect/coordinator.zig:535
+#: src/connect/coordinator.zig:541
 msgid "The built-in runtime could not be installed."
 msgstr "内置运行时安装失败。"
 
-#: src/connect/coordinator.zig:536
+#: src/connect/coordinator.zig:542
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "无法读取 ~/.dsh 中的凭据。"
 
-#: src/connect/coordinator.zig:537 src/share/dialog.zig:108
+#: src/connect/coordinator.zig:543 src/share/dialog.zig:108
 #: src/share/dialog.zig:256
 msgid "Not enough memory."
 msgstr "内存不足。"
@@ -144,10 +144,6 @@ msgstr "拒绝且不再询问"
 #: src/share/dialog.zig:251
 msgid "The credentials of the local dsh web could not be read."
 msgstr "无法读取本机 dsh web 的凭据。"
-
-#: src/share/dialog.zig:252
-msgid "There is no free port between 13180 and 13279."
-msgstr "13180 到 13279 之间没有空闲端口。"
 
 #: src/share/dialog.zig:253
 msgid "Only a local dsh web can be shared."
@@ -565,30 +561,32 @@ msgstr "视图"
 msgid "Enter a valid URL"
 msgstr "请输入有效的 URL"
 
-#: src/window.zig:684
+#: src/window.zig:682
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/window.zig:691
+#: src/window.zig:689
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
 
-#: src/window.zig:743
-msgid "Stop the dsh web you started?"
-msgstr "要停止你启动的 dsh web 吗？"
+#~ msgid "There is no free port between 13080 and 13179."
+#~ msgstr "13080 到 13179 之间没有空闲端口。"
 
-#: src/window.zig:744
-msgid ""
-"This session started a dsh web server. Closing it also stops the server."
-msgstr "本次会话启动了 dsh web 服务，关闭它会一并停止该服务。"
+#~ msgid "There is no free port between 13180 and 13279."
+#~ msgstr "13180 到 13279 之间没有空闲端口。"
 
-#: src/window.zig:746
-msgid "_Keep Running"
-msgstr "保持运行(_K)"
+#~ msgid "Stop the dsh web you started?"
+#~ msgstr "要停止你启动的 dsh web 吗？"
 
-#: src/window.zig:747
-msgid "_Stop Server"
-msgstr "停止服务(_S)"
+#~ msgid ""
+#~ "This session started a dsh web server. Closing it also stops the server."
+#~ msgstr "本次会话启动了 dsh web 服务，关闭它会一并停止该服务。"
+
+#~ msgid "_Keep Running"
+#~ msgstr "保持运行(_K)"
+
+#~ msgid "_Stop Server"
+#~ msgstr "停止服务(_S)"
 
 #~ msgid "Microphone — Allowed"
 #~ msgstr "麦克风 — 已允许"

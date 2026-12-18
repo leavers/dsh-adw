@@ -59,8 +59,6 @@ pub const Window = extern struct {
 
     /// Per-instance private state registered with GType.
     const Private = struct {
-        /// Set once the user confirms closing the window with the dialog.
-        close_confirmed: bool = false,
         /// Guard preventing duplicate cleanup during GObject disposal.
         disposed: bool = false,
         /// Whether this window counted itself as a user of the shared servers.
@@ -713,61 +711,16 @@ pub const Window = extern struct {
         _ = gtk.Widget.activateAction(self.widget(), "app.new-window", null);
     }
 
-    /// Asks whether to stop the dsh web this session started before closing.
+    /// Releases this window's server claim on close, or hides to the tray.
     fn onCloseRequest(window: *gtk.Window, data: *Self) callconv(.c) c_int {
-        if (private(data).close_confirmed) return 0;
         // The tray keeps the session alive: hide the window it would restore
         // instead of dropping the connection it still needs.
         if (trayHides(window)) {
             gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, window), 0);
             return 1;
         }
-        // Another window still uses the servers: only drop this window's claim.
-        if (coordinator.holderCount() > 1) {
-            releaseClaim(data);
-            return 0;
-        }
-        if (coordinator.daemonPid() == null) {
-            releaseClaim(data);
-            return 0;
-        }
-        // Inside the sandbox the daemon exists only for this window: the port is
-        // one we picked and only this process knows the token, so nothing else
-        // can be using it and there is nothing to confirm.
-        if (user_dsh.flatpak) {
-            coordinator.stopDaemon();
-            releaseClaim(data);
-            return 0;
-        }
-        const dialog = adw.AlertDialog.new(
-            i18n._("Stop the dsh web you started?"),
-            i18n._("This session started a dsh web server. Closing it also stops the server."),
-        );
-        adw.AlertDialog.addResponse(dialog, "keep", i18n._("_Keep Running"));
-        adw.AlertDialog.addResponse(dialog, "stop", i18n._("_Stop Server"));
-        adw.AlertDialog.setResponseAppearance(dialog, "stop", .destructive);
-        adw.AlertDialog.setDefaultResponse(dialog, "stop");
-        adw.AlertDialog.setCloseResponse(dialog, "keep");
-        // Not `defer dialog.unref()`: `choose` sinks the floating reference that
-        // `new` returns into the dialog host, which then owns it. Dropping it
-        // here disposed the dialog while it was still presented and left the
-        // response callback with a freed one ("has a parent GtkWindow during
-        // dispose"), which aborted on the next type check.
-        adw.AlertDialog.choose(dialog, gobject.ext.as(gtk.Widget, window), null, &onCloseResponse, data);
-        return 1;
-    }
-
-    /// Stops the daemon when requested, then closes the window.
-    fn onCloseResponse(dialog: ?*gobject.Object, result: *gio.AsyncResult, data: ?*anyopaque) callconv(.c) void {
-        const self: *Self = @ptrCast(@alignCast(data.?));
-        const response = std.mem.span(adw.AlertDialog.chooseFinish(
-            gobject.ext.cast(adw.AlertDialog, dialog.?) orelse return,
-            result,
-        ));
-        if (std.mem.eql(u8, response, "stop")) coordinator.stopDaemon();
-        releaseClaim(self);
-        private(self).close_confirmed = true;
-        gtk.Window.close(self.native());
+        releaseClaim(data);
+        return 0;
     }
 
     /// Returns whether the tray is on and this is the only window left.
