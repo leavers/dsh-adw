@@ -14,3 +14,7 @@ pub fn main(init: std.process.Init) !void {
     const status = app.run(@intCast(argv.len), @ptrCast(@constCast(argv.ptr)));
     if (status != 0) return error.ApplicationFailed;
 }
+
+test {
+    _ = @import("connect/coordinator.zig");
+}

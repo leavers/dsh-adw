@@ -341,18 +341,17 @@ fn attachToVerified(target: [:0]const u8) Failure!?Link {
 }
 
 /// Picks what starts `dsh web`: the host command, or the runtime that ships in
-/// the image. The image has no `dsh` on `PATH`, so it runs the script with its
-/// own `node`, on the port range that belongs to this application.
+/// the image. Both bind the first free loopback port from 13080 upward.
 fn launchCommand(path_store: dsh_path.PathStore) Failure!user_dsh.Launch {
+    const port = builtin_dsh.pickPort() orelse return error.NoFreePort;
     if (!user_dsh.flatpak) {
-        return user_dsh.hostLaunch(allocator, path_store) catch |err| switch (err) {
+        return user_dsh.hostLaunch(allocator, path_store, port) catch |err| switch (err) {
             error.MissingCommand => return error.MissingCommand,
             error.OutOfMemory => return error.OutOfMemory,
         };
     }
     const paths = builtin_dsh.runtime(allocator) catch return error.InstallFailed;
     defer paths.deinit(allocator);
-    const port = builtin_dsh.pickPort() orelse return error.NoFreePort;
     return .{
         .command = .{ .runtime = .{
             .node = std.fmt.allocPrintSentinel(allocator, "{s}", .{paths.node}, 0) catch return error.OutOfMemory,
@@ -491,28 +490,35 @@ fn copy(value: [:0]const u8) Failure![:0]u8 {
 /// Drops progress updates when no reporter is configured.
 fn ignoreProgress(_: ?*anyopaque, _: *const builtin_dsh.Progress) callconv(.c) void {}
 
-/// Returns the pid of the daemon this application started, if any.
-pub fn daemonPid() ?i32 {
-    return if (daemon) |spawned| spawned.pid else null;
-}
-
-/// Terminates the daemon this application started.
-pub fn stopDaemon() void {
+/// Terminates the daemon this application started, if any.
+fn stopDaemon() void {
     const spawned = daemon orelse return;
     daemon = null;
     user_dsh.stop(spawned.pid);
     spawned.deinit(allocator);
 }
 
-/// Drops one window's claim on the servers. The last window stops the private
-/// server and releases the handles; a started daemon is left running.
+/// Drops one window's claim on the servers. The last window stops both the
+/// private server and any `dsh web` daemon this application started, leaving
+/// externally attached instances untouched.
 pub fn release() void {
     holders -|= 1;
     if (holders > 0) return;
+    stopOwnedServers();
+}
+
+/// Drops all window claims and stops any servers started by this application.
+/// Used when the application exits directly (e.g. Ctrl+Q or tray Quit).
+pub fn releaseAll() void {
+    holders = 0;
+    stopOwnedServers();
+}
+
+/// Stops the private server and self-started daemon, leaving external servers alone.
+fn stopOwnedServers() void {
     if (server) |running| running.deinit(allocator);
     server = null;
-    if (daemon) |spawned| spawned.deinit(allocator);
-    daemon = null;
+    stopDaemon();
     clearOrigin();
 }
 
@@ -530,7 +536,7 @@ pub fn failureText(failure: Failure) [:0]const u8 {
         error.MissingCommand => i18n._("The dsh command is not installed."),
         error.MissingDataDirectory => i18n._("There is no ~/.dsh directory yet."),
         error.UnsupportedArchitecture => i18n._("The built-in runtime does not support this processor."),
-        error.NoFreePort => i18n._("There is no free port between 13080 and 13179."),
+        error.NoFreePort => i18n._("No free port available to start."),
         error.SpawnFailed => i18n._("The dsh web server did not start."),
         error.InstallFailed => i18n._("The built-in runtime could not be installed."),
         error.NoCookie => i18n._("The credentials in ~/.dsh could not be read."),
@@ -540,18 +546,36 @@ pub fn failureText(failure: Failure) [:0]const u8 {
 
 test "Link.cookiePair joins the minted halves" {
     const minted = try cookie.mint(
-        std.testing.allocator,
+        allocator,
         cookie.credentials_sample,
         "127.0.0.1:3080",
         1_765_000_000_000,
     );
     const link = Link{
-        .uri = try std.testing.allocator.dupeZ(u8, "http://127.0.0.1:3080/"),
+        .uri = try allocator.dupeSentinel(u8, "http://127.0.0.1:3080/", 0),
         .cookie = minted,
     };
     const pair = link.cookiePair().?;
-    defer std.testing.allocator.free(pair);
+    defer allocator.free(pair);
     try std.testing.expect(std.mem.startsWith(u8, pair, "dsh-auth-"));
     try std.testing.expect(std.mem.indexOfScalar(u8, pair, '=') != null);
     link.deinit();
+}
+
+test "release and releaseAll clear window claims without failing when no servers are owned" {
+    holders = 0;
+    retain();
+    retain();
+    try std.testing.expectEqual(@as(usize, 2), holderCount());
+
+    release();
+    try std.testing.expectEqual(@as(usize, 1), holderCount());
+
+    release();
+    try std.testing.expectEqual(@as(usize, 0), holderCount());
+
+    retain();
+    retain();
+    releaseAll();
+    try std.testing.expectEqual(@as(usize, 0), holderCount());
 }

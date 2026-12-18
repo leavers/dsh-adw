@@ -167,6 +167,8 @@ pub fn build(b: *std.Build) void {
     build_options.addOption([:0]const u8, "version", manifestVersion(b));
     build_options.addOption([:0]const u8, "app_id", names.app_id);
     build_options.addOption(bool, "flatpak", flatpak);
+    const resources_root = addNativeResources(b);
+    const compiled_schemas = addSchema(b);
     const gobject = b.dependency("gobject", .{ .target = target, .optimize = optimize });
     const zio = b.dependency("zio", .{ .target = target, .optimize = optimize });
 
@@ -184,19 +186,18 @@ pub fn build(b: *std.Build) void {
     });
     soup.linkSystemLibrary("libsoup-3.0", .{});
 
-    const module = b.createModule(.{
-        .root_source_file = b.path("src/main.zig"),
+    const app_deps = AppTestDeps{
         .target = target,
         .optimize = optimize,
-    });
-    addGObjectImports(module, gobject);
-    module.addImport("zio", zio.module("zio"));
-    module.addImport("webkit_abi", webkit);
-    module.addImport("soup_abi", soup);
-    module.addAnonymousImport("native_resources", .{ .root_source_file = addNativeResources(b) });
-    module.addOptions("build_options", build_options);
-    module.linkSystemLibrary("webkitgtk-6.0", .{});
-    module.linkSystemLibrary("libsoup-3.0", .{});
+        .gobject = gobject,
+        .zio = zio,
+        .webkit = webkit,
+        .soup = soup,
+        .resources_root = resources_root,
+        .build_options = build_options,
+        .compiled_schemas = compiled_schemas,
+    };
+    const module = createAppModule(b, app_deps, false);
 
     const exe = b.addExecutable(.{
         .name = "dsh-adw",
@@ -207,7 +208,6 @@ pub fn build(b: *std.Build) void {
     b.getInstallStep().dependOn(&install_exe.step);
 
     addDesktopFiles(b);
-    const compiled_schemas = addSchema(b);
     addTranslations(b);
 
     const run = b.addRunFile(.{ .relative = .{ .base = .install_bin, .sub_path = "dsh-adw" } });
@@ -215,7 +215,9 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run dsh-adw").dependOn(&run.step);
 
     const test_step = b.step("test", "Run unit tests");
-    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/dsh_path.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig", "src/preferences/settings.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/share/relay.zig" };
+    const app_test_module = createAppModule(b, app_deps, true);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = app_test_module })).step);
+    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/dsh_path.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/connect/builtin_dsh.zig", "src/preferences/settings.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/share/proxy.zig", "src/share/relay.zig" };
     for (test_roots) |root| {
         addUnitTest(b, test_step, root, .{
             .target = target,
@@ -227,6 +229,53 @@ pub fn build(b: *std.Build) void {
             .compiled_schemas = compiled_schemas,
         });
     }
+}
+
+/// Dependencies shared by the application executable and full-app unit test module.
+const AppTestDeps = struct {
+    /// Cross/native compilation target.
+    target: std.Build.ResolvedTarget,
+    /// Build optimization mode.
+    optimize: std.builtin.OptimizeMode,
+    /// Zig-GObject bindings dependency.
+    gobject: *std.Build.Dependency,
+    /// Async runtime module dependency.
+    zio: *std.Build.Dependency,
+    /// WebKitGTK ABI bridge module.
+    webkit: *std.Build.Module,
+    /// libsoup ABI bridge module.
+    soup: *std.Build.Module,
+    /// Embedded GResource Zig root.
+    resources_root: std.Build.LazyPath,
+    /// Shared compile-time build options.
+    build_options: *std.Build.Step.Options,
+    /// Directory containing compiled GSettings schemas.
+    compiled_schemas: std.Build.LazyPath,
+};
+
+/// Creates the root application Zig module, optionally attaching `test_schemas`.
+fn createAppModule(b: *std.Build, deps: AppTestDeps, with_test_schemas: bool) *std.Build.Module {
+    const mod = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = deps.target,
+        .optimize = deps.optimize,
+    });
+    addGObjectImports(mod, deps.gobject);
+    mod.addImport("zio", deps.zio.module("zio"));
+    mod.addImport("webkit_abi", deps.webkit);
+    mod.addImport("soup_abi", deps.soup);
+    mod.addAnonymousImport("native_resources", .{ .root_source_file = deps.resources_root });
+    mod.addOptions("build_options", deps.build_options);
+    mod.linkSystemLibrary("webkitgtk-6.0", .{});
+    mod.linkSystemLibrary("libsoup-3.0", .{});
+    if (with_test_schemas) {
+        const files = b.addWriteFiles();
+        _ = files.addCopyFile(deps.compiled_schemas.path(b, "gschemas.compiled"), "gschemas.compiled");
+        mod.addAnonymousImport("test_schemas", .{
+            .root_source_file = files.add("root.zig", "pub const compiled = @embedFile(\"gschemas.compiled\");\n"),
+        });
+    }
+    return mod;
 }
 
 /// Dependencies shared across standalone Zig unit test binaries.

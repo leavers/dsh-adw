@@ -15,49 +15,49 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/connect/coordinator.zig:527
+#: src/connect/coordinator.zig:533
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 
-#: src/connect/coordinator.zig:528
+#: src/connect/coordinator.zig:534
 msgid "That address is not a dsh web server."
 msgstr "That address is not a dsh web server."
 
-#: src/connect/coordinator.zig:529
+#: src/connect/coordinator.zig:535
 msgid "That address could not be reached."
 msgstr "That address could not be reached."
 
-#: src/connect/coordinator.zig:530
+#: src/connect/coordinator.zig:536
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
-#: src/connect/coordinator.zig:531 src/connect/init_page.zig:249
+#: src/connect/coordinator.zig:537 src/connect/init_page.zig:249
 msgid "There is no ~/.dsh directory yet."
 msgstr "There is no ~/.dsh directory yet."
 
-#: src/connect/coordinator.zig:532
+#: src/connect/coordinator.zig:538
 msgid "The built-in runtime does not support this processor."
 msgstr "The built-in runtime does not support this processor."
 
-#: src/connect/coordinator.zig:533
-msgid "There is no free port between 13080 and 13179."
-msgstr "There is no free port between 13080 and 13179."
+#: src/connect/coordinator.zig:539 src/share/dialog.zig:252
+msgid "No free port available to start."
+msgstr "No free port available to start."
 
-#: src/connect/coordinator.zig:534
+#: src/connect/coordinator.zig:540
 msgid "The dsh web server did not start."
 msgstr "The dsh web server did not start."
 
-#: src/connect/coordinator.zig:535
+#: src/connect/coordinator.zig:541
 msgid "The built-in runtime could not be installed."
 msgstr "The built-in runtime could not be installed."
 
-#: src/connect/coordinator.zig:536
+#: src/connect/coordinator.zig:542
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "The credentials in ~/.dsh could not be read."
 
-#: src/connect/coordinator.zig:537 src/share/dialog.zig:108
+#: src/connect/coordinator.zig:543 src/share/dialog.zig:108
 #: src/share/dialog.zig:256
 msgid "Not enough memory."
 msgstr "Not enough memory."
@@ -145,10 +145,6 @@ msgstr "Never Allowed"
 #: src/share/dialog.zig:251
 msgid "The credentials of the local dsh web could not be read."
 msgstr "The credentials of the local dsh web could not be read."
-
-#: src/share/dialog.zig:252
-msgid "There is no free port between 13180 and 13279."
-msgstr "There is no free port between 13180 and 13279."
 
 #: src/share/dialog.zig:253
 msgid "Only a local dsh web can be shared."
@@ -568,31 +564,33 @@ msgstr "View"
 msgid "Enter a valid URL"
 msgstr "Enter a valid URL"
 
-#: src/window.zig:684
+#: src/window.zig:682
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "DeepSeek Harness wrapped with libadwaita."
 
-#: src/window.zig:691
+#: src/window.zig:689
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 
-#: src/window.zig:743
-msgid "Stop the dsh web you started?"
-msgstr "Stop the dsh web you started?"
+#~ msgid "There is no free port between 13080 and 13179."
+#~ msgstr "There is no free port between 13080 and 13179."
 
-#: src/window.zig:744
-msgid ""
-"This session started a dsh web server. Closing it also stops the server."
-msgstr ""
-"This session started a dsh web server. Closing it also stops the server."
+#~ msgid "There is no free port between 13180 and 13279."
+#~ msgstr "There is no free port between 13180 and 13279."
 
-#: src/window.zig:746
-msgid "_Keep Running"
-msgstr "_Keep Running"
+#~ msgid "Stop the dsh web you started?"
+#~ msgstr "Stop the dsh web you started?"
 
-#: src/window.zig:747
-msgid "_Stop Server"
-msgstr "_Stop Server"
+#~ msgid ""
+#~ "This session started a dsh web server. Closing it also stops the server."
+#~ msgstr ""
+#~ "This session started a dsh web server. Closing it also stops the server."
+
+#~ msgid "_Keep Running"
+#~ msgstr "_Keep Running"
+
+#~ msgid "_Stop Server"
+#~ msgstr "_Stop Server"
 
 #~ msgid "Microphone — Allowed"
 #~ msgstr "Microphone — Allowed"

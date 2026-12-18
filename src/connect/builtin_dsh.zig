@@ -11,7 +11,6 @@ const user_dsh = @import("user_dsh.zig");
 const node_version = "v26.13.1";
 const dsh_version = "0.2.2-rc.5";
 const first_port: u16 = 13080;
-const last_port: u16 = 13179;
 
 /// Marks a runtime whose download and install both finished.
 const complete_marker = ".complete";
@@ -330,11 +329,22 @@ fn proxyUri(allocator: std.mem.Allocator) ?[:0]u8 {
     return std.fmt.allocPrintSentinel(allocator, "{s}", .{value}, 0) catch null;
 }
 
-/// Returns the first loopback port in range that the OS accepts.
+/// Returns the first loopback port from `first_port` upward that the OS accepts.
 pub fn pickPort() ?u16 {
-    var port = first_port;
-    while (port <= last_port) : (port += 1) {
-        if (isFree(port)) return port;
+    return findFreePort(first_port, {}, struct {
+        /// Probes `candidate` with `isFree`.
+        fn check(_: void, candidate: u16) bool {
+            return isFree(candidate);
+        }
+    }.check);
+}
+
+/// Finds the first port at or above `from` accepted by `is_free`.
+fn findFreePort(from: u16, context: anytype, comptime is_free: fn (@TypeOf(context), u16) bool) ?u16 {
+    var port: u32 = from;
+    while (port <= std.math.maxInt(u16)) : (port += 1) {
+        const candidate: u16 = @intCast(port);
+        if (is_free(context, candidate)) return candidate;
     }
     return null;
 }
@@ -390,6 +400,49 @@ fn readUrl(allocator: std.mem.Allocator, process: *gio.Subprocess) ![:0]u8 {
         const url = user_dsh.findUrl(collected.items) orelse continue;
         return std.fmt.allocPrintSentinel(allocator, "{s}", .{url}, 0);
     }
+}
+
+/// Stub port probe controlled by a minimum free port threshold for unit tests.
+const FakePortProbe = struct {
+    /// Minimum port number treated as free by the stub.
+    min_free: u32,
+
+    /// Reports ports at or above `min_free` as free.
+    fn check(self: @This(), candidate: u16) bool {
+        return candidate >= self.min_free;
+    }
+};
+
+test "findFreePort starts at 13080, has no 13179 cap, and returns null at 65535" {
+    try std.testing.expectEqual(@as(?u16, 13080), findFreePort(first_port, FakePortProbe{ .min_free = 0 }, FakePortProbe.check));
+    try std.testing.expectEqual(@as(?u16, 13200), findFreePort(first_port, FakePortProbe{ .min_free = 13200 }, FakePortProbe.check));
+    try std.testing.expectEqual(@as(?u16, 65535), findFreePort(65534, FakePortProbe{ .min_free = 65535 }, FakePortProbe.check));
+    try std.testing.expectEqual(@as(?u16, null), findFreePort(65534, FakePortProbe{ .min_free = 65536 }, FakePortProbe.check));
+}
+
+test "isFree rejects a bound loopback port and accepts it after closing" {
+    const rc = std.posix.system.socket(std.posix.AF.INET, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC, 0);
+    if (std.posix.errno(rc) != .SUCCESS) return error.SkipZigTest;
+    const listener: std.posix.socket_t = @intCast(rc);
+    var closed = false;
+    errdefer if (!closed) {
+        _ = std.posix.system.close(listener);
+    };
+
+    var addr = std.posix.sockaddr.in{ .port = 0, .addr = @bitCast([4]u8{ 127, 0, 0, 1 }) };
+    if (std.posix.errno(std.posix.system.bind(listener, @ptrCast(&addr), @sizeOf(@TypeOf(addr)))) != .SUCCESS) {
+        return error.SkipZigTest;
+    }
+    var length: std.posix.socklen_t = @sizeOf(@TypeOf(addr));
+    if (std.posix.errno(std.posix.system.getsockname(listener, @ptrCast(&addr), &length)) != .SUCCESS) {
+        return error.SkipZigTest;
+    }
+    const bound_port = std.mem.bigToNative(u16, addr.port);
+    try std.testing.expect(!isFree(bound_port));
+
+    _ = std.posix.system.close(listener);
+    closed = true;
+    try std.testing.expect(isFree(bound_port));
 }
 
 test "live install" {

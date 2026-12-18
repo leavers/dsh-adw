@@ -249,7 +249,7 @@ pub const ShareDialog = extern struct {
     fn failureText(failure: anyerror) [:0]const u8 {
         return switch (failure) {
             error.NoCredentials => i18n._("The credentials of the local dsh web could not be read."),
-            error.NoFreePort => i18n._("There is no free port between 13180 and 13279."),
+            error.NoFreePort => i18n._("No free port available to start."),
             error.NoLocalServer => i18n._("Only a local dsh web can be shared."),
             error.NoNetwork => i18n._("This computer is not connected to a network."),
             error.StartFailed => i18n._("Sharing could not be started."),

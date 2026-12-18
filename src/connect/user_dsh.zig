@@ -94,9 +94,8 @@ pub const Spawned = struct {
 pub const Launch = struct {
     /// What runs `dsh`.
     command: Command,
-    /// Port to bind. 0 lets the kernel pick: 3080 often belongs to something
-    /// else, and `dsh web` exits when its default port is taken.
-    port: u16 = 0,
+    /// Port to bind, picked from 13080 upward to avoid colliding with 3080.
+    port: u16,
 
     /// The executable that carries the `dsh` command.
     pub const Command = union(enum) {
@@ -123,10 +122,10 @@ pub const Launch = struct {
     }
 };
 
-/// Resolves the host `dsh` launch command for non-Flatpak builds.
-pub fn hostLaunch(allocator: std.mem.Allocator, store: dsh_path.PathStore) !Launch {
+/// Resolves the host `dsh` launch command for non-Flatpak builds on `port`.
+pub fn hostLaunch(allocator: std.mem.Allocator, store: dsh_path.PathStore, port: u16) !Launch {
     const exe = (try dsh_path.findCommand(allocator, store)) orelse return error.MissingCommand;
-    return .{ .command = .{ .executable = exe } };
+    return .{ .command = .{ .executable = exe }, .port = port };
 }
 
 /// Returns a `socket:[inode]` file descriptor target as an inode number.
@@ -531,10 +530,15 @@ fn fillArgv(launch: Launch, port: [*:0]const u8, argv: *[7]?[*:0]const u8) usize
 
 test "fillArgv runs the host command or the image runtime" {
     var buffer: [7]?[*:0]const u8 = undefined;
-    const resolved = fillArgv(.{ .command = .{ .executable = "/home/me/.local/share/pnpm/bin/dsh" } }, "0", &buffer);
+    const resolved = fillArgv(
+        .{ .command = .{ .executable = "/home/me/.local/share/pnpm/bin/dsh" }, .port = 13080 },
+        "13080",
+        &buffer,
+    );
     try std.testing.expectEqual(@as(usize, 5), resolved);
     try std.testing.expectEqualStrings("/home/me/.local/share/pnpm/bin/dsh", std.mem.span(buffer[0].?));
     try std.testing.expectEqualStrings("--port", std.mem.span(buffer[3].?));
+    try std.testing.expectEqualStrings("13080", std.mem.span(buffer[4].?));
 
     const runtime = fillArgv(
         .{ .command = .{ .runtime = .{ .node = "/app/node", .script = "/app/bin.js" } }, .port = 13080 },
