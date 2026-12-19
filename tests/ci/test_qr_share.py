@@ -63,6 +63,28 @@ def _decode_qr(desktop: Desktop, image_path: Path) -> str:
     return result.stdout.strip()
 
 
+def _save_client_diagnostics(
+    desktop: Desktop,
+    a11y: DBusConnection,
+    client_root: Node,
+    tag: str,
+) -> list[str]:
+    """Save screenshot and AT-SPI tree of the isolated client into `E2E_LOGS`."""
+    lines = [
+        f"{'  ' * depth}{role}: {label}"
+        for depth, _, role, label in walk_tree(a11y, client_root)
+    ]
+    if log_root := os.environ.get("E2E_LOGS"):
+        target_dir = Path(log_root)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        (target_dir / f"{tag}.tree").write_text("\n".join(lines) + "\n")
+        try:
+            desktop.screenshot(target_dir / f"{tag}.png")
+        except Exception as exc:  # noqa: BLE001 - diagnostic capture must not mask test error
+            (target_dir / f"{tag}.png.err").write_text(repr(exc) + "\n")
+    return [line.strip() for line in lines if line.strip()][-15:]
+
+
 def _focus_and_send_qr_prompt(
     desktop: Desktop,
     a11y: DBusConnection,
@@ -77,8 +99,8 @@ def _focus_and_send_qr_prompt(
             timeout=45,
         )
     except AssertionError as err:
-        transcript_text = joined_transcript(a11y, client_root)
-        raise AssertionError(f"{err} (transcript={transcript_text[-400:]!r})") from err
+        tail = _save_client_diagnostics(desktop, a11y, client_root, "qr_client_fail")
+        raise AssertionError(f"{err} (tree_tail={tail!r})") from err
 
     def composer_focused() -> bool:
         get_a11y(a11y, composer, "Component.GrabFocus")
@@ -170,10 +192,13 @@ def _client_chat_over_qr(
                 timeout=45,
             )
         except AssertionError as err:
+            tail = _save_client_diagnostics(
+                desktop, a11y, client_root, "qr_client_reply_fail"
+            )
             transcript_text = joined_transcript(a11y, client_root)
             raise AssertionError(
                 f"{err} (chat_calls={len(mock.state.chat_calls)}, "
-                f"transcript={transcript_text[-400:]!r})"
+                f"transcript={transcript_text[-400:]!r}, tree_tail={tail!r})"
             ) from err
 
 
