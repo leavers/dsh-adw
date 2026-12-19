@@ -19,6 +19,11 @@ def test_builtin_dsh_rejects_message_without_credentials(
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     assert app.poll() is None
     press(desktop, root, "Use the Built-in dsh web")
+    # The workspace picker can appear before the first-run dialog takes focus.
+    wait_for(lambda: desktop.do_action(root, "Continue"), "preview notice")
+    started = wait_for(lambda: desktop.find(root, "Get started"), "onboarding")
+    assert desktop.do_action(started, "Close")
+    wait_for(lambda: not desktop.find(root, "Get started"), "onboarding dismissal")
     open_workspace(desktop, root)
     composer = COMPOSER
     press(desktop, root, composer, 0xFFE1)  # Focus the composer without typing.
