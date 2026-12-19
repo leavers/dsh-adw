@@ -1,14 +1,13 @@
 """WebKit permission prompts, 4-button UX, AV unification, init signal, and settings."""
 
-import os
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from subprocess import Popen, TimeoutExpired
-from tempfile import TemporaryFile
+from subprocess import Popen
 from threading import Thread
 
 import pytest
+from common.app_state import click_button, launch_app_in_state, open_preferences_with
 from common.desktop import Desktop, Node, call, wait_for
 
 PAGE_TITLE = "Permission Test"
@@ -119,21 +118,6 @@ def activate(desktop: Desktop, name: str, *args: tuple[str, object]):
     call(desktop.session, endpoint, "Activate", "sava{sv}", name, list(args), {})
 
 
-def click_button(desktop: Desktop, root: Node, name: str):
-    """Wait for a GTK button and trigger its primary AT-SPI action."""
-    node = wait_for(lambda: desktop.find(root, name, "button"), f"button {name!r}")
-    assert desktop.get(node, "Action.DoAction", "i", 0), f"Could not click {name!r}"
-
-
-def open_preferences_with(
-    desktop: Desktop, root: Node, expected_labels: tuple[str, ...]
-):
-    """Open Preferences and wait until every `expected_labels` row is visible."""
-    activate(desktop, "preferences")
-    for label in expected_labels:
-        wait_for(lambda text=label: desktop.find(root, text), f"saved {label!r}")
-
-
 def clear_and_close_preferences(desktop: Desktop, root: Node, button_name: str):
     """Trigger `button_name` in open Preferences, verify empty state, and close."""
     click_button(desktop, root, button_name)
@@ -174,44 +158,6 @@ def open_permission_page(desktop: Desktop, app: Popen[bytes]):
         activate(desktop, "load-uri", ("s", f"{origin}/"))
         wait_for(lambda: desktop.find(root, PAGE_TITLE, "tab"), "permission test tab")
         yield origin, root
-
-
-@contextmanager
-def launch_app_in_state(desktop: Desktop, state_dir: Path):
-    """Run one `dsh-adw` instance against an existing `state_dir` XDG root."""
-    data = state_dir / "data" / "dsh-adw"
-    data.mkdir(parents=True, exist_ok=True)
-    (state_dir / "workspace").mkdir(exist_ok=True)
-    runtime_link = data / "runtime"
-    if not runtime_link.exists():
-        runtime_link.symlink_to(os.environ["E2E_RUNTIME"], target_is_directory=True)
-    prefix = Path(os.environ["E2E_PREFIX"])
-    env = os.environ | {
-        "HOME": str(state_dir),
-        "XDG_DATA_HOME": str(data.parent),
-        "XDG_CONFIG_HOME": str(state_dir / "config"),
-        "XDG_CACHE_HOME": str(state_dir / "cache"),
-        "GSETTINGS_SCHEMA_DIR": str(prefix / "share/glib-2.0/schemas"),
-    }
-    with TemporaryFile() as log:
-        process = Popen([prefix / "bin/dsh-adw"], env=env, stdout=log, stderr=log)
-        try:
-            wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
-            root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
-            assert process.poll() is None
-            yield root
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except TimeoutExpired:
-                    process.kill()
-                    process.wait()
-            wait_for(lambda: not desktop.application(), "dsh-adw to exit cleanly")
-            log.seek(0)
-            output = log.read().decode(errors="replace")
-            assert "CRITICAL" not in output, f"app logged critical:\n{output}"
 
 
 def test_notification_4_button_dialog_and_preferences(

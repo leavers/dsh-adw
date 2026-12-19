@@ -1,4 +1,4 @@
-const std = @import("std");
+const history = @import("session/load.zig");
 const adw = @import("adw");
 const gio = @import("gio");
 const glib = @import("glib");
@@ -18,33 +18,12 @@ const PreferencesDialog = @import("preferences/dialog.zig").PreferencesDialog;
 const ShareDialog = @import("share/dialog.zig").ShareDialog;
 const shortcuts_dialog = @import("web/shortcuts_dialog.zig");
 const Chrome = @import("web/chrome.zig").Chrome;
-const WebView = @import("web/web_view.zig").WebView;
+const web = @import("web/web_view.zig");
+const WebView = web.WebView;
+const watch = @import("session/watch.zig");
 const template = @import("host/template.zig");
 
-const allocator = std.heap.page_allocator;
-
 const developers = [_]?[*:0]const u8{ "Leavers", null };
-
-/// Closed tab entry preserved so restoring a tab keeps its `dsh-home` scope.
-const ClosedTab = struct {
-    /// Last URI loaded in the closed tab.
-    uri: [:0]u8,
-    /// Optional serialized `origin\nkey\nlabel` permission scope.
-    scope: ?[:0]u8 = null,
-
-    /// Releases owned URI and scope strings.
-    fn deinit(self: ClosedTab) void {
-        allocator.free(self.uri);
-        if (self.scope) |scope| allocator.free(scope);
-    }
-};
-
-/// Tabs closed in this process, oldest first. Every window shares it, so
-/// a tab closed in one window can be restored from another.
-var closed_tabs: std.ArrayList(ClosedTab) = .empty;
-
-/// How many closed tabs stay restorable.
-const closed_tabs_limit = 32;
 
 /// Main application window hosting the connection init page and WebView stack.
 pub const Window = extern struct {
@@ -140,6 +119,7 @@ pub const Window = extern struct {
         private(self).retained = true;
         self.registerActions();
         self.watchTabs();
+        _ = gobject.signalConnectData(C.as(self, gobject.Object), "notify::is-active", @ptrCast(&onConnection), self, null, .{});
         _ = gtk.Window.signals.close_request.connect(self.native(), *Self, &onCloseRequest, self, .{});
     }
 
@@ -175,6 +155,7 @@ pub const Window = extern struct {
     /// Registers window-scoped actions.
     fn registerActions(self: *Self) void {
         const map = gobject.ext.as(gio.ActionMap, self);
+        actions.add(Self, self, map, .{ .name = "reconnect", .callback = &onBrowserAction("reconnect") });
         actions.add(Self, self, map, .{ .name = "reload", .callback = &onBrowserAction("reload") });
         actions.add(Self, self, map, .{ .name = "reload-bypass-cache", .callback = &onBrowserAction("reload-bypass-cache") });
         actions.add(Self, self, map, .{ .name = "zoom-in", .callback = &onBrowserAction("zoom-in") });
@@ -238,52 +219,20 @@ pub const Window = extern struct {
             _ = adw.ViewStack.addNamed(view_stack, created.widget(), "init");
         }
         adw.ViewStack.setVisibleChildName(view_stack, "init");
+        self.syncConnection();
     }
 
-    /// Scope strings passed into `enterWebView` without transferring ownership.
-    const BoundScope = struct {
-        /// Normalized origin string (`scheme://host[:port]`).
-        origin: [:0]const u8,
-        /// Persistent scope key (`dsh-home:<path>`).
-        key: [:0]const u8,
-        /// Friendly scope label shown in dialogs and Preferences.
-        label: [:0]const u8,
-    };
-
-    /// Hands the connection page back to the window when it opens a link.
-    fn onLinked(
-        page: *InitPage,
-        pair: [*:0]const u8,
-        uri: [*:0]const u8,
-        scope_origin: [*:0]const u8,
-        scope_key: [*:0]const u8,
-        scope_label: [*:0]const u8,
-        data: *Self,
-    ) callconv(.c) void {
-        _ = page;
-        const scope: ?BoundScope = if (std.mem.span(scope_key).len > 0) .{
-            .origin = std.mem.span(scope_origin),
-            .key = std.mem.span(scope_key),
-            .label = std.mem.span(scope_label),
-        } else null;
-        data.enterWebView(std.mem.span(pair), std.mem.span(uri), scope);
+    /// Opens the resolved connection selected on the connection page.
+    fn onLinked(_: *InitPage, payload: *glib.Variant, self: *Self) callconv(.c) void {
+        self.enterWebView(payload);
     }
 
     /// Reports a failed startup connection on the connection page.
     fn onStartupOutcome(data: ?*anyopaque, outcome: *const job.Outcome) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
+        if (!private(self).retained or private(self).disposed) return;
         switch (outcome.*) {
-            .link => |link| {
-                defer link.deinit();
-                const pair = link.cookiePair();
-                defer if (pair) |value| allocator.free(value);
-                const scope: ?BoundScope = if (link.scope) |bound| .{
-                    .origin = bound.origin,
-                    .key = bound.key,
-                    .label = bound.label,
-                } else null;
-                self.enterWebView(pair, link.uri, scope);
-            },
+            .link => |link| self.enterWebView(web.Load.fromLink(link) catch return self.showInitPage()),
             .failed => |failure| {
                 self.showInitPage();
                 const view_stack = self.stack();
@@ -298,53 +247,13 @@ pub const Window = extern struct {
         }
     }
 
-    /// Loads the URI with an optional cookie and permission scope in a new tab.
-    fn enterWebView(self: *Self, pair: ?[:0]const u8, uri: [:0]const u8, scope: ?BoundScope) void {
-        const view_stack = self.stack();
+    /// Opens a new tab for a connection, snapshot or ordinary command-line URI.
+    fn enterWebView(self: *Self, payload: *glib.Variant) void {
         const view = self.openTab();
-        if (scope) |bound| applyScope(view, bound);
-        // g_variant_new_tuple takes ownership of the children.
-        const children = [_]*glib.Variant{ glib.Variant.newString(pair orelse ""), glib.Variant.newString(uri) };
-        _ = gtk.Widget.activateActionVariant(
-            view.widget(),
-            "view.load",
-            glib.Variant.newTuple(@ptrCast(&children), children.len),
-        );
-        // The connection page stays in the stack: the stack dereferences the
-        // outgoing page while the crossfade runs, so removing it here would
-        // leave a dangling pointer in `last_visible_child`.
-        adw.ViewStack.setVisibleChildName(view_stack, "webview");
-    }
-
-    /// Binds `bound` on `view` through `view.set-scope`.
-    fn applyScope(view: *WebView, bound: BoundScope) void {
-        const scope_children = [_]*glib.Variant{
-            glib.Variant.newString(bound.origin),
-            glib.Variant.newString(bound.key),
-            glib.Variant.newString(bound.label),
-        };
-        _ = gtk.Widget.activateActionVariant(
-            view.widget(),
-            "view.set-scope",
-            glib.Variant.newTuple(@ptrCast(&scope_children), scope_children.len),
-        );
-    }
-
-    /// Parses a serialized `origin\nkey\nlabel` scope and applies it to `view`.
-    fn applySerializedScope(view: *WebView, encoded: ?[:0]const u8) void {
-        const text = encoded orelse return;
-        var parts = std.mem.splitScalar(u8, text, '\n');
-        const origin_slice = parts.next() orelse return;
-        const key_slice = parts.next() orelse return;
-        const label_slice = parts.next() orelse return;
-        if (origin_slice.len == 0 or key_slice.len == 0) return;
-        const origin = allocator.dupeSentinel(u8, origin_slice, 0) catch return;
-        defer allocator.free(origin);
-        const key = allocator.dupeSentinel(u8, key_slice, 0) catch return;
-        defer allocator.free(key);
-        const label = allocator.dupeSentinel(u8, label_slice, 0) catch return;
-        defer allocator.free(label);
-        applyScope(view, .{ .origin = origin, .key = key, .label = label });
+        _ = gtk.Widget.activateActionVariant(view.widget(), "view.load", payload);
+        // The crossfade keeps the outgoing connection page alive.
+        adw.ViewStack.setVisibleChildName(self.stack(), "webview");
+        self.syncConnection();
     }
 
     /// Appends a tab with a fresh WebView and selects it. `page-attached`
@@ -357,17 +266,6 @@ pub const Window = extern struct {
         return view;
     }
 
-    /// Appends a tab loading `uri` without a cookie pair, keeping any serialized scope.
-    fn openTabWithUri(self: *Self, uri: [*:0]const u8, encoded_scope: ?[:0]const u8) void {
-        const view = self.openTab();
-        applySerializedScope(view, encoded_scope);
-        _ = gtk.Widget.activateActionVariant(
-            view.widget(),
-            "view.load-uri",
-            glib.Variant.newString(uri),
-        );
-    }
-
     /// Reads one of a WebView's GObject properties.
     fn viewProperty(view: *WebView, comptime name: [:0]const u8, comptime T: type) T {
         var value = gobject.ext.Value.new(T);
@@ -376,20 +274,31 @@ pub const Window = extern struct {
         return gobject.ext.Value.get(&value, T);
     }
 
-    /// Runs `body` with one of a WebView's GObject properties. A string property
-    /// points into the `GValue`, which is freed on return, so a caller must
-    /// copy it before it outlives this call.
-    fn withViewProperty(
-        view: *WebView,
-        comptime name: [:0]const u8,
-        comptime T: type,
-        comptime body: fn (T, ?*anyopaque) void,
-        context: ?*anyopaque,
-    ) void {
-        var value = gobject.ext.Value.new(T);
+    /// Mirrors the selected tab's banner and selects the active window's share target.
+    fn syncConnection(self: *Self) void {
+        if (private(self).disposed) return;
+        const stack_view = self.stack();
+        const visible = adw.ViewStack.getVisibleChild(stack_view) == adw.ViewStack.getChildByName(stack_view, "webview");
+        const view = if (visible) self.webView() else null;
+        const state: c_uint = if (view) |tab| viewProperty(tab, "connection", c_uint) else 0;
+        var value = gobject.ext.Value.newFrom(state);
         defer value.unset();
-        gobject.Object.getProperty(gobject.ext.as(gobject.Object, view), name, &value);
-        body(gobject.ext.Value.get(&value, T), context);
+        gobject.Object.setProperty(gobject.ext.as(gobject.Object, self.chrome()), "connection", &value);
+        if (gtk.Window.isActive(self.native()) == 0) return;
+        if (view) |tab| {
+            _ = gtk.Widget.activateAction(tab.widget(), "view.select", null);
+        } else watch.select(null, false);
+    }
+
+    /// Follows tab connection changes and window activation.
+    fn onConnection(_: *gobject.Object, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        self.syncConnection();
+    }
+
+    /// Only the selected tab can take the window back to the chooser.
+    fn onAuthentication(view: *WebView, self: *Self) callconv(.c) void {
+        if (self.webView() == view) self.showInitPage();
     }
 
     /// Shows the selected tab's zoom percentage in the main menu.
@@ -422,44 +331,25 @@ pub const Window = extern struct {
         }.activate;
     }
 
-    /// Context carrying a window pointer and serialized scope into `withViewProperty`.
-    const DuplicateContext = struct {
-        /// Target window opening the duplicated tab.
-        window: *Self,
-        /// Optional serialized scope copied before opening.
-        scope: ?[:0]u8,
-    };
-
-    /// Opens the selected tab's URI in a new tab; the shared session already
-    /// holds its cookies.
+    /// Duplicates the current tab without another handshake.
     fn onNewTab(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const view = self.webView() orelse return;
-        withViewProperty(view, "permission-scope", ?[:0]const u8, struct {
-            /// Copies any bound scope before reading `current-uri`.
-            fn captureScope(encoded: ?[:0]const u8, ctx: ?*anyopaque) void {
-                const target_view: *WebView = @ptrCast(@alignCast(ctx.?));
-                const window = gobject.ext.cast(Self, gtk.Widget.getRoot(target_view.widget()) orelse return) orelse return;
-                const copied_scope = if (encoded) |text| allocator.dupeSentinel(u8, text, 0) catch null else null;
-                defer if (copied_scope) |text| allocator.free(text);
-                var dup = DuplicateContext{ .window = window, .scope = copied_scope };
-                withViewProperty(target_view, "current-uri", ?[:0]const u8, struct {
-                    /// Duplicates the tab's URI and permission scope into a new tab.
-                    fn open(uri: ?[:0]const u8, inner: ?*anyopaque) void {
-                        const state: *DuplicateContext = @ptrCast(@alignCast(inner.?));
-                        state.window.openTabWithUri(uri orelse return, state.scope);
-                    }
-                }.open, &dup);
-            }
-        }.captureScope, view);
+        _ = gtk.Widget.activateActionVariant(view.widget(), "view.snapshot", glib.Variant.newBoolean(0));
     }
 
-    /// Reopens the most recently closed tab's URI and permission scope.
+    /// Copies a sanitized tab snapshot into a new tab or the closed-tab stack.
+    fn onSnapshot(_: *WebView, payload: *glib.Variant, closing: c_int, self: *Self) callconv(.c) void {
+        if (closing == 0) return self.enterWebView(payload);
+        history.remember(payload);
+    }
+
+    /// Reopens the most recently closed tab.
     fn onRestoreTab(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const closed = closed_tabs.pop() orelse return;
-        defer closed.deinit();
-        self.openTabWithUri(closed.uri.ptr, closed.scope);
+        const closed = history.restore() orelse return;
+        defer closed.unref();
+        self.enterWebView(closed);
     }
 
     /// Closes the menu's tab, or the window when it is the last one.
@@ -499,6 +389,7 @@ pub const Window = extern struct {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const page = self.menuTarget() orelse return;
         const app = gtk.Window.getApplication(self.native()) orelse return;
+        if (job.isStopping()) return;
         const created = Window.new(@ptrCast(app));
         adw.ViewStack.setVisibleChildName(created.stack(), "webview");
         adw.TabView.transferPage(self.tabs(), page, created.tabs(), 0);
@@ -509,6 +400,7 @@ pub const Window = extern struct {
     /// moves the page into the returned view itself, so no transfer is needed
     /// here.
     fn onCreateWindow(_: *adw.TabView, data: *Self) callconv(.c) ?*adw.TabView {
+        if (job.isStopping()) return null;
         const app = gtk.Window.getApplication(data.native()) orelse return null;
         const created = Window.new(@ptrCast(app));
         adw.ViewStack.setVisibleChildName(created.stack(), "webview");
@@ -535,21 +427,7 @@ pub const Window = extern struct {
     /// Remembers the page's URI and permission scope, then lets the tab close.
     fn onClosePage(view: *adw.TabView, page: *adw.TabPage, _: *Self) callconv(.c) c_int {
         if (gobject.ext.cast(WebView, adw.TabPage.getChild(page))) |web_view| {
-            withViewProperty(web_view, "permission-scope", ?[:0]const u8, struct {
-                /// Captures any bound scope before reading `current-uri`.
-                fn captureScope(encoded: ?[:0]const u8, ctx: ?*anyopaque) void {
-                    const target_view: *WebView = @ptrCast(@alignCast(ctx.?));
-                    var copied_scope = if (encoded) |text| allocator.dupeSentinel(u8, text, 0) catch null else null;
-                    defer if (copied_scope) |text| allocator.free(text);
-                    withViewProperty(target_view, "current-uri", ?[:0]const u8, struct {
-                        /// Pushes the URI and scope onto the closed-tab stack.
-                        fn remember(uri: ?[:0]const u8, scope_ctx: ?*anyopaque) void {
-                            const bound: ?[:0]const u8 = if (scope_ctx) |ptr| @as(*const ?[:0]const u8, @ptrCast(@alignCast(ptr))).* else null;
-                            rememberClosed(uri orelse return, bound);
-                        }
-                    }.remember, &copied_scope);
-                }
-            }.captureScope, web_view);
+            _ = gtk.Widget.activateActionVariant(web_view.widget(), "view.snapshot", glib.Variant.newBoolean(1));
         }
         adw.TabView.closePageFinish(view, page, 1);
         return 1;
@@ -561,6 +439,11 @@ pub const Window = extern struct {
         const web_view = gobject.ext.cast(WebView, adw.TabPage.getChild(page)) orelse return;
         _ = WebView.signals.title_changed.connect(web_view, *Self, &onTitleChanged, data, .{});
         const object = gobject.ext.as(gobject.Object, web_view);
+        _ = WebView.signals.snapshot_ready.connect(web_view, *Self, &onSnapshot, data, .{});
+        _ = WebView.signals.authentication_required.connect(web_view, *Self, &onAuthentication, data, .{});
+        _ = gobject.signalConnectData(object, "notify::connection", @ptrCast(&onConnection), data, null, .{});
+        _ = gtk.Widget.activateAction(web_view.widget(), "view.attach", null);
+        data.syncConnection();
         _ = gobject.signalConnectData(object, "notify::zoom-percent", @ptrCast(&onZoomPercent), data, null, .{});
         data.syncZoom();
     }
@@ -578,6 +461,8 @@ pub const Window = extern struct {
             null,
             data,
         );
+        _ = gtk.Widget.activateAction(web_view.widget(), "view.detach", null);
+        data.syncConnection();
     }
 
     /// Closes the window once its last tab is gone.
@@ -590,6 +475,7 @@ pub const Window = extern struct {
     fn onSelectedPage(_: *gobject.Object, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         self.syncZoom();
+        self.syncConnection();
         const page = adw.TabView.getSelectedPage(self.tabs()) orelse return;
         // A new tab has no title until its page reports one, so keep the last.
         const title = adw.TabPage.getTitle(page);
@@ -605,7 +491,7 @@ pub const Window = extern struct {
         const position = if (page) |target| adw.TabView.getPagePosition(view, target) else 0;
         setEnabled(data, "tab-move-left", closed or position > 0);
         setEnabled(data, "tab-move-right", closed or position < count - 1);
-        setEnabled(data, "restore-tab", closed_tabs.items.len > 0);
+        setEnabled(data, "restore-tab", history.canRestore());
         setEnabled(data, "close-other-tabs", closed or count > 1);
         setEnabled(data, "tab-move-new-window", closed or count > 1);
     }
@@ -618,26 +504,11 @@ pub const Window = extern struct {
         gio.SimpleAction.setEnabled(simple, @intFromBool(enabled));
     }
 
-    /// Records a closed tab's URI and optional scope, dropping the oldest beyond the limit.
-    fn rememberClosed(uri: [*:0]const u8, scope: ?[:0]const u8) void {
-        const uri_copy = allocator.dupeSentinel(u8, std.mem.span(uri), 0) catch return;
-        const scope_copy = if (scope) |text| allocator.dupeSentinel(u8, text, 0) catch {
-            allocator.free(uri_copy);
-            return;
-        } else null;
-        const entry = ClosedTab{ .uri = uri_copy, .scope = scope_copy };
-        closed_tabs.append(allocator, entry) catch {
-            entry.deinit();
-            return;
-        };
-        if (closed_tabs.items.len > closed_tabs_limit) closed_tabs.orderedRemove(0).deinit();
-    }
-
     /// Loads a URI that came from the command line.
     fn onLoadUri(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const value = parameter orelse return;
-        self.enterWebView(null, std.mem.span(glib.Variant.getString(value, null)), null);
+        self.enterWebView((web.Load{ .uri = value.getString(null) }).pack());
     }
 
     /// Presents Preferences modally within the current window.
@@ -655,6 +526,7 @@ pub const Window = extern struct {
     /// Presents the share dialog modally within the current window.
     fn onShare(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
+        self.syncConnection();
         self.presentDialog(ShareDialog);
     }
 

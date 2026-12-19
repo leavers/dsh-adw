@@ -80,7 +80,7 @@ fn sign(allocator: std.mem.Allocator, secret: Secret, body: []const u8) ![]u8 {
 }
 
 /// Builds the cookie name that `dsh web` binds to `authority`.
-fn cookieName(allocator: std.mem.Allocator, authority: []const u8) ![]u8 {
+pub fn cookieName(allocator: std.mem.Allocator, authority: []const u8) ![]u8 {
     var digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(authority, &digest, .{});
     const encoded = try base64Url(allocator, &digest);

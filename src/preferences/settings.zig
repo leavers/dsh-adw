@@ -22,6 +22,11 @@ pub const custom_fonts = "use-custom-fonts";
 pub const serif_font = "serif-font";
 pub const sans_font = "sans-serif-font";
 pub const mono_font = "monospace-font";
+const font_keys = [_][:0]const u8{ custom_fonts, serif_font, sans_font, mono_font };
+
+pub const builtin_auto_update = "builtin-auto-update";
+pub const builtin_allow_rc = "builtin-allow-rc";
+const update_keys = [_][:0]const u8{ builtin_auto_update, builtin_allow_rc };
 
 /// Every key the schema must carry; an installed copy can be older than the app.
 const required_keys = [_][:0]const u8{
@@ -32,11 +37,7 @@ const required_keys = [_][:0]const u8{
     key_detected_dsh_path,
     hide_header_bar,
     system_tray,
-    custom_fonts,
-    serif_font,
-    sans_font,
-    mono_font,
-};
+} ++ font_keys ++ update_keys;
 
 /// Returns whether `schema` carries every key in `keys`.
 fn schemaHasAllKeys(schema: *gio.SettingsSchema, keys: []const [:0]const u8) bool {
@@ -44,11 +45,6 @@ fn schemaHasAllKeys(schema: *gio.SettingsSchema, keys: []const [:0]const u8) boo
         if (gio.SettingsSchema.hasKey(schema, key) == 0) return false;
     }
     return true;
-}
-
-/// Returns whether the main schema carries every key this version reads.
-fn schemaHasKeys(schema: *gio.SettingsSchema) bool {
-    return schemaHasAllKeys(schema, &required_keys);
 }
 
 /// Opens `schema_id` from the default schema source, installing the bundled
@@ -126,6 +122,8 @@ pub const Store = struct {
     user_dsh_path_available: bool,
     /// Whether the schema carries the detected-dsh-path key.
     detected_dsh_path_available: bool,
+    /// Whether both built-in update preferences are present.
+    updates_available: bool,
 
     /// Reads the system schema and installs the bundled copy when it is older.
     pub fn open() !Store {
@@ -143,7 +141,8 @@ pub const Store = struct {
     fn fromSettings(schema: *gio.SettingsSchema, settings_obj: *gio.Settings) Store {
         return .{
             .settings = settings_obj,
-            .fonts_available = schemaHasKeys(schema),
+            .fonts_available = schemaHasAllKeys(schema, &font_keys),
+            .updates_available = schemaHasAllKeys(schema, &update_keys),
             .remember_available = gio.SettingsSchema.hasKey(schema, key_remember) != 0,
             .header_available = gio.SettingsSchema.hasKey(schema, hide_header_bar) != 0,
             .tray_available = gio.SettingsSchema.hasKey(schema, system_tray) != 0,
@@ -247,6 +246,21 @@ pub const Store = struct {
         return self.header_available and gio.Settings.getBoolean(self.settings, hide_header_bar) != 0;
     }
 
+    /// Flatpak updates its runtime with the image.
+    pub fn updatesSupported(self: *const Store) bool {
+        return !build_options.flatpak and self.updates_available;
+    }
+
+    /// Whether to prepare and apply built-in dsh updates automatically.
+    pub fn readAutoUpdate(self: *const Store) bool {
+        return self.updatesSupported() and gio.Settings.getBoolean(self.settings, builtin_auto_update) != 0;
+    }
+
+    /// Whether built-in dsh updates may include release candidates.
+    pub fn readAllowRc(self: *const Store) bool {
+        return self.updatesSupported() and gio.Settings.getBoolean(self.settings, builtin_allow_rc) != 0;
+    }
+
     /// Returns whether the tray icon is enabled, storing `false` when absent.
     pub fn readTray(self: *const Store) bool {
         return self.tray_available and gio.Settings.getBoolean(self.settings, system_tray) != 0;
@@ -294,7 +308,7 @@ fn installSchema() void {
     std.debug.print("Cannot compile the updated settings schema: {s}\n", .{if (err) |detail| detail.f_message orelse "unknown error" else "unknown error"});
 }
 
-test "Store reads, updates, and clears user-dsh-path and detected-dsh-path" {
+test "Store persists dsh paths and built-in update preferences" {
     const allocator = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -320,6 +334,12 @@ test "Store reads, updates, and clears user-dsh-path and detected-dsh-path" {
     var store = Store.fromSettings(schema, gio.Settings.newFull(schema, backend, null));
     defer store.deinit();
 
+    try std.testing.expectEqual(!build_options.flatpak, store.updatesSupported());
+    try std.testing.expectEqual(!build_options.flatpak, store.readAutoUpdate());
+    try std.testing.expect(!store.readAllowRc());
+    try std.testing.expect(gio.Settings.setBoolean(store.settings, "builtin-auto-update", 0) != 0);
+    try std.testing.expect(gio.Settings.setBoolean(store.settings, "builtin-allow-rc", 1) != 0);
+
     try std.testing.expect(store.user_dsh_path_available);
     try std.testing.expect(store.detected_dsh_path_available);
 
@@ -334,6 +354,9 @@ test "Store reads, updates, and clears user-dsh-path and detected-dsh-path" {
     var reloaded = Store.fromSettings(schema, gio.Settings.newFull(schema, backend, null));
     defer reloaded.deinit();
 
+    try std.testing.expect(!reloaded.readAutoUpdate());
+    try std.testing.expectEqual(!build_options.flatpak, reloaded.readAllowRc());
+
     const user_path = reloaded.readUserDshPath();
     defer std.heap.page_allocator.free(user_path);
     const detected_path = reloaded.readDetectedDshPath();
@@ -345,4 +368,38 @@ test "Store reads, updates, and clears user-dsh-path and detected-dsh-path" {
     const cleared = reloaded.readUserDshPath();
     defer std.heap.page_allocator.free(cleared);
     try std.testing.expectEqualStrings("", cleared);
+}
+
+test "Store keeps fonts available when the schema lacks an update key" {
+    const allocator = std.testing.allocator;
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "old.gschema.xml", .data =
+        \\<schemalist><schema id="io.github.leavers.dsh-adw" path="/io/github/leavers/dsh-adw/">
+        \\  <key name="use-custom-fonts" type="b"><default>false</default></key>
+        \\  <key name="serif-font" type="s"><default>'Serif 12'</default></key>
+        \\  <key name="sans-serif-font" type="s"><default>'Sans 12'</default></key>
+        \\  <key name="monospace-font" type="s"><default>'Monospace 10'</default></key>
+        \\  <key name="builtin-auto-update" type="b"><default>true</default></key>
+        \\</schema></schemalist>
+    });
+    const dir = try tmp.dir.realPathFileAlloc(io, ".", allocator);
+    defer allocator.free(dir);
+    const compile = try std.process.run(allocator, io, .{ .argv = &.{ "glib-compile-schemas", "--strict", dir } });
+    defer allocator.free(compile.stdout);
+    defer allocator.free(compile.stderr);
+    try std.testing.expect(compile.term == .exited and compile.term.exited == 0);
+    const source = gio.SettingsSchemaSource.newFromDirectory(dir, null, 0, null) orelse return error.MissingSchemaSource;
+    defer gio.SettingsSchemaSource.unref(source);
+    const schema = gio.SettingsSchemaSource.lookup(source, app_id, 0) orelse return error.MissingSchema;
+    defer gio.SettingsSchema.unref(schema);
+    const backend = gio.memorySettingsBackendNew();
+    defer gobject.Object.unref(@ptrCast(@alignCast(backend)));
+    var store = Store.fromSettings(schema, gio.Settings.newFull(schema, backend, null));
+    defer store.deinit();
+    try std.testing.expect(!store.updatesSupported());
+    try std.testing.expect(!store.readAutoUpdate());
+    try std.testing.expect(!store.readAllowRc());
+    try std.testing.expect(store.fonts_available);
 }

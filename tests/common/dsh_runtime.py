@@ -187,7 +187,7 @@ def build_app(prefix: Path, env: Mapping[str, str] | None = None) -> Path:
     """Compile and install `dsh-adw` into `prefix` if not already staged."""
     merged = os.environ if env is None else env
     subprocess.run(
-        ["zig", "build", "--prefix", str(prefix)],
+        ["zig", "build", "-De2e=true", "--prefix", str(prefix)],
         cwd=ROOT,
         env=merged,
         check=True,

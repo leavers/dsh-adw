@@ -46,6 +46,18 @@
         started from an interactive shell, reused for desktop launches.
       </description>
     </key>
+    <key name="builtin-auto-update" type="b">
+      <default>true</default>
+      <summary>Automatically update the built-in dsh</summary>
+      <description>
+        Check for and download updates while built-in dsh is in use. Apply a
+        prepared update on first use after restarting dsh-adw.
+      </description>
+    </key>
+    <key name="builtin-allow-rc" type="b">
+      <default>false</default>
+      <summary>Include release candidates in built-in dsh updates</summary>
+    </key>
     <key name="hide-header-bar" type="b">
       <default>false</default>
       <summary>Hide the browser header bar</summary>

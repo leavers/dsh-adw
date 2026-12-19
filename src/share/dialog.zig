@@ -6,6 +6,7 @@ const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
 const coordinator = @import("../connect/coordinator.zig");
+const watch = @import("../session/watch.zig");
 const i18n = @import("../i18n.zig");
 const qrcode = @import("qrcode.zig");
 const relay = @import("relay.zig");
@@ -115,6 +116,7 @@ pub const ShareDialog = extern struct {
         // code must keep every module.
         const side = gdk.Paintable.getIntrinsicWidth(gobject.ext.as(gdk.Paintable, texture));
         gtk.Widget.setSizeRequest(gobject.ext.as(gtk.Widget, data.qr_code), side, side);
+        _ = C.as(self, gobject.Object).ref();
         _ = glib.idleAddOnce(&fitHeight, self);
     }
 
@@ -179,7 +181,8 @@ pub const ShareDialog = extern struct {
     /// width -1 is short enough to leave a scrollbar over fitting content.
     fn fitHeight(context: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(context.?));
-        adw.Dialog.setContentHeight(gobject.ext.as(adw.Dialog, self), -1);
+        defer C.as(self, gobject.Object).unref();
+        if (!private(self).disposed) adw.Dialog.setContentHeight(gobject.ext.as(adw.Dialog, self), -1);
     }
 
     /// Starts or stops sharing at the user's request. Bound to
@@ -189,7 +192,9 @@ pub const ShareDialog = extern struct {
         const data = private(self);
         if (data.syncing) return;
         if (adw.SwitchRow.getActive(row) == 0) {
-            relay.stop();
+            // A deferred reset after a failed start must retain the error label.
+            if (!relay.isRunning()) return;
+            watch.stopShare();
             self.showStatus(null);
             self.refresh();
             return;
@@ -200,6 +205,7 @@ pub const ShareDialog = extern struct {
 
     /// Resolves the forwarding target, then starts the relay.
     fn startRelay(self: *Self) void {
+        if (relay.isRunning()) return self.sync();
         const local = coordinator.localServer() orelse {
             self.reportFailure(error.NoLocalServer);
             return;
@@ -219,11 +225,8 @@ pub const ShareDialog = extern struct {
             return;
         };
         defer std.heap.page_allocator.free(pair);
-        relay.start(.{ .port = local, .cookie_pair = pair }) catch |failure| {
-            self.reportFailure(failure);
-            return;
-        };
-        self.refresh();
+        watch.startShare(.{ .port = local, .cookie_pair = pair }) catch |failure| return self.reportFailure(failure);
+        if (private(self).watcher == null) self.sync();
     }
 
     /// Reverts the switch and explains why sharing did not start.
@@ -235,7 +238,8 @@ pub const ShareDialog = extern struct {
     /// Redraws after the relay rotated the token.
     fn onUrlChanged(context: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(context.?));
-        self.refresh();
+        if (relay.isRunning()) self.showStatus(null);
+        self.sync();
     }
 
     /// Shows or hides the inline failure message.

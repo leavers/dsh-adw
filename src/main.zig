@@ -17,4 +17,14 @@ pub fn main(init: std.process.Init) !void {
 
 test {
     _ = @import("connect/coordinator.zig");
+    _ = @import("connect/job.zig");
+    _ = @import("session/monitor.zig");
+    _ = @import("share/proxy.zig");
+    _ = @import("share/relay.zig");
+    _ = @import("web/web_view.zig");
+    _ = @import("connect/builtin_dsh.zig");
+    _ = @import("update/installer.zig");
+    _ = @import("update/launch.zig");
+    _ = @import("update/slots.zig");
+    _ = @import("update/manager.zig");
 }

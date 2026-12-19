@@ -24,6 +24,8 @@ const tunnel_idle_ms: u64 = 120_000;
 
 /// Where to forward and what to sign for; owned by the relay.
 pub const Target = struct {
+    /// Original listener, checked after connecting and before sending a cookie.
+    listener: @import("../connect/user_dsh.zig").Listener = .{},
     /// Loopback authority of the local `dsh web`, e.g. `127.0.0.1:13080`.
     host: [:0]const u8,
     /// Port of the local `dsh web` that requests go to.
@@ -141,6 +143,10 @@ pub fn forward(target: Target, group: *zio.Group, client: zio.net.Stream, head: 
     // A tunnel takes both sockets, so only a request that stays here closes it.
     var owned = true;
     defer if (owned) upstream.close();
+    if (target.listener.replaced()) {
+        respond(client, gatewayFailure());
+        return .close;
+    }
     try upstream.writeAll(request, .fromMilliseconds(write_ms));
     const pipelined = try sendRequestBody(client, upstream, carried, framing.requestBody(head));
 
