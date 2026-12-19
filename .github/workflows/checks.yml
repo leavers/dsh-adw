@@ -164,6 +164,13 @@ jobs:
             deps-
 
       - run: sh scripts/ci/ci-setup.sh ci-weston
+      - name: Fetch Zig dependencies
+        run: |
+          cache="$HOME/.cache/dsh-adw/e2e/host-x86_64"
+          mkdir -p "$cache/global" "$cache/packages"
+          ZIG_GLOBAL_CACHE_DIR="$cache/global" \
+            ZIG_LOCAL_PKG_DIR="$cache/packages" \
+            zig build --fetch=all
       - name: Run Weston CI tests
         timeout-minutes: 2
         run: just test::ci ${{ matrix.tests }} --sandbox direct

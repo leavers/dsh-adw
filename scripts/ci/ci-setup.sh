@@ -152,5 +152,9 @@ case "$target" in
     ;;
 esac
 
+# Drop root-owned apt lock/partial dirs so actions/cache can archive $apt_cache.
+sudo rm -rf "$apt_cache/partial" "$apt_cache/lock"
+sudo chmod -R a+rX "$apt_cache"
+
 # The tools live in $bin_dir, which is not on PATH for the later steps.
 echo "$bin_dir" >>"${GITHUB_PATH:-/dev/stdout}"

@@ -41,6 +41,9 @@ class DirectSandbox(BaseSandbox):
         runtime = cache / "runtime" / f"{node}-{dsh}"
         env = {
             "PATH": os.environ["PATH"],
+            "PYTHONUSERBASE": os.environ.get(
+                "PYTHONUSERBASE", str(Path.home() / ".local")
+            ),
             "XDG_DATA_DIRS": os.environ.get(
                 "XDG_DATA_DIRS", "/usr/local/share:/usr/share"
             ),
