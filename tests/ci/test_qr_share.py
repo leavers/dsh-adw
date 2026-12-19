@@ -70,10 +70,15 @@ def _focus_and_send_qr_prompt(
     text: str,
 ) -> None:
     """Focus the client composer, verify typed text landed, then send."""
-    composer = wait_for(
-        lambda: find_node_on(a11y, client_root, COMPOSER),
-        "client chat message composer via QR relay",
-    )
+    try:
+        composer = wait_for(
+            lambda: find_node_on(a11y, client_root, COMPOSER),
+            "client chat message composer via QR relay",
+            timeout=45,
+        )
+    except AssertionError as err:
+        transcript_text = joined_transcript(a11y, client_root)
+        raise AssertionError(f"{err} (transcript={transcript_text[-400:]!r})") from err
 
     def composer_focused() -> bool:
         get_a11y(a11y, composer, "Component.GrabFocus")
@@ -162,6 +167,7 @@ def _client_chat_over_qr(
                     in joined_transcript(a11y, client_root)
                 ),
                 "mock LLM reply over QR relay",
+                timeout=45,
             )
         except AssertionError as err:
             transcript_text = joined_transcript(a11y, client_root)

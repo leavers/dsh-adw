@@ -210,3 +210,10 @@ jobs:
       - name: Run Mutter CI tests
         timeout-minutes: 2
         run: just test::ci tests/ci/test_chat.py tests/ci/test_qr_share.py --sandbox direct
+      - name: Upload Mutter CI diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-mutter-diagnostics
+          path: ~/.cache/dsh-adw/e2e/host-x86_64/logs.*
+          if-no-files-found: ignore
