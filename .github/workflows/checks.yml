@@ -57,6 +57,8 @@ jobs:
   static:
     name: Static checks
     runs-on: ubuntu-26.04
+    env:
+      DSH_ADW_ZIG_CPU: baseline
     steps:
       - uses: actions/checkout@v7
         with:
@@ -73,15 +75,18 @@ jobs:
             .zig-cache
             zig-pkg
           key: >-
-            deps-static-${{ hashFiles(
+            deps-static-baseline-${{ hashFiles(
               'scripts/ci/ci-setup.sh', '**/uv.lock', 'build.zig', 'build.zig.zon'
             ) }}
           restore-keys: |
+            deps-static-baseline-
             deps-static-
             deps-
 
       - run: sh scripts/ci/ci-setup.sh static
-      - run: just check::static
+      - run: |
+          echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' || true)"
+          just check::static
 
   health:
     name: Code health
@@ -138,7 +143,9 @@ jobs:
       - run: sh scripts/ci/ci-setup.sh unit-tests
       - name: Run unit tests
         timeout-minutes: 2
-        run: just test::unit-tests
+        run: |
+          echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' || true)"
+          just test::unit-tests
 
   ci-weston:
     name: Weston tests (${{ matrix.name }})
@@ -206,7 +213,7 @@ jobs:
           ZIG_LOCAL_CACHE_DIR="$cache/zig/$worktree" \
             ZIG_GLOBAL_CACHE_DIR="$cache/global" \
             ZIG_LOCAL_PKG_DIR="$cache/packages" \
-            zig build -Dcpu=baseline --prefix "$RUNNER_TEMP/dsh-adw-prefix"
+            zig build -Dcpu=baseline --summary all --prefix "$RUNNER_TEMP/dsh-adw-prefix"
           echo "E2E_PREFIX=$RUNNER_TEMP/dsh-adw-prefix" >> "$GITHUB_ENV"
       - name: Run Weston CI tests
         timeout-minutes: 2
@@ -254,7 +261,7 @@ jobs:
           ZIG_LOCAL_CACHE_DIR="$cache/zig/$worktree" \
             ZIG_GLOBAL_CACHE_DIR="$cache/global" \
             ZIG_LOCAL_PKG_DIR="$cache/packages" \
-            zig build -Dcpu=baseline --prefix "$RUNNER_TEMP/dsh-adw-prefix"
+            zig build -Dcpu=baseline --summary all --prefix "$RUNNER_TEMP/dsh-adw-prefix"
           echo "E2E_PREFIX=$RUNNER_TEMP/dsh-adw-prefix" >> "$GITHUB_ENV"
       - name: Run Mutter CI tests
         timeout-minutes: 2

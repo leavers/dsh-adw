@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 
@@ -74,9 +75,17 @@ def _check_static() -> int:
         rc = fn()
         if rc != 0:
             return rc
+    cpu_args = (f"-Dcpu={cpu}",) if (cpu := os.environ.get("DSH_ADW_ZIG_CPU")) else ()
     for cmd in (
-        ("zig", "build"),
-        ("zig", "build", "-Dflatpak=true", "--prefix", "/tmp/dsh-adw-flatpak-check"),
+        ("zig", "build", *cpu_args),
+        (
+            "zig",
+            "build",
+            "-Dflatpak=true",
+            *cpu_args,
+            "--prefix",
+            "/tmp/dsh-adw-flatpak-check",
+        ),
     ):
         rc = run_cmd(cmd).returncode
         if rc != 0:
