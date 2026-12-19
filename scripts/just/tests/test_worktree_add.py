@@ -56,6 +56,43 @@ class WorktreeAddTests(unittest.TestCase):
             self.assertFalse((worktree / ".kata.toml").exists())
             self.assertFalse((worktree / ".kata.local.toml").exists())
 
+    def test_worktree_path_maps_slash_and_honors_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            main = Path(tmp) / "repo"
+            main.mkdir()
+            with (
+                patch.object(add.git, "main_worktree", return_value=main),
+                patch.object(
+                    add.git,
+                    "run_git",
+                    return_value=add.subprocess.CompletedProcess(
+                        ["git"], 0, "../.worktrees/custom\n", ""
+                    ),
+                ),
+            ):
+                self.assertEqual(
+                    add.worktree_path("feat/sync-models"),
+                    (
+                        Path(tmp) / ".worktrees" / "custom" / "feat-sync-models"
+                    ).resolve(),
+                )
+
+    def test_copy_local_dirs_preserves_symlinks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            main, worktree = _make_pair(tmp)
+            shared = Path(tmp) / "shared-models.md"
+            shared.write_text("# models\n", encoding="utf-8")
+            refs = main / ".agents" / "local" / "references"
+            refs.mkdir(parents=True)
+            (refs / "models.md").symlink_to(shared)
+
+            with patch.object(add.git, "main_worktree", return_value=main):
+                add.copy_local_dirs(worktree)
+
+            copied = worktree / ".agents" / "local" / "references" / "models.md"
+            self.assertTrue(copied.is_symlink())
+            self.assertEqual(copied.resolve(), shared.resolve())
+
 
 class WorktreeAddArgumentTests(unittest.TestCase):
     def test_branch_name_is_one_argument(self) -> None:
