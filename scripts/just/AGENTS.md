@@ -11,7 +11,7 @@ Modular `just` definitions (`*.just`), the unified `dsh_just` `uv` Python helper
   - `common/`: shared `argparse` builders, command runners (`cli.py`), and the formatter registry (`formatters.py`) shared by `format` and `check::format`.
   - `flatpak_session.sh`: private headless GNOME Shell session runner invoked by `just test::flatpak-smoke`.
   - `manual_session.sh`: container-side POSIX `sh` payload mounted by `just app::run ubuntu|fedora` inside minimal containers that lack Python and `uv`.
-  - `worktree/`: worktree management (`add`, `switch`, `remove`, `drain`).
+  - `worktree/`: worktree management (`add`, `switch`, `remove`, `drain`). `add` starts an agent by default and enters a subshell with `--shell`; arguments after `--` join into one value, so a task prompt may contain options.
 - `package/`: pure POSIX `sh` scripts (`build.sh`, `check.sh`, `smoke.sh`) kept free of Python/`uv` for `scripts/ci/fedora.Dockerfile` and `.github/workflows/release.yml`.
 - `*.just`: module files (`app.just`, `check.just`, `format.just`, `i18n.just`, `package.just`, `test.just`, `worktree.just`) delegating to `uv run --locked --project scripts/just -m dsh_just <module> <recipe>` (or `scripts/just/package/*.sh` for `package`).
 

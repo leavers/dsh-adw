@@ -239,9 +239,26 @@ def link_local_files(directory: Path) -> None:
             print(f"worktree::add: cannot link {source}: {error}", file=sys.stderr)
 
 
+def enter_shell(directory: Path) -> int:
+    """Enters an interactive shell in the new worktree, or prints its path."""
+    if not sys.stdin.isatty():
+        print(directory)
+        return 0
+    os.chdir(directory)
+    shell = os.environ.get("SHELL") or "sh"
+    os.execvp(shell, [shell, "-i"])
+    return 0
+
+
 def run(arguments: Namespace) -> int:
-    """Creates the worktree and hands the terminal to the agent CLI."""
-    subject, go = arguments.subject, arguments.go
+    """Creates the worktree and hands the terminal to the agent CLI or a shell."""
+    subject, go, shell = arguments.subject, arguments.go, arguments.shell
+    if shell and go:
+        print(
+            "worktree::add: --go and --shell contradict each other",
+            file=sys.stderr,
+        )
+        return 2
     prompt_mode = bool(WHITESPACE.search(subject) or NON_PRINTABLE.search(subject))
     if not prompt_mode and go:
         print(
@@ -280,6 +297,9 @@ def run(arguments: Namespace) -> int:
     directory = Path(git.check_git("gtr", "go", branch).strip())
     copy_local_dirs(directory)
     link_local_files(directory)
+
+    if shell:
+        return enter_shell(directory)
 
     extra = add_arguments(harness, arguments.model, arguments.effort)
     command = launch_command(harness, extra, subject, prompt_mode and go)
