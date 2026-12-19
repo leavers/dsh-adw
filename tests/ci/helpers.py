@@ -207,6 +207,22 @@ def open_builtin_workspace(desktop: Desktop, root: Node) -> Node:
     return composer
 
 
+REPLY_COMPOSER = "Message or run a task, / commands, @ files or sessions"
+COMPOSER_LABELS = (COMPOSER, REPLY_COMPOSER)
+
+
+def find_composer(access: DBusConnection, root: Node) -> Node | None:
+    """Return the chat composer node for either a fresh or active session."""
+    return next(
+        (
+            node
+            for _, node, _, label in walk_tree(access, root)
+            if label in COMPOSER_LABELS
+        ),
+        None,
+    )
+
+
 def focus_and_send_prompt(
     desktop: Desktop,
     access: DBusConnection,
@@ -215,7 +231,7 @@ def focus_and_send_prompt(
 ) -> None:
     """Focus the composer under `root`, verify `text` landed, then send."""
     composer = wait_for(
-        lambda: find_node_on(access, root, COMPOSER),
+        lambda: find_composer(access, root),
         "chat message composer",
     )
 

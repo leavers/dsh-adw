@@ -7,6 +7,7 @@ import os
 import re
 import socket
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
 from time import sleep
@@ -119,18 +120,35 @@ def _probe_relay_assets(qr_url: str) -> None:
 
     assets = re.findall(r"""(?:src|href)=["'](/[^"']+)["']""", html)
     failures: list[str] = []
-    for asset in assets:
+
+    def fetch_asset(asset: str) -> str | None:
+        """Fetch one asset through the relay with gzip + keep-alive headers."""
         conn = http.client.HTTPConnection(host, port, timeout=10)
         try:
-            conn.request("GET", asset, headers=headers)
+            conn.request(
+                "GET",
+                asset,
+                headers={
+                    **headers,
+                    "Connection": "keep-alive",
+                    "Accept-Encoding": "gzip, deflate, br",
+                },
+            )
             resp = conn.getresponse()
             body = resp.read()
+            expected = resp.getheader("Content-Length")
             if resp.status != 200:
-                failures.append(f"{asset}: status={resp.status} len={len(body)}")
+                return f"{asset}: status={resp.status} len={len(body)}"
+            if expected is not None and len(body) != int(expected):
+                return f"{asset}: truncated {len(body)}/{expected}"
+            return None
         except Exception as exc:  # noqa: BLE001 - collect every failing asset
-            failures.append(f"{asset}: {exc!r}")
+            return f"{asset}: {exc!r}"
         finally:
             conn.close()
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        failures = [err for err in pool.map(fetch_asset, assets) if err]
     assert not failures, f"relay asset fetch failures: {failures}"
 
 
