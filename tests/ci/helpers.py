@@ -10,6 +10,7 @@ from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from time import sleep
 
 from common.a11y import (
     ACCESS,
@@ -240,12 +241,28 @@ def focus_and_send_prompt(
         get_a11y(access, composer, "Component.GrabFocus")
         return bool(get_a11y(access, composer, "Accessible.GetState")[0] & (1 << 12))
 
-    wait_for(composer_focused, "composer focus")
-    desktop.type_text(text)
-    wait_for(
-        lambda: text in joined_transcript(access, root),
-        f"prompt text {text!r} in composer",
-    )
+    # Retry focus + typing because WebKit may drop keys sent right as focus settles.
+    for attempt in range(3):
+        wait_for(composer_focused, "composer focus")
+        sleep(0.2)
+        if attempt > 0:
+            if "capture" in desktop.capabilities:
+                desktop.click(composer)
+                sleep(0.1)
+            desktop.chord(ord("a"))
+            desktop.key(0xFF08)  # BackSpace
+            sleep(0.1)
+        desktop.type_text(text)
+        try:
+            wait_for(
+                lambda: text in joined_transcript(access, root),
+                f"prompt text {text!r} in composer",
+                timeout=5,
+            )
+            break
+        except AssertionError:
+            if attempt == 2:
+                raise
     wait_for(
         lambda: do_action(access, root, "Send message"),
         "Send message button",
