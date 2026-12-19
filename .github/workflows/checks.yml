@@ -64,15 +64,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Detect runner CPU
+        id: cpu
+        run: |
+          model="$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n1)"
+          slug="$(printf '%s' "${model:-unknown}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+          echo "Runner CPU: ${model:-unknown} ($slug)"
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
+
       - name: Cache the downloaded dependencies
         uses: actions/cache@v6
         with:
           path: |
             ~/.cache/dsh-adw
             ~/.cache/uv
-            ~/.cache/zig
             ~/.local/share/uv
-            .zig-cache
+            ~/.cache/zig/p
             zig-pkg
           key: >-
             deps-static-baseline-${{ hashFiles(
@@ -83,10 +90,26 @@ jobs:
             deps-static-
             deps-
 
+      # Zig compiles its maker/configurer build binaries for the host CPU even
+      # with -Dcpu=baseline, so scope compiled Zig objects by runner CPU.
+      - name: Cache Zig host build objects
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/zig/b
+            ~/.cache/zig/h
+            ~/.cache/zig/o
+            ~/.cache/zig/z
+            .zig-cache
+          key: >-
+            zig-host-v1-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            zig-host-v1-${{ steps.cpu.outputs.slug }}-
+
       - run: sh scripts/ci/ci-setup.sh static
-      - run: |
-          echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' || true)"
-          just check::static
+      - run: just check::static
 
   health:
     name: Code health
@@ -120,15 +143,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Detect runner CPU
+        id: cpu
+        run: |
+          model="$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n1)"
+          slug="$(printf '%s' "${model:-unknown}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+          echo "Runner CPU: ${model:-unknown} ($slug)"
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
+
       - name: Cache the downloaded dependencies
         uses: actions/cache@v6
         with:
           path: |
             ~/.cache/dsh-adw
             ~/.cache/uv
-            ~/.cache/zig
             ~/.local/share/uv
-            .zig-cache
+            ~/.cache/zig/p
             zig-pkg
           key: >-
             deps-unit-tests-baseline-${{ hashFiles(
@@ -140,12 +170,26 @@ jobs:
             deps-static-
             deps-
 
+      - name: Cache Zig host build objects
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/zig/b
+            ~/.cache/zig/h
+            ~/.cache/zig/o
+            ~/.cache/zig/z
+            .zig-cache
+          key: >-
+            zig-host-v1-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            zig-host-v1-${{ steps.cpu.outputs.slug }}-
+
       - run: sh scripts/ci/ci-setup.sh unit-tests
       - name: Run unit tests
         timeout-minutes: 2
-        run: |
-          echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' || true)"
-          just test::unit-tests
+        run: just test::unit-tests
 
   ci-weston:
     name: Weston tests (${{ matrix.name }})
@@ -166,6 +210,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Detect runner CPU
+        id: cpu
+        run: |
+          model="$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n1)"
+          slug="$(printf '%s' "${model:-unknown}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+          echo "Runner CPU: ${model:-unknown} ($slug)"
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
+
       - name: Cache the downloaded dependencies
         uses: actions/cache@v6
         with:
@@ -182,12 +234,27 @@ jobs:
             deps-ci-weston-
             deps-
 
+      - name: Cache Zig host build objects
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/zig/b
+            ~/.cache/zig/h
+            ~/.cache/zig/o
+            ~/.cache/zig/z
+            .zig-cache
+          key: >-
+            zig-host-v1-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            zig-host-v1-${{ steps.cpu.outputs.slug }}-
+
       - run: sh scripts/ci/ci-setup.sh ci-weston
       - name: Fetch Zig dependencies
         run: |
           cache="$HOME/.cache/dsh-adw/e2e/host-x86_64"
           mkdir -p "$cache/global" "$cache/packages" "$cache/zig-fetch"
-          echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' || true)"
           missing=0
           for h in $(grep -oE '\.hash = "[^"]+"' build.zig.zon | cut -d'"' -f2); do
             if [ ! -d "$cache/packages/$h" ] && [ ! -d "$cache/global/p/$h" ] && [ ! -f "$cache/global/p/$h.tar.gz" ]; then
@@ -208,10 +275,10 @@ jobs:
       - name: Build dsh-adw
         run: |
           cache="$HOME/.cache/dsh-adw/e2e/host-x86_64"
-          worktree="$(printf '%s' "$PWD" | sha256sum | cut -c1-16)"
-          mkdir -p "$cache/zig/$worktree"
-          ZIG_LOCAL_CACHE_DIR="$cache/zig/$worktree" \
-            ZIG_GLOBAL_CACHE_DIR="$cache/global" \
+          mkdir -p "$HOME/.cache/zig"
+          ln -sfn "$cache/global/p" "$HOME/.cache/zig/p"
+          ZIG_LOCAL_CACHE_DIR="$PWD/.zig-cache" \
+            ZIG_GLOBAL_CACHE_DIR="$HOME/.cache/zig" \
             ZIG_LOCAL_PKG_DIR="$cache/packages" \
             zig build -Dcpu=baseline --summary all --prefix "$RUNNER_TEMP/dsh-adw-prefix"
           echo "E2E_PREFIX=$RUNNER_TEMP/dsh-adw-prefix" >> "$GITHUB_ENV"
@@ -229,6 +296,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Detect runner CPU
+        id: cpu
+        run: |
+          model="$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n1)"
+          slug="$(printf '%s' "${model:-unknown}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+          echo "Runner CPU: ${model:-unknown} ($slug)"
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
 
       - name: Cache the downloaded dependencies
         uses: actions/cache@v6
@@ -250,16 +325,31 @@ jobs:
             deps-ci-mutter-
             deps-
 
+      - name: Cache Zig host build objects
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/zig/b
+            ~/.cache/zig/h
+            ~/.cache/zig/o
+            ~/.cache/zig/z
+            .zig-cache
+          key: >-
+            zig-host-v1-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            zig-host-v1-${{ steps.cpu.outputs.slug }}-
+
       - run: sh scripts/ci/ci-setup.sh ci-mutter
       - run: just test::e2e-prepare --sandbox direct
       - name: Build dsh-adw
         run: |
           cache="$HOME/.cache/dsh-adw/e2e/host-x86_64"
-          worktree="$(printf '%s' "$PWD" | sha256sum | cut -c1-16)"
-          echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' || true)"
-          mkdir -p "$cache/zig/$worktree"
-          ZIG_LOCAL_CACHE_DIR="$cache/zig/$worktree" \
-            ZIG_GLOBAL_CACHE_DIR="$cache/global" \
+          mkdir -p "$HOME/.cache/zig"
+          ln -sfn "$cache/global/p" "$HOME/.cache/zig/p"
+          ZIG_LOCAL_CACHE_DIR="$PWD/.zig-cache" \
+            ZIG_GLOBAL_CACHE_DIR="$HOME/.cache/zig" \
             ZIG_LOCAL_PKG_DIR="$cache/packages" \
             zig build -Dcpu=baseline --summary all --prefix "$RUNNER_TEMP/dsh-adw-prefix"
           echo "E2E_PREFIX=$RUNNER_TEMP/dsh-adw-prefix" >> "$GITHUB_ENV"
