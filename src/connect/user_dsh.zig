@@ -393,6 +393,16 @@ fn startedAt(allocator: std.mem.Allocator, pid: []const u8) !u64 {
     return std.fmt.parseInt(u64, fields.next() orelse return 0, 10) catch 0;
 }
 
+/// A server can keep listening after its cwd is removed, but Node tools fail in getcwd().
+fn hasDeletedCwd(pid: []const u8) bool {
+    const linux = std.os.linux;
+    var buf: [32]u8 = undefined;
+    const path = std.fmt.bufPrintSentinel(&buf, "/proc/{s}/cwd", .{pid}, 0) catch return false;
+    var stat: linux.Statx = undefined;
+    if (linux.statx(linux.AT.FDCWD, path, linux.AT.STATX_DONT_SYNC, .{ .NLINK = true }, &stat) != 0) return false;
+    return stat.mask.NLINK and stat.nlink == 0;
+}
+
 /// Scans `/proc` for a running `dsh web` instance on the default data directory.
 pub fn findInstance(allocator: std.mem.Allocator) !?Instance {
     const default_home = defaultHomePath();
@@ -408,7 +418,7 @@ pub fn findInstance(allocator: std.mem.Allocator) !?Instance {
         const pid = nextDshWebPid(allocator, proc) orelse break;
         const environ = try readProcessFile(allocator, pid, "environ") orelse continue;
         defer allocator.free(environ);
-        if (!usesDefaultHome(dshHomeFrom(environ), default_home)) continue;
+        if (!usesDefaultHome(dshHomeFrom(environ), default_home) or hasDeletedCwd(pid)) continue;
         const url = try listenUrl(allocator, pid) orelse continue;
         const port = portOf(url);
         const started = try startedAt(allocator, pid);
@@ -470,6 +480,10 @@ pub fn readDaemonUrl(allocator: std.mem.Allocator, path: [:0]const u8) !?[:0]u8 
 pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8, launch: Launch) !Spawned {
     const launcher = gio.SubprocessLauncher.new(.{});
     defer gobject.Object.unref(@ptrCast(@alignCast(launcher)));
+    // The server can outlive the worktree that launched the application.
+    const home = glib.getHomeDir();
+    gio.SubprocessLauncher.setCwd(launcher, home);
+    gio.SubprocessLauncher.setenv(launcher, "PWD", home, 1);
     gio.SubprocessLauncher.setStdinFilePath(launcher, "/dev/null");
     // stderr shares stdout's descriptor: two separate ones would each start at
     // offset 0 of the same file and overwrite each other's lines.
