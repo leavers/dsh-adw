@@ -198,21 +198,51 @@ def launch_command(
     return [*command, "--", subject]
 
 
-# Untracked local agent state copied into each new worktree. gtr's own copy
-# patterns skip any path with a symlinked component, so worktree::add copies
-# these directories itself.
+# Untracked local agent state copied into each new worktree via
+# `shutil.copytree(..., symlinks=True)` so symlinks into dotfiles stay live.
 LOCAL_DIRS = (".agents/local", ".agents/skills", ".pi")
 # Untracked local Kata bindings symlinked from the main worktree so `kata` works
 # inside each worktree without duplicating configuration files.
 LOCAL_LINKS = (".kata.toml", ".kata.local.toml")
 
 
-def copy_local_dirs(directory: Path) -> None:
-    """Copies the untracked agent directories that gtr's copy patterns skip.
+def worktrees_dir() -> Path:
+    """Resolves the parent directory for new worktrees relative to the main worktree."""
+    main = git.main_worktree()
+    for key in ("worktrees.dir", "gtr.worktrees.dir"):
+        configured = git.run_git("config", "--get", key)
+        value = configured.stdout.strip()
+        if configured.returncode == 0 and value:
+            path = Path(value).expanduser()
+            return path if path.is_absolute() else (main / path).resolve()
+    return (main.parent / ".worktrees" / main.name).resolve()
 
-    gtr refuses any source path with a symlinked component, and these
-    directories hold symlinks into a dotfiles checkout.
-    """
+
+def worktree_path(branch: str) -> Path:
+    """Maps a branch name to its worktree directory using '-' for '/'."""
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", branch).strip("-") or "worktree"
+    return worktrees_dir() / slug
+
+
+def create_worktree(branch: str) -> Path:
+    """Creates a worktree for a new or existing local branch using native git."""
+    directory = worktree_path(branch)
+    if directory.exists():
+        die(f"worktree path already exists: {directory}")
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    args = ["worktree", "add"]
+    if not git.ref_exists(f"refs/heads/{branch}"):
+        args += ["-b", branch, str(directory), "HEAD"]
+    else:
+        args += [str(directory), branch]
+    created = subprocess.run(["git", *args], stdout=sys.stderr, check=False)
+    if created.returncode != 0:
+        die(f"git {' '.join(args)} failed")
+    return directory
+
+
+def copy_local_dirs(directory: Path) -> None:
+    """Copies untracked agent directories while preserving symlinks into dotfiles."""
     source_root = git.main_worktree()
     for name in LOCAL_DIRS:
         source = source_root / name
@@ -277,24 +307,7 @@ def run(arguments: Namespace) -> int:
     harness = choose_harness(arguments.harness)
     branch = generated_branch(harness, subject) if prompt_mode else subject
 
-    created = subprocess.run(
-        [
-            "git",
-            "gtr",
-            "new",
-            branch,
-            "--from-current",
-            "--no-fetch",
-            "--track",
-            "none",
-            "--yes",
-        ],
-        stdout=sys.stderr,
-        check=False,
-    )
-    if created.returncode != 0:
-        die(f"git gtr new {branch} failed")
-    directory = Path(git.check_git("gtr", "go", branch).strip())
+    directory = create_worktree(branch)
     copy_local_dirs(directory)
     link_local_files(directory)
 
