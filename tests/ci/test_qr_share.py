@@ -15,7 +15,7 @@ from common.compositors import DISPLAY
 from common.desktop import COMPOSER, Desktop, Node, launch_app, press
 from common.marks import compositor, requires
 from common.mock_llm import MockLlmServer
-from jeepney.io.blocking import open_dbus_connection
+from jeepney.io.blocking import DBusConnection, open_dbus_connection
 
 from .helpers import (
     app_prefix,
@@ -63,7 +63,38 @@ def _decode_qr(desktop: Desktop, image_path: Path) -> str:
     return result.stdout.strip()
 
 
-def _client_chat_over_qr(desktop: Desktop, client_dir: Path, qr_url: str) -> None:
+def _focus_and_send_qr_prompt(
+    desktop: Desktop,
+    a11y: DBusConnection,
+    client_root: Node,
+    text: str,
+) -> None:
+    """Focus the client composer, verify typed text landed, then send."""
+    composer = wait_for(
+        lambda: find_node_on(a11y, client_root, COMPOSER),
+        "client chat message composer via QR relay",
+    )
+
+    def composer_focused() -> bool:
+        get_a11y(a11y, composer, "Component.GrabFocus")
+        return bool(get_a11y(a11y, composer, "Accessible.GetState")[0] & (1 << 12))
+
+    wait_for(composer_focused, "client composer focus")
+    desktop.type_text(text)
+
+    wait_for(
+        lambda: text in joined_transcript(a11y, client_root),
+        "prompt text in client composer",
+    )
+    wait_for(
+        lambda: do_action(a11y, client_root, "Send message"),
+        "client Send message button",
+    )
+
+
+def _client_chat_over_qr(
+    desktop: Desktop, client_dir: Path, qr_url: str, mock: MockLlmServer
+) -> None:
     """Launch an isolated client on `qr_url` and chat with the mock LLM."""
     client_run = client_dir / "run"
     client_run.mkdir(parents=True, exist_ok=True)
@@ -123,23 +154,21 @@ def _client_chat_over_qr(desktop: Desktop, client_dir: Path, qr_url: str) -> Non
             )
 
         wait_for(client_active, "client window active")
-        composer = wait_for(
-            lambda: find_node_on(a11y, client_root, COMPOSER),
-            "client chat message composer via QR relay",
-        )
-        assert get_a11y(a11y, composer, "Component.GrabFocus")
-        desktop.type_text("hello via qr")
-        wait_for(
-            lambda: do_action(a11y, client_root, "Send message"),
-            "client Send message button",
-        )
-        wait_for(
-            lambda: (
-                "MOCK_REPLY(turns=1,retry=0): hello via qr"
-                in joined_transcript(a11y, client_root)
-            ),
-            "mock LLM reply over QR relay",
-        )
+        _focus_and_send_qr_prompt(desktop, a11y, client_root, "hello via qr")
+        try:
+            wait_for(
+                lambda: (
+                    "MOCK_REPLY(turns=1,retry=0): hello via qr"
+                    in joined_transcript(a11y, client_root)
+                ),
+                "mock LLM reply over QR relay",
+            )
+        except AssertionError as err:
+            transcript_text = joined_transcript(a11y, client_root)
+            raise AssertionError(
+                f"{err} (chat_calls={len(mock.state.chat_calls)}, "
+                f"transcript={transcript_text[-400:]!r})"
+            ) from err
 
 
 def test_qr_share_decode_connect_and_mock_chat(
@@ -191,7 +220,7 @@ def test_qr_share_decode_connect_and_mock_chat(
                 "share dialog to close",
             )
 
-            _client_chat_over_qr(desktop, tmp_path / "client", decoded_url)
+            _client_chat_over_qr(desktop, tmp_path / "client", decoded_url, mock)
             assert len(mock.state.chat_calls) == 1
 
             wait_for(desktop.app_active, "host window to regain focus")
