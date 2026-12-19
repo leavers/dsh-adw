@@ -15,6 +15,7 @@ from common.a11y import (
     ACCESS,
     ROOT,
     accessible_name,
+    do_action,
     get_a11y,
     wait_for,
     walk_tree,
@@ -206,11 +207,35 @@ def open_builtin_workspace(desktop: Desktop, root: Node) -> Node:
     return composer
 
 
-def send_prompt(desktop: Desktop, root: Node, composer: Node, text: str) -> None:
-    """Focus the composer, type `text`, and click `Send message`."""
-    assert desktop.get(composer, "Component.GrabFocus")
+def focus_and_send_prompt(
+    desktop: Desktop,
+    access: DBusConnection,
+    root: Node,
+    text: str,
+) -> None:
+    """Focus the composer under `root`, verify `text` landed, then send."""
+    composer = wait_for(
+        lambda: find_node_on(access, root, COMPOSER),
+        "chat message composer",
+    )
+
+    def composer_focused() -> bool:
+        """Request focus on `composer` and report whether AT-SPI reflects it."""
+        get_a11y(access, composer, "Component.GrabFocus")
+        return bool(get_a11y(access, composer, "Accessible.GetState")[0] & (1 << 12))
+
+    wait_for(composer_focused, "composer focus")
     desktop.type_text(text)
     wait_for(
-        lambda: desktop.do_action(root, "Send message"),
+        lambda: text in joined_transcript(access, root),
+        f"prompt text {text!r} in composer",
+    )
+    wait_for(
+        lambda: do_action(access, root, "Send message"),
         "Send message button",
     )
+
+
+def send_prompt(desktop: Desktop, root: Node, text: str) -> None:
+    """Focus the composer, verify `text` landed, and click `Send message`."""
+    focus_and_send_prompt(desktop, desktop.access, root, text)

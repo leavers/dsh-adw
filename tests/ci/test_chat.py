@@ -38,9 +38,9 @@ def test_builtin_dsh_chat_turns_retry_and_stop(
         )
         with launch_app(desktop, env, "mock_chat"):
             root = wait_for(desktop.application, "dsh-adw application")
-            composer = open_builtin_workspace(desktop, root)
+            open_builtin_workspace(desktop, root)
 
-            send_prompt(desktop, root, composer, "hello mock")
+            send_prompt(desktop, root, "hello mock")
             wait_for(
                 lambda: (
                     "MOCK_REPLY(turns=1,retry=0): hello mock"
@@ -49,7 +49,7 @@ def test_builtin_dsh_chat_turns_retry_and_stop(
                 "first turn mock reply",
             )
 
-            send_prompt(desktop, root, composer, "second turn")
+            send_prompt(desktop, root, "second turn")
             wait_for(
                 lambda: (
                     "MOCK_REPLY(turns=3,retry=0): second turn"
@@ -58,7 +58,7 @@ def test_builtin_dsh_chat_turns_retry_and_stop(
                 "multi-turn mock reply",
             )
 
-            send_prompt(desktop, root, composer, "please [RETRY_ONCE]")
+            send_prompt(desktop, root, "please [RETRY_ONCE]")
             wait_for(
                 lambda: (
                     "MOCK_REPLY(turns=5,retry=1): please [RETRY_ONCE]"
@@ -68,7 +68,7 @@ def test_builtin_dsh_chat_turns_retry_and_stop(
             )
             assert mock.state.retry_count >= 1
 
-            send_prompt(desktop, root, composer, "[STREAM_SLOW] abort")
+            send_prompt(desktop, root, "[STREAM_SLOW] abort")
             wait_for(
                 lambda: "SLOW_PART_1" in joined_transcript(desktop.access, root),
                 "initial streaming chunk",

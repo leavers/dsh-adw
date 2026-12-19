@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import os
 import re
 import socket
@@ -9,8 +10,9 @@ import subprocess
 from contextlib import ExitStack
 from pathlib import Path
 from time import sleep
+from urllib.parse import urlsplit
 
-from common.a11y import A11Y_BUS, call, do_action, get_a11y, spawn, wait_for, walk_tree
+from common.a11y import A11Y_BUS, call, get_a11y, spawn, wait_for, walk_tree
 from common.compositors import DISPLAY
 from common.desktop import COMPOSER, Desktop, Node, launch_app, press
 from common.marks import compositor, requires
@@ -21,6 +23,7 @@ from .helpers import (
     app_prefix,
     ci_env,
     find_node_on,
+    focus_and_send_prompt,
     gsettings,
     joined_transcript,
     open_builtin_workspace,
@@ -85,6 +88,52 @@ def _save_client_diagnostics(
     return [line.strip() for line in lines if line.strip()][-15:]
 
 
+def _probe_relay_assets(qr_url: str) -> None:
+    """Verify the share relay serves HTML and every referenced script/stylesheet."""
+    parts = urlsplit(qr_url)
+    host = parts.hostname or "127.0.0.1"
+    port = parts.port or 80
+    path = f"{parts.path}?{parts.query}" if parts.query else parts.path
+
+    conn = http.client.HTTPConnection(host, port, timeout=10)
+    try:
+        conn.request("GET", path)
+        resp = conn.getresponse()
+        resp.read()
+        assert resp.status == 303, f"token redeem returned {resp.status}"
+        cookie_hdr = resp.getheader("Set-Cookie", "")
+        cookie_pair = cookie_hdr.split(";", 1)[0]
+        assert cookie_pair.startswith("dsh-share="), f"bad cookie {cookie_hdr!r}"
+    finally:
+        conn.close()
+
+    headers = {"Cookie": cookie_pair}
+    conn = http.client.HTTPConnection(host, port, timeout=10)
+    try:
+        conn.request("GET", "/", headers=headers)
+        resp = conn.getresponse()
+        html = resp.read().decode("utf-8", errors="replace")
+        assert resp.status == 200, f"GET / returned {resp.status}"
+    finally:
+        conn.close()
+
+    assets = re.findall(r"""(?:src|href)=["'](/[^"']+)["']""", html)
+    failures: list[str] = []
+    for asset in assets:
+        conn = http.client.HTTPConnection(host, port, timeout=10)
+        try:
+            conn.request("GET", asset, headers=headers)
+            resp = conn.getresponse()
+            body = resp.read()
+            if resp.status != 200:
+                failures.append(f"{asset}: status={resp.status} len={len(body)}")
+        except Exception as exc:  # noqa: BLE001 - collect every failing asset
+            failures.append(f"{asset}: {exc!r}")
+        finally:
+            conn.close()
+    assert not failures, f"relay asset fetch failures: {failures}"
+
+
 def _focus_and_send_qr_prompt(
     desktop: Desktop,
     a11y: DBusConnection,
@@ -93,7 +142,7 @@ def _focus_and_send_qr_prompt(
 ) -> None:
     """Focus the client composer, verify typed text landed, then send."""
     try:
-        composer = wait_for(
+        wait_for(
             lambda: find_node_on(a11y, client_root, COMPOSER),
             "client chat message composer via QR relay",
             timeout=45,
@@ -101,22 +150,7 @@ def _focus_and_send_qr_prompt(
     except AssertionError as err:
         tail = _save_client_diagnostics(desktop, a11y, client_root, "qr_client_fail")
         raise AssertionError(f"{err} (tree_tail={tail!r})") from err
-
-    def composer_focused() -> bool:
-        get_a11y(a11y, composer, "Component.GrabFocus")
-        return bool(get_a11y(a11y, composer, "Accessible.GetState")[0] & (1 << 12))
-
-    wait_for(composer_focused, "client composer focus")
-    desktop.type_text(text)
-
-    wait_for(
-        lambda: text in joined_transcript(a11y, client_root),
-        "prompt text in client composer",
-    )
-    wait_for(
-        lambda: do_action(a11y, client_root, "Send message"),
-        "client Send message button",
-    )
+    focus_and_send_prompt(desktop, a11y, client_root, text)
 
 
 def _client_chat_over_qr(
@@ -251,6 +285,7 @@ def test_qr_share_decode_connect_and_mock_chat(
                 "share dialog to close",
             )
 
+            _probe_relay_assets(decoded_url)
             _client_chat_over_qr(desktop, tmp_path / "client", decoded_url, mock)
             assert len(mock.state.chat_calls) == 1
 
