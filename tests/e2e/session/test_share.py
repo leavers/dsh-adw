@@ -5,7 +5,7 @@ import re
 import socket
 from subprocess import Popen
 
-from desktop import Desktop, Node, call, wait_for
+from common.desktop import Desktop, Node, call, wait_for
 
 LAN = "192.168.1.20"
 TAILSCALE = "100.65.133.104"

@@ -2,7 +2,7 @@
 
 from subprocess import Popen
 
-from desktop import Desktop, Node, press, wait_for
+from common.desktop import Desktop, Node, press, wait_for
 
 
 def window_height(desktop: Desktop, root: Node):
@@ -18,28 +18,19 @@ def buttons(desktop: Desktop, root: Node):
     return {name for _, _, role, name in desktop.tree(root) if "button" in role}
 
 
-def test_fullscreen_toggles_the_window(desktop: Desktop, app: Popen[bytes]):
-    root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
-    assert app.poll() is None
-    wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
-    windowed = wait_for(lambda: window_height(desktop, root), "the window layout")
-
-    desktop.key(0xFFC8)  # F11
-    wait_for(
-        lambda: window_height(desktop, root) > windowed, "the window to fill the screen"
-    )
-    desktop.key(0xFFC8)
-    wait_for(lambda: window_height(desktop, root) == windowed, "the window to restore")
-
-
-def test_fullscreen_hides_the_header_and_swaps_the_close_button(
-    desktop: Desktop, app: Popen[bytes]
-):
+def test_fullscreen_toggle_and_auto_hide_header(desktop: Desktop, app: Popen[bytes]):
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     assert app.poll() is None
     wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
     windowed = wait_for(lambda: window_height(desktop, root), "the window layout")
     assert "Close" in buttons(desktop, root), buttons(desktop, root)
+
+    desktop.key(0xFFC8)  # F11 enters fullscreen and restores on a second press.
+    wait_for(
+        lambda: window_height(desktop, root) > windowed, "the window to fill the screen"
+    )
+    desktop.key(0xFFC8)
+    wait_for(lambda: window_height(desktop, root) == windowed, "the window to restore")
 
     # The chrome menu only exists once the web view is up, and the popover it
     # opens is what the accessibility tree exposes by its zoom controls.

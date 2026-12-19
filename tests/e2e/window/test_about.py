@@ -2,7 +2,7 @@
 
 from subprocess import Popen
 
-from desktop import Desktop, Node, wait_for
+from common.desktop import Desktop, Node, wait_for
 
 
 def activate(desktop: Desktop, root: Node, role: str, *names: str):

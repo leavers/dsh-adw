@@ -5,24 +5,23 @@ from pathlib import Path
 from subprocess import Popen
 
 import pytest
-from desktop import COMPOSER, Desktop, Node, call, press, transcript, wait_for
+from common.desktop import (
+    COMPOSER,
+    Desktop,
+    Node,
+    open_workspace,
+    press,
+    transcript,
+    wait_for,
+)
 
 
-def activate(desktop: Desktop, name: str):
-    """Activate a window action the way the chrome menu does."""
-    endpoint = (
-        "io.github.leavers.dsh-adw",
-        "/io/github/leavers/dsh_adw/window/1",
-        "org.gtk.Actions",
-    )
-    call(desktop.session, endpoint, "Activate", "sava{sv}", name, [], {})
-
-
-def test_new_window_action_asks_for_a_connection(desktop: Desktop, app: Popen[bytes]):
-    """A second window ignores the startup choice and shows the connection page."""
+def test_ctrl_n_opens_a_new_connection_window(desktop: Desktop, app: Popen[bytes]):
+    """Ctrl+N opens a second window asking to connect, ignoring startup choice."""
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     assert app.poll() is None
-    activate(desktop, "new-window")
+    wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
+    desktop.chord(0x6E)  # Ctrl+N
     wait_for(lambda: desktop.count(root, role="window") == 2, "a second window")
     wait_for(
         lambda: desktop.find(root, "Use the Built-in dsh web"),
@@ -49,9 +48,7 @@ def test_second_window_shares_the_server(
     press(desktop, root, "Use the Built-in dsh web")
     # Remember the choice so the next window connects to the same server.
     press(desktop, root, "Set as Default", 0x20)
-    press(desktop, root, "Choose workspace")
-    press(desktop, root, "workspace")
-    press(desktop, root, "Open")
+    open_workspace(desktop, root)
     wait_for(lambda: desktop.count(root, COMPOSER) == 1, "the first window")
 
     prefix = Path(os.environ["E2E_PREFIX"])

@@ -67,8 +67,13 @@ fn bindFrom(start: u16, context: anytype, comptime attempt_open: fn (@TypeOf(con
 }
 
 /// Binds one port on every interface, or returns null when it is taken.
+/// Non-blocking is required by zio's `epoll` and `io_uring` `net_accept` fast paths.
 pub fn open(port: u16) ?std.posix.socket_t {
-    const rc = std.posix.system.socket(std.posix.AF.INET, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC, 0);
+    const rc = std.posix.system.socket(
+        std.posix.AF.INET,
+        std.posix.SOCK.STREAM | std.posix.SOCK.NONBLOCK | std.posix.SOCK.CLOEXEC,
+        0,
+    );
     if (std.posix.errno(rc) != .SUCCESS) return null;
     const socket: std.posix.socket_t = @intCast(rc);
     errdefer _ = std.posix.system.close(socket);
@@ -379,4 +384,12 @@ test "bindFrom searches from 13180 beyond 13279 and reports NoFreePort at 65535"
     try std.testing.expectEqual(@as(u16, 65535), top.port);
 
     try std.testing.expectError(error.NoFreePort, bindFrom(65534, FakeSocketOpener{ .min_free = 65536 }, FakeSocketOpener.attempt));
+}
+
+test "open returns a non-blocking listening socket" {
+    const bound = try bind();
+    defer _ = std.posix.system.close(bound.socket);
+    const flags = std.posix.system.fcntl(bound.socket, std.posix.F.GETFL, @as(c_int, 0));
+    const nonblock: @TypeOf(flags) = @as(@TypeOf(flags), 1) << @bitOffsetOf(std.posix.system.O, "NONBLOCK");
+    try std.testing.expect((flags & nonblock) != 0);
 }

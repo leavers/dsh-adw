@@ -3,16 +3,25 @@
 ## 1. Overview
 
 - Write Zig unit tests inline in Zig files under `src/`, not in `tests/`.
-- Write simulated UI and CLI tests in `tests/e2e/` with Python and pytest. Run UI tests on Wayland only; do not depend on X.Org, X11, or Xwayland.
+- Write simulated UI and CLI tests with Python and pytest under `tests/ci/` (fast PR regression suite) and `tests/e2e/` (heavy GNOME desktop integration). Run UI tests on Wayland only; do not depend on X.Org, X11, or Xwayland.
+- Keep shared test infrastructure under `tests/common/`:
+  - `compositors/`: `weston` (`a11y`), `mutter` (`a11y`, `input`, `capture`), and `gnome_shell` (`a11y`, `input`, `capture`, `shell`).
+  - `sandbox/`: `podman` (default), `bwrap`, and `direct` (used by PR CI and unnested host runs).
+  - `marks.py`: `@compositor(...)`, `@sandbox(...)`, and `@requires(...)` decorators (`CLI > decorator > podman + gnome-shell`).
+  - `a11y.py`, `desktop.py`, `dsh_runtime.py`, `mock_llm.py`, and `session.py`.
 
-## 2. GNOME E2E
+## 2. Fast PR CI Suite (`tests/ci/`)
 
-- Capture screenshots with `Desktop.screenshot`, which calls the private Shell's `org.gnome.Shell.Screenshot` interface. Never start Xvfb, Xwayland, or any other X11 tool to inspect the UI.
-- Keep host and Podman launch code in `e2e/runtimes/`. The pytest hook selects a `BaseRuntime`; both backends use `e2e/session.py` and the same scenarios.
-- Run `uv run --locked pytest --e2e-prepare` online to prepare the local Fedora 44 image and runtime caches. Then run `uv run --locked pytest` to test offline with rootless Podman. The `just test::e2e-prepare` and `just test::e2e` recipes run the same commands. Everything E2E writes lives under `/tmp/dsh-adw-e2e-<uid>`, never in the application's `$XDG_CACHE_HOME/dsh-adw`; the prepared caches are disposable and a reboot drops them.
-- For host testing, install the native build dependencies, GNOME Shell with headless Wayland support, Bubblewrap, D-Bus, PipeWire, WirePlumber, and AT-SPI. Run `just test::e2e-prepare --host` online, then `just test::e2e --host` offline. A private Wayland session and a loopback-only network are required; there is no fallback to the user's session or network.
-- Pass `--show` in either mode from a Wayland session to watch the independent desktop in Mutter Devkit. Host mode needs the Devkit package matching the installed Mutter. Do not interact with the viewer during a run; it can forward input. The viewer closes when the run ends. Pass a file under `tests/e2e/cases/` to select one scenario.
-- Drive pointer input through `Desktop.point`, `button`, and `click`, which go over the private Mutter RemoteDesktop session. Never use `xdotool` or any X11 tool.
-- Keyboard input bypasses the Shell's full-screen cover pane; pointer input does not. `Desktop` clears that pane at startup, so never start the Shell without it, or every click lands on the pane instead of the app.
-- Keep one scenario per `test_<behavior>.py` file. Use only test-local data, loopback connections and credentials-free flows. The runner keeps Podman's default restrictions; WebKitGTK may fall back to running without its inner sandbox in this container.
-- A killed launcher must not leak. Name every per-run directory with the launcher pid (`base.run_prefix`) and give the Podman container the same pid as a label, so the next run reclaims what a `kill -9` left running. A run keeps its logs only until the next run starts.
+- Run `just test::ci` (`--sandbox direct` locally if nested namespaces are unavailable).
+- `test_cli.py`, `test_connect.py`, `test_prefs.py`, and `test_tray.py` target `@compositor("weston")` and drive GTK/WebKit via AT-SPI and `org.gtk.Actions`.
+- `test_chat.py` and `test_qr_share.py` target `@compositor("mutter")` (`@requires("a11y", "input")` / `"capture"`) and drive built-in `dsh` against `MockLlmServer` (`DEEPSEEK_BASE_URL` / `DEEPSEEK_API_KEY`).
+
+## 3. GNOME E2E (`tests/e2e/`)
+
+- Capture screenshots with `Desktop.screenshot`, which uses the compositor's `capture` backend (`org.gnome.Shell.Screenshot` on GNOME Shell, PipeWire ScreenCast + GStreamer on Mutter). Never start Xvfb, Xwayland, or any other X11 tool to inspect the UI.
+- Run `just test::e2e-prepare` online to prepare the local Fedora 44 image and runtime caches. Then run `just test::e2e` to test offline with rootless Podman. Everything E2E writes defaults to `/tmp/dsh-adw-e2e-<uid>` (overridable via `DSH_ADW_E2E_CACHE`), never in the application's `$XDG_CACHE_HOME/dsh-adw`.
+- For host testing with Bubblewrap isolation, install native build dependencies, GNOME Shell with headless Wayland support, Bubblewrap, D-Bus, PipeWire, WirePlumber, and AT-SPI. Run `just test::e2e-prepare --sandbox bwrap` online, then `just test::e2e --sandbox bwrap` offline.
+- Pass `--show` from a Wayland session to watch the independent desktop in Mutter Devkit. Do not interact with the viewer during a run; it can forward input. Pass a domain directory or file under `tests/e2e/` (`window/`, `tabs/`, `webview/`, `session/`) to select scenarios.
+- Drive pointer and keyboard input through `Desktop.point`, `button`, `click`, `key`, `chord`, and `type_text` over Mutter RemoteDesktop (`input` capability). Never use `xdotool` or any X11 tool.
+- Organize E2E tests by domain under `tests/e2e/<domain>/test_<behavior>.py` (`window/`, `tabs/`, `webview/`, `session/`). Use only test-local data, loopback connections, and credentials-free flows.
+- Name every per-run directory with the launcher pid (`dsh_runtime.run_prefix`) and label Podman containers with the same pid so the next run reclaims anything left behind.

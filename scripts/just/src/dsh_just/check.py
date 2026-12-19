@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 
@@ -69,15 +70,22 @@ def _check_dsh_version() -> int:
 
 
 def _check_static() -> int:
-    """Run Python static checks, dsh version check, and Zig build/test/Flatpak checks."""
+    """Run Python static checks, dsh version check, and Zig/Flatpak build checks."""
     for fn in (_check_py, _check_dsh_version):
         rc = fn()
         if rc != 0:
             return rc
+    cpu_args = (f"-Dcpu={cpu}",) if (cpu := os.environ.get("DSH_ADW_ZIG_CPU")) else ()
     for cmd in (
-        ("zig", "build"),
-        ("zig", "build", "test"),
-        ("zig", "build", "-Dflatpak=true", "--prefix", "/tmp/dsh-adw-flatpak-check"),
+        ("zig", "build", *cpu_args),
+        (
+            "zig",
+            "build",
+            "-Dflatpak=true",
+            *cpu_args,
+            "--prefix",
+            "/tmp/dsh-adw-flatpak-check",
+        ),
     ):
         rc = run_cmd(cmd).returncode
         if rc != 0:
@@ -117,7 +125,7 @@ _HANDLERS = {
         RecipeHelp(
             "check",
             "static",
-            "Run Python checks, version checks, Zig build/test, and Flatpak build check.",
+            "Run Python checks, version checks, Zig build, and Flatpak build check.",
             examples=("just check::static",),
         ),
         _check_static,

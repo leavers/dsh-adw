@@ -12,10 +12,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .compose import difference_matte, png_to_lossless_webp
-from .session import ensure_e2e_path, spawn_managed
+from .session import ensure_tests_path, spawn_managed
 
 if TYPE_CHECKING:
-    from desktop import Desktop
+    from common.desktop import Desktop
 
 APP_BUS = "io.github.leavers.dsh-adw"
 APP_OBJ = "/io/github/leavers/dsh_adw"
@@ -50,8 +50,8 @@ def _activate_action(
     desktop: Desktop, obj_path: str, name: str, args: list[object]
 ) -> None:
     """Invoke a GAction exported on the private session D-Bus."""
-    ensure_e2e_path()
-    from desktop import call
+    ensure_tests_path()
+    from common.desktop import call
 
     call(
         desktop.session,
@@ -71,8 +71,8 @@ def _set_color_scheme(desktop: Desktop, scheme: str) -> None:
 
 def _screenshot_window(desktop: Desktop, dest_webp: Path, scratch: Path) -> None:
     """Capture the focused window with native frame/shadow into lossless WebP."""
-    ensure_e2e_path()
-    from desktop import call
+    ensure_tests_path()
+    from common.desktop import call
 
     raw_png = scratch / f"{dest_webp.stem}.raw.png"
     ok, _ = call(
@@ -149,8 +149,8 @@ def _center_window(desktop: Desktop, scale: float = 2.0) -> tuple[int, int, int,
 
 def _unfocus_webview(desktop: Desktop, root: tuple[str, str]) -> None:
     """Move focus out of the WebView composer via a quick tab-overview cycle."""
-    ensure_e2e_path()
-    from desktop import wait_for
+    ensure_tests_path()
+    from common.desktop import wait_for
 
     overview = desktop.find(root, "View Open Tabs", "button")
     if overview is None:
@@ -170,8 +170,8 @@ def _launch_app(
     home: Path,
 ) -> tuple[subprocess.Popen[bytes], tuple[str, str]]:
     """Start `dsh-adw` in an isolated XDG home and return `(process, atspi_root)`."""
-    ensure_e2e_path()
-    from desktop import wait_for
+    ensure_tests_path()
+    from common.desktop import wait_for
 
     data = home / "data/dsh-adw"
     data.mkdir(parents=True, exist_ok=True)
@@ -196,8 +196,8 @@ def _launch_app(
 
 def _activate_control(desktop: Desktop, root: tuple[str, str], label: str) -> None:
     """Trigger `label` via AT-SPI `DoAction`, falling back to keyboard `press`."""
-    ensure_e2e_path()
-    from desktop import press, wait_for
+    ensure_tests_path()
+    from common.desktop import press, wait_for
 
     node = wait_for(lambda: desktop.find(root, label), label, timeout=60)
     try:
@@ -210,8 +210,8 @@ def _activate_control(desktop: Desktop, root: tuple[str, str], label: str) -> No
 
 def _close_get_started(desktop: Desktop, root: tuple[str, str]) -> None:
     """Close the `Get started` onboarding modal without closing the app window."""
-    ensure_e2e_path()
-    from desktop import wait_for
+    ensure_tests_path()
+    from common.desktop import wait_for
 
     web_close = next(
         (
@@ -237,8 +237,8 @@ def _close_get_started(desktop: Desktop, root: tuple[str, str]) -> None:
 
 def _dismiss_onboarding(desktop: Desktop, root: tuple[str, str]) -> None:
     """Dismiss `Preview Notice` or `Get started` onboarding overlays if shown."""
-    ensure_e2e_path()
-    from desktop import wait_for
+    ensure_tests_path()
+    from common.desktop import wait_for
 
     for _ in range(4):
         time.sleep(0.4)
@@ -256,8 +256,8 @@ def _dismiss_onboarding(desktop: Desktop, root: tuple[str, str]) -> None:
 
 def _find_picker_confirm(desktop: Desktop) -> tuple[str, tuple[str, str]] | None:
     """Locate the active workspace picker's `OK` or `Open` confirm button."""
-    ensure_e2e_path()
-    from desktop import ROOT
+    ensure_tests_path()
+    from common.desktop import ROOT
 
     targets = ("org.gnome.Nautilus", "dsh-adw", "xdg-desktop-portal-gtk")
     for app in desktop.get(ROOT, "Accessible.GetChildren"):
@@ -271,8 +271,8 @@ def _find_picker_confirm(desktop: Desktop) -> tuple[str, tuple[str, str]] | None
 
 def _open_builtin_workspace(desktop: Desktop, root: tuple[str, str]) -> None:
     """Launch the built-in `dsh` page and pick the sandbox `workspace` folder."""
-    ensure_e2e_path()
-    from desktop import COMPOSER, press, wait_for
+    ensure_tests_path()
+    from common.desktop import COMPOSER, press, wait_for
 
     wait_for(lambda: desktop.find(root, "Use the Built-in dsh web"), "init page")
     press(desktop, root, "Use the Built-in dsh web")
@@ -323,8 +323,8 @@ def _open_builtin_workspace(desktop: Desktop, root: tuple[str, str]) -> None:
 
 def _capture_connect_page(desktop: Desktop, ctx: CaptureContext) -> None:
     """Capture the light-theme `init-page` with `~/.dsh` enabled."""
-    ensure_e2e_path()
-    from desktop import wait_for
+    ensure_tests_path()
+    from common.desktop import wait_for
 
     with tempfile.TemporaryDirectory(dir=os.environ["HOME"]) as init_home:
         home_path = Path(init_home)
@@ -346,8 +346,8 @@ def _capture_share_dialog(
     desktop: Desktop, root: tuple[str, str], ctx: CaptureContext
 ) -> None:
     """Open the share dialog on loopback `127.0.0.1` and capture its active state."""
-    ensure_e2e_path()
-    from desktop import press, wait_for
+    ensure_tests_path()
+    from common.desktop import press, wait_for
 
     desktop.key(0xFF1B)
     wait_for(lambda: not desktop.find(root, "Zoom In"), "Main Menu closed")
@@ -372,8 +372,8 @@ def _capture_share_dialog(
 
 def capture_all(desktop: Desktop, ctx: CaptureContext) -> CapturedSources:
     """Capture all 3 Flathub screenshots and the raw light/dark banner stages."""
-    ensure_e2e_path()
-    from desktop import wait_for
+    ensure_tests_path()
+    from common.desktop import wait_for
 
     _capture_connect_page(desktop, ctx)
 

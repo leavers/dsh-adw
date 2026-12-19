@@ -9,7 +9,7 @@ from tempfile import TemporaryFile
 from threading import Thread
 
 import pytest
-from desktop import Desktop, Node, call, wait_for
+from common.desktop import Desktop, Node, call, wait_for
 
 PAGE_TITLE = "Permission Test"
 HTML = f"""<!doctype html>

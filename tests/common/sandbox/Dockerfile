@@ -12,7 +12,7 @@ RUN DSH_ADW_CN_MIRROR="$CN_MIRROR" sh /tmp/cn-mirror.sh apply \
         dbus-tools dejavu-sans-fonts gettext glib2-devel glibc-langpack-en gnome-shell \
         gtk4-devel libadwaita-devel libatomic libsoup3-devel mesa-dri-drivers mutter-devkit \
         pipewire pipewire-gstreamer pkgconf-pkg-config python3.15 tar uv webkitgtk6.0-devel \
-        wireplumber xz \
+        weston wireplumber xz \
     && sh /tmp/cn-mirror.sh restore \
     && dnf clean all
 

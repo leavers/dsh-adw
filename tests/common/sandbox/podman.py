@@ -1,4 +1,6 @@
-"""Prepare the test image and launch pytest in rootless Podman."""
+"""Rootless Podman Fedora 44 container sandbox (`--sandbox=podman`)."""
+
+from __future__ import annotations
 
 import os
 import shutil
@@ -8,10 +10,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any, override
 
-from . import base
-from .base import BaseRuntime
+from common import dsh_runtime
 
-DOCKERFILE = Path("tests/e2e/Dockerfile")
+from .base import BaseSandbox
+
+DOCKERFILE = Path("tests/common/sandbox/Dockerfile")
 CN_MIRROR = Path("scripts/ci/cn-mirror.sh")
 IMAGE_INPUTS = (DOCKERFILE, Path("pyproject.toml"), Path("uv.lock"), CN_MIRROR)
 PODMAN = ("podman", "--remote=false")
@@ -19,21 +22,21 @@ PYTHON = "/opt/e2e-venv/bin/python"
 LABEL = "dsh-adw-e2e"
 
 
-def fingerprint(*paths: str | Path):
-    """Keep the existing image tags and cache keys across the launcher change."""
+def fingerprint(*paths: str | Path) -> str:
+    """Compute a stable short hash across the container build inputs."""
     checksums = "".join(
-        f"{sha256((base.ROOT / path).read_bytes()).hexdigest()}  {path}\n"
+        f"{sha256((dsh_runtime.ROOT / path).read_bytes()).hexdigest()}  {path}\n"
         for path in paths
     )
     return sha256(checksums.encode()).hexdigest()[:16]
 
 
-def podman(*args: str, **options: Any):
+def podman(*args: str, **options: Any) -> subprocess.CompletedProcess[Any]:
     """Use the local Podman CLI, never the remote service."""
     return subprocess.run([*PODMAN, *args], **options)
 
 
-def reclaim():
+def reclaim() -> None:
     """Stop containers left running by a killed launcher."""
     listing = podman(
         "ps",
@@ -48,14 +51,14 @@ def reclaim():
     )
     for line in listing.stdout.splitlines():
         cid, _, owner = line.partition(" ")
-        if cid and (not owner.isdigit() or not base.alive(int(owner))):
+        if cid and (not owner.isdigit() or not dsh_runtime.alive(int(owner))):
             podman("rm", "-f", cid, stdout=subprocess.DEVNULL, check=False)
 
 
-def rootless():
+def rootless() -> None:
     """Refuse to run the suite in a rootful container."""
     if not shutil.which(PODMAN[0]):
-        raise ValueError("Install Podman to run E2E tests.")
+        raise ValueError("Install Podman to run tests with --sandbox=podman.")
     status = podman(
         "info",
         "--format",
@@ -67,18 +70,20 @@ def rootless():
         raise ValueError("Run E2E tests with rootless Podman, not sudo.")
 
 
-class PodmanRuntime(BaseRuntime):
+class PodmanSandbox(BaseSandbox):
     """Share the Fedora caches and mount only the required repository inputs."""
 
-    def __init__(self):
+    name = "podman"
+
+    def __init__(self) -> None:
         rootless()
         self.image = f"localhost/dsh-adw-e2e:{fingerprint(*IMAGE_INPUTS)}"
         cache_dir = f"{os.uname().machine}-{fingerprint(DOCKERFILE)}"
-        self.cache = base.cache_root() / cache_dir
-        self.node, self.dsh = base.runtime_versions()
+        self.cache = dsh_runtime.cache_root() / cache_dir
+        self.node, self.dsh = dsh_runtime.runtime_versions()
         self.runtime = self.cache / "runtime" / f"{self.node}-{self.dsh}"
-        worktree = sha256(os.fsencode(base.ROOT)).hexdigest()[:16]
-        self.mounts = []
+        worktree = sha256(os.fsencode(dsh_runtime.ROOT)).hexdigest()[:16]
+        self.mounts: list[str] = []
         for name, target in (
             (f"zig/{worktree}", "/work"),
             ("packages", "/packages"),
@@ -96,13 +101,13 @@ class PodmanRuntime(BaseRuntime):
             "tests",
             "pyproject.toml",
         ):
-            self.mounts += ["-v", f"{base.ROOT / path}:/repo/{path}:ro"]
+            self.mounts += ["-v", f"{dsh_runtime.ROOT / path}:/repo/{path}:ro"]
 
-    def image_exists(self):
+    def image_exists(self) -> bool:
         """Check the local image without pulling anything."""
         return podman("image", "exists", self.image).returncode == 0
 
-    def container(self, state: Path, options: list[str], *command: str):
+    def container(self, state: Path, options: list[str], *command: str) -> int:
         """Return the container's exit status, removing it even on interruption."""
         cid = state / "cid"
         try:
@@ -128,7 +133,7 @@ class PodmanRuntime(BaseRuntime):
                 *options,
                 self.image,
                 PYTHON,
-                "tests/e2e/session.py",
+                "tests/common/session.py",
                 *command,
             ).returncode
         finally:
@@ -142,16 +147,15 @@ class PodmanRuntime(BaseRuntime):
                     check=True,
                 )
 
-    def prepare(self, state: Path):
+    def prepare(self, state: Path) -> int:
         """Prepare online, publishing only a complete and version-checked runtime."""
         if not self.image_exists():
             context = state / "context"
             context.mkdir()
             for path in IMAGE_INPUTS:
-                # Keep the relative path: the Dockerfile COPYs it by that name.
                 target = context / path
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(base.ROOT / path, target)
+                shutil.copyfile(dsh_runtime.ROOT / path, target)
             podman(
                 "build",
                 "--layers",
@@ -168,7 +172,7 @@ class PodmanRuntime(BaseRuntime):
             )
         seed = state / "seed"
         seed.mkdir()
-        cached = base.runtime_ready(self.runtime, self.dsh)
+        cached = dsh_runtime.runtime_ready(self.runtime, self.dsh)
         status = self.container(
             state,
             ["-v", f"{seed}:/seed:rw"],
@@ -178,27 +182,29 @@ class PodmanRuntime(BaseRuntime):
         if status or cached:
             return status
         staged = seed / "dsh-adw/runtime"
-        if not base.runtime_ready(staged, self.dsh):
+        if not dsh_runtime.runtime_ready(staged, self.dsh):
             raise ValueError("Runtime preparation did not finish.")
         self.runtime.parent.mkdir(exist_ok=True)
         staged.rename(self.runtime)
         return 0
 
-    def test(self, state: Path, show: bool, args: tuple[str, ...]):
+    def test(self, state: Path, show: bool, args: tuple[str, ...]) -> int:
         """Run pytest offline and leave logs only on failure."""
-        if not self.image_exists() or not base.runtime_ready(self.runtime, self.dsh):
+        if not self.image_exists() or not dsh_runtime.runtime_ready(
+            self.runtime, self.dsh
+        ):
             raise ValueError(
                 "E2E image or runtime missing; run just test::e2e-prepare."
             )
-        visible = []
+        visible: list[str] = []
         if show:
             visible = [
                 "-v",
-                f"{base.parent_socket()}:/run/e2e-parent-wayland:ro",
+                f"{dsh_runtime.parent_socket()}:/run/e2e-parent-wayland:ro",
                 "-e",
                 "E2E_PARENT_WAYLAND=/run/e2e-parent-wayland",
             ]
-        logs = Path(mkdtemp(prefix=base.run_prefix("logs"), dir=self.cache))
+        logs = Path(mkdtemp(prefix=dsh_runtime.run_prefix("logs"), dir=self.cache))
         status = 1
         try:
             status = self.container(
@@ -222,14 +228,16 @@ class PodmanRuntime(BaseRuntime):
             )
             return status
         finally:
-            base.finish_logs(logs, status)
+            dsh_runtime.finish_logs(logs, status)
 
     @override
     def run(self, prepare: bool, show: bool, args: tuple[str, ...]) -> int:
         """Run one preparation or test request with private temporary state."""
         reclaim()
-        base.reclaim(self.cache, "run", "logs")
-        with TemporaryDirectory(prefix=base.run_prefix("run"), dir=self.cache) as state:
+        dsh_runtime.reclaim(self.cache, "run", "logs")
+        with TemporaryDirectory(
+            prefix=dsh_runtime.run_prefix("run"), dir=self.cache
+        ) as state:
             if prepare:
                 return self.prepare(Path(state))
             return self.test(Path(state), show, args)

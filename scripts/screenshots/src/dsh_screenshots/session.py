@@ -19,7 +19,7 @@ from jeepney.io.blocking import DBusConnection, open_dbus_connection
 from jeepney.wrappers import unwrap_msg
 
 if TYPE_CHECKING:
-    from desktop import Desktop
+    from common.desktop import Desktop
 
 DISPLAY_CONFIG = (
     "/org/gnome/Mutter/DisplayConfig",
@@ -44,11 +44,11 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[4]
 
 
-def ensure_e2e_path() -> None:
-    """Expose `tests/e2e` modules (`desktop`, `runtimes`) on `sys.path`."""
-    e2e_dir = str(repo_root() / "tests/e2e")
-    if e2e_dir not in sys.path:
-        sys.path.insert(0, e2e_dir)
+def ensure_tests_path() -> None:
+    """Expose shared `tests` modules (`common`) on `sys.path`."""
+    tests_dir = str(repo_root() / "tests")
+    if tests_dir not in sys.path:
+        sys.path.insert(0, tests_dir)
 
 
 def resolve_runtime(explicit: Path | None) -> Path:
@@ -58,8 +58,8 @@ def resolve_runtime(explicit: Path | None) -> Path:
             raise FileNotFoundError(f"Runtime marker missing under {explicit}")
         return explicit
 
-    ensure_e2e_path()
-    from runtimes.base import cache_root, runtime_ready, runtime_versions
+    ensure_tests_path()
+    from common.dsh_runtime import cache_root, runtime_ready, runtime_versions
 
     node, dsh = runtime_versions()
     host_cache = cache_root() / f"host-{os.uname().machine}"
@@ -67,7 +67,7 @@ def resolve_runtime(explicit: Path | None) -> Path:
     if runtime_ready(runtime, dsh):
         return runtime
     raise FileNotFoundError(
-        f"Host E2E runtime missing at {runtime}; run `just test::e2e-prepare --host`."
+        f"Host E2E runtime missing at {runtime}; run `just test::e2e-prepare --sandbox bwrap`."
     )
 
 
@@ -78,8 +78,8 @@ def ensure_prefix(explicit: Path | None, scratch: Path) -> Path:
             raise FileNotFoundError(f"Missing binary at {explicit / 'bin/dsh-adw'}")
         return explicit
 
-    ensure_e2e_path()
-    from runtimes.base import cache_root
+    ensure_tests_path()
+    from common.dsh_runtime import cache_root
 
     prefix = scratch / "app"
     env = os.environ.copy()
@@ -218,8 +218,8 @@ def spawn_managed(
 
 def _apply_monitor_scale(bus: DBusConnection, addr: DBusAddress, scale: float) -> None:
     """Apply `scale` to the first virtual monitor on `DisplayConfig`."""
-    ensure_e2e_path()
-    from desktop import wait_for
+    ensure_tests_path()
+    from common.desktop import wait_for
 
     state = wait_for(
         lambda: unwrap_msg(
@@ -259,8 +259,9 @@ def headless_desktop(
     width: int = 2800, height: int = 2000, scale: float = 2.0
 ) -> Generator[Desktop]:
     """Boot a private headless GNOME Shell session with HiDPI scaling enabled."""
-    ensure_e2e_path()
-    from desktop import Desktop, wait_for
+    ensure_tests_path()
+    from common.compositors import StartedCompositor
+    from common.desktop import Desktop, wait_for
 
     run_dir = Path(os.environ["XDG_RUNTIME_DIR"])
     env = os.environ.copy()
@@ -295,4 +296,4 @@ def headless_desktop(
             env,
         )
         configure_hidpi(scale)
-        yield Desktop(stack, shell, lambda: "")
+        yield Desktop(stack, StartedCompositor(shell, lambda: ""))
