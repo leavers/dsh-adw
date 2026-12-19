@@ -108,6 +108,8 @@ jobs:
     name: Unit tests
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      DSH_ADW_ZIG_CPU: baseline
     steps:
       - uses: actions/checkout@v7
         with:
@@ -124,10 +126,11 @@ jobs:
             .zig-cache
             zig-pkg
           key: >-
-            deps-unit-tests-${{ hashFiles(
+            deps-unit-tests-baseline-${{ hashFiles(
               'scripts/ci/ci-setup.sh', '**/uv.lock', 'build.zig', 'build.zig.zon'
             ) }}
           restore-keys: |
+            deps-unit-tests-baseline-
             deps-unit-tests-
             deps-static-
             deps-
@@ -164,10 +167,11 @@ jobs:
             ~/.cache/uv
             ~/.local/share/uv
           key: >-
-            deps-ci-weston-${{ hashFiles(
+            deps-ci-weston-baseline-${{ hashFiles(
               'scripts/ci/ci-setup.sh', '**/uv.lock', 'build.zig', 'build.zig.zon'
             ) }}
           restore-keys: |
+            deps-ci-weston-baseline-
             deps-ci-weston-
             deps-
 
@@ -194,6 +198,16 @@ jobs:
               ZIG_LOCAL_PKG_DIR="$cache/packages" \
               zig build --fetch=all
           fi
+      - name: Build dsh-adw
+        run: |
+          cache="$HOME/.cache/dsh-adw/e2e/host-x86_64"
+          worktree="$(printf '%s' "$PWD" | sha256sum | cut -c1-16)"
+          mkdir -p "$cache/zig/$worktree"
+          ZIG_LOCAL_CACHE_DIR="$cache/zig/$worktree" \
+            ZIG_GLOBAL_CACHE_DIR="$cache/global" \
+            ZIG_LOCAL_PKG_DIR="$cache/packages" \
+            zig build -Dcpu=baseline --prefix "$RUNNER_TEMP/dsh-adw-prefix"
+          echo "E2E_PREFIX=$RUNNER_TEMP/dsh-adw-prefix" >> "$GITHUB_ENV"
       - name: Run Weston CI tests
         timeout-minutes: 2
         run: just test::ci ${{ matrix.tests }} -n 2 --dist loadfile --sandbox direct
@@ -217,7 +231,7 @@ jobs:
             ~/.cache/uv
             ~/.local/share/uv
           key: >-
-            deps-ci-mutter-${{ hashFiles(
+            deps-ci-mutter-baseline-${{ hashFiles(
               'scripts/ci/ci-setup.sh',
               '**/uv.lock',
               'build.zig',
@@ -225,11 +239,23 @@ jobs:
               'src/connect/builtin_dsh.zig'
             ) }}
           restore-keys: |
+            deps-ci-mutter-baseline-
             deps-ci-mutter-
             deps-
 
       - run: sh scripts/ci/ci-setup.sh ci-mutter
       - run: just test::e2e-prepare --sandbox direct
+      - name: Build dsh-adw
+        run: |
+          cache="$HOME/.cache/dsh-adw/e2e/host-x86_64"
+          worktree="$(printf '%s' "$PWD" | sha256sum | cut -c1-16)"
+          echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' || true)"
+          mkdir -p "$cache/zig/$worktree"
+          ZIG_LOCAL_CACHE_DIR="$cache/zig/$worktree" \
+            ZIG_GLOBAL_CACHE_DIR="$cache/global" \
+            ZIG_LOCAL_PKG_DIR="$cache/packages" \
+            zig build -Dcpu=baseline --prefix "$RUNNER_TEMP/dsh-adw-prefix"
+          echo "E2E_PREFIX=$RUNNER_TEMP/dsh-adw-prefix" >> "$GITHUB_ENV"
       - name: Run Mutter CI tests
         timeout-minutes: 2
         run: just test::ci tests/ci/test_chat.py tests/ci/test_qr_share.py -n 0 --sandbox direct

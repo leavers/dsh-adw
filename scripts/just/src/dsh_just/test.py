@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from .common.cli import (
@@ -39,6 +40,9 @@ _CI_SPEC = RecipeHelp(
 
 def _run_unit_tests() -> int:
     """Run Zig unit tests and Python unit tests across helper projects."""
+    zig_cmd = ["zig", "build", "test"]
+    if cpu := os.environ.get("DSH_ADW_ZIG_CPU"):
+        zig_cmd.append(f"-Dcpu={cpu}")
     cmds = (
         [
             "uv",
@@ -54,7 +58,7 @@ def _run_unit_tests() -> int:
             "tests",
             "-v",
         ],
-        ["zig", "build", "test"],
+        zig_cmd,
     )
     failed = 0
     for cmd in cmds:
