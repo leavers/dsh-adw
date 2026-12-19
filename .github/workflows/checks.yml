@@ -129,6 +129,7 @@ jobs:
             ) }}
           restore-keys: |
             deps-unit-tests-
+            deps-static-
             deps-
 
       - run: sh scripts/ci/ci-setup.sh unit-tests
@@ -178,13 +179,13 @@ jobs:
           echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' || true)"
           missing=0
           for h in $(grep -oE '\.hash = "[^"]+"' build.zig.zon | cut -d'"' -f2); do
-            if [ ! -d "$cache/global/p/$h" ]; then
+            if [ ! -d "$cache/packages/$h" ] && [ ! -d "$cache/global/p/$h" ] && [ ! -f "$cache/global/p/$h.tar.gz" ]; then
               echo "Missing cached Zig package: $h"
               missing=1
             fi
           done
           if [ "$missing" -eq 0 ]; then
-            echo "All build.zig.zon packages present in $cache/global/p; skipping fetch."
+            echo "All build.zig.zon packages present in cache; skipping fetch."
           else
             # zig build --fetch=all compiles build.zig for the host CPU, so skip it
             # when every pinned package hash is already restored in global/p.

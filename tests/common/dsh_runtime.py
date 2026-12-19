@@ -136,11 +136,32 @@ def finish_logs(logs: Path, status: int) -> None:
         shutil.rmtree(logs, ignore_errors=True)
 
 
+def _zig_packages_cached() -> bool:
+    """Return True when every `build.zig.zon` hash is already cached locally."""
+    hashes = re.findall(
+        r'\.hash\s*=\s*"([^"]+)"',
+        (ROOT / "build.zig.zon").read_text(encoding="utf-8"),
+    )
+    if not hashes:
+        return False
+    pkg_dir = Path(os.environ.get("ZIG_LOCAL_PKG_DIR", ROOT / "zig-pkg"))
+    global_p = (
+        Path(os.environ.get("ZIG_GLOBAL_CACHE_DIR", Path.home() / ".cache/zig")) / "p"
+    )
+    return all(
+        (pkg_dir / h).is_dir()
+        or (global_p / h).is_dir()
+        or (global_p / f"{h}.tar.gz").is_file()
+        for h in hashes
+    )
+
+
 def prepare_runtime(versions: list[str]) -> None:
     """Fetch Zig packages and, on a cache miss, install the pinned runtime."""
     seed = Path(os.environ["HOME"])
     os.environ["XDG_DATA_HOME"] = str(seed)
-    subprocess.run(["zig", "build", "--fetch=all"], cwd=ROOT, check=True)
+    if not _zig_packages_cached():
+        subprocess.run(["zig", "build", "--fetch=all"], cwd=ROOT, check=True)
     if not versions:
         return
     subprocess.run(["zig", "build", "e2e-runtime"], cwd=ROOT, check=True, timeout=600)
