@@ -7,6 +7,8 @@ import os
 import re
 import socket
 import subprocess
+import threading
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
@@ -15,7 +17,7 @@ from urllib.parse import urlsplit
 
 from common.a11y import A11Y_BUS, call, get_a11y, spawn, wait_for, walk_tree
 from common.compositors import DISPLAY
-from common.desktop import COMPOSER, Desktop, Node, launch_app, press
+from common.desktop import Desktop, Node, launch_app, press
 from common.marks import compositor, requires
 from common.mock_llm import MockLlmServer
 from jeepney.io.blocking import DBusConnection, open_dbus_connection
@@ -23,7 +25,7 @@ from jeepney.io.blocking import DBusConnection, open_dbus_connection
 from .helpers import (
     app_prefix,
     ci_env,
-    find_node_on,
+    find_composer,
     focus_and_send_prompt,
     gsettings,
     joined_transcript,
@@ -152,23 +154,151 @@ def _probe_relay_assets(qr_url: str) -> None:
     assert not failures, f"relay asset fetch failures: {failures}"
 
 
+class _RelayTap:
+    """Transparent loopback TCP proxy recording HTTP/WS request and status lines."""
+
+    def __init__(self, target_url: str) -> None:
+        parsed = urlsplit(target_url)
+        self._upstream = (parsed.hostname or "127.0.0.1", parsed.port or 80)
+        self._server = socket.create_server(("127.0.0.1", 0))
+        self._server.settimeout(0.2)
+        proxy_port = self._server.getsockname()[1]
+        self._old_auth = f"127.0.0.1:{proxy_port}".encode()
+        self._new_auth = f"{self._upstream[0]}:{self._upstream[1]}".encode()
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self.events: list[str] = []
+        self.url = f"http://127.0.0.1:{proxy_port}{parsed.path}?{parsed.query}"
+        self._thread = threading.Thread(target=self._accept_loop, daemon=True)
+        self._thread.start()
+
+    def _record(self, entry: str) -> None:
+        """Append one wire event for failure diagnostics."""
+        with self._lock:
+            self.events.append(entry)
+
+    def _record_lines(self, label: str, data: bytes, first: bool) -> None:
+        """Record start lines, HTTP errors, upgrades, and early payloads."""
+        if first:
+            head, _, rest = data.partition(b"\r\n\r\n")
+            line = head.split(b"\r\n", 1)[0].decode(errors="replace")
+            if label == "S->C" and rest and b" 101 " in head:
+                self._record(f"{label} {line} (+{len(rest)}B early)")
+            else:
+                self._record(f"{label} {line}")
+            return
+        for prefix in (
+            b"GET /",
+            b"POST /",
+            b"HTTP/1.1 101",
+            b"HTTP/1.1 4",
+            b"HTTP/1.1 5",
+        ):
+            pos = data.find(prefix)
+            if pos >= 0:
+                end = data.find(b"\r\n", pos)
+                snippet = data[pos : end if end > pos else pos + 80]
+                self._record(f"{label} {snippet.decode(errors='replace')}")
+
+    def _pipe(self, src: socket.socket, dst: socket.socket, label: str) -> None:
+        """Forward one direction of a TCP stream until EOF or stop."""
+        seen = label == "C->S"
+        try:
+            while not self._stop.is_set():
+                chunk = src.recv(65536)
+                if not chunk:
+                    self._record(f"{label} EOF")
+                    break
+                if label == "C->S":
+                    chunk = chunk.replace(self._old_auth, self._new_auth)
+                self._record_lines(label, chunk, first=not seen)
+                seen = True
+                dst.sendall(chunk)
+        except OSError as exc:
+            self._record(f"{label} ERR {exc}")
+        finally:
+            try:
+                dst.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+
+    def _handle(self, client: socket.socket) -> None:
+        """Rewrite Host/Origin to match the relay and tap both directions."""
+        try:
+            upstream = socket.create_connection(self._upstream, timeout=5)
+        except OSError as exc:
+            self._record(f"CONNECT ERR {exc}")
+            client.close()
+            return
+        try:
+            client.settimeout(5)
+            data = client.recv(65536)
+            if not data:
+                self._record("C->S EMPTY")
+                return
+            rewritten = data.replace(self._old_auth, self._new_auth)
+            self._record_lines("C->S", rewritten, first=True)
+            upstream.sendall(rewritten)
+            client.settimeout(None)
+            t1 = threading.Thread(
+                target=self._pipe,
+                args=(client, upstream, "C->S"),
+                daemon=True,
+            )
+            t2 = threading.Thread(
+                target=self._pipe, args=(upstream, client, "S->C"), daemon=True
+            )
+            t1.start()
+            t2.start()
+            t1.join(timeout=60)
+            t2.join(timeout=60)
+        finally:
+            client.close()
+            upstream.close()
+
+    def _accept_loop(self) -> None:
+        """Accept client connections until `close()` is called."""
+        while not self._stop.is_set():
+            try:
+                conn, _ = self._server.accept()
+            except TimeoutError:
+                continue
+            except OSError:
+                break
+            threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
+
+    def close(self) -> None:
+        """Stop accepting and close the listening socket."""
+        self._stop.set()
+        self._server.close()
+        self._thread.join(timeout=2)
+
+
+def _relay_tap(target_url: str) -> tuple[str, list[str], Callable[[], None]]:
+    """Start a `_RelayTap` and return `(url, events, close)`."""
+    tap = _RelayTap(target_url)
+    return tap.url, tap.events, tap.close
+
+
 def _focus_and_send_qr_prompt(
     desktop: Desktop,
     a11y: DBusConnection,
     client_root: Node,
-    text: str,
+    wire_events: list[str],
 ) -> None:
     """Focus the client composer, verify typed text landed, then send."""
     try:
         wait_for(
-            lambda: find_node_on(a11y, client_root, COMPOSER),
+            lambda: find_composer(a11y, client_root),
             "client chat message composer via QR relay",
             timeout=45,
         )
     except AssertionError as err:
         tail = _save_client_diagnostics(desktop, a11y, client_root, "qr_client_fail")
-        raise AssertionError(f"{err} (tree_tail={tail!r})") from err
-    focus_and_send_prompt(desktop, a11y, client_root, text)
+        raise AssertionError(
+            f"{err} (wire={wire_events[-40:]!r}, tree_tail={tail!r})"
+        ) from err
+    focus_and_send_prompt(desktop, a11y, client_root, "hello via qr")
 
 
 def _client_chat_over_qr(
@@ -206,10 +336,12 @@ def _client_chat_over_qr(
         )
         a11y = stack.enter_context(open_dbus_connection(a11y_addr))
 
+        client_url, wire_events, close_tap = _relay_tap(qr_url)
+        stack.callback(close_tap)
         client_proc, _ = spawn(
             stack,
             "qr_client",
-            [app_prefix() / "bin/dsh-adw", qr_url],
+            [app_prefix() / "bin/dsh-adw", client_url],
             client_env,
         )
         client_root = wait_for(lambda: wait_dsh_app(a11y), "client dsh-adw AT-SPI")
@@ -233,7 +365,7 @@ def _client_chat_over_qr(
             )
 
         wait_for(client_active, "client window active")
-        _focus_and_send_qr_prompt(desktop, a11y, client_root, "hello via qr")
+        _focus_and_send_qr_prompt(desktop, a11y, client_root, wire_events)
         try:
             wait_for(
                 lambda: (
