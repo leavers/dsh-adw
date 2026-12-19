@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from contextlib import ExitStack
 from pathlib import Path
 from subprocess import CalledProcessError, Popen
+from tempfile import mkdtemp
 from types import FrameType
 
 import pytest
@@ -29,21 +30,26 @@ _VALUE_OPTIONS = frozenset(
         "-c",
         "-k",
         "-m",
+        "-n",
         "-o",
         "-p",
         "--capture",
         "--compositor",
         "--confcutdir",
         "--deselect",
+        "--dist",
         "--ignore",
         "--ignore-glob",
         "--junitxml",
         "--log-level",
         "--maxfail",
+        "--maxprocesses",
+        "--numprocesses",
         "--override-ini",
         "--rootdir",
         "--sandbox",
         "--tb",
+        "--tx",
         "--verbosity",
     }
 )
@@ -218,15 +224,68 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
         )
 
 
+def _isolate_xdist_worker(stack: ExitStack, worker_id: str) -> dict[str, str]:
+    """Give each `pytest-xdist` worker its own session bus and XDG runtime root."""
+    worker_home = Path(
+        mkdtemp(prefix=f"{worker_id}.", dir=os.environ.get("E2E_STATE", "/tmp"))
+    )
+    run = worker_home / "run"
+    run.mkdir(mode=0o700)
+    settings = worker_home / "config/glib-2.0/settings/keyfile"
+    settings.parent.mkdir(parents=True)
+    settings.write_text("[org/gnome/shell]\nwelcome-dialog-last-shown-version='40.0'\n")
+
+    bus_socket = run / "session-bus"
+    bus_addr = f"unix:path={bus_socket}"
+    updates: dict[str, str] = {
+        "DBUS_SESSION_BUS_ADDRESS": bus_addr,
+        "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={run / 'system-bus'}",
+        "HOME": str(worker_home),
+        "XDG_RUNTIME_DIR": str(run),
+        "XDG_CONFIG_HOME": str(worker_home / "config"),
+        "XDG_DATA_HOME": str(worker_home / "data"),
+        "XDG_CACHE_HOME": str(worker_home / "cache"),
+    }
+    if parent_logs := os.environ.get("E2E_LOGS"):
+        worker_logs = Path(parent_logs) / worker_id
+        worker_logs.mkdir(parents=True, exist_ok=True)
+        updates["E2E_LOGS"] = str(worker_logs)
+
+    previous = {key: os.environ.get(key) for key in updates}
+    os.environ.update(updates)
+
+    def restore_env() -> None:
+        """Restore worker environment variables after the session fixture exits."""
+        for key, old in previous.items():
+            if old is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old
+
+    stack.callback(restore_env)
+    env = os.environ.copy()
+    spawn(
+        stack,
+        "session-bus",
+        ["dbus-daemon", "--session", "--nofork", f"--address={bus_addr}"],
+        env,
+    )
+    wait_for(bus_socket.is_socket, f"private session bus for {worker_id}")
+    return env
+
+
 @pytest.fixture(scope="session")
 def desktop(compositor_name: str, request: pytest.FixtureRequest) -> Iterator[Desktop]:
     """Start the requested Wayland compositor and yield a connected `Desktop`."""
     comp = get_compositor(compositor_name)
-    env = os.environ.copy()
-    runtime = Path(env["XDG_RUNTIME_DIR"])
     show = bool(request.config.getoption("--show"))
 
     with ExitStack() as stack:
+        if worker_id := os.environ.get("PYTEST_XDIST_WORKER"):
+            env = _isolate_xdist_worker(stack, worker_id)
+        else:
+            env = os.environ.copy()
+        runtime = Path(env["XDG_RUNTIME_DIR"])
         if comp.needs_system_bus:
             system_bus = env["DBUS_SYSTEM_BUS_ADDRESS"]
             spawn(

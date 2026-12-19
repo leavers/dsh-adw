@@ -26,4 +26,5 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 just check::format
 just check::static
+just test::unit-tests
 just check::health check

@@ -63,18 +63,39 @@ def _run_unit_tests() -> int:
     return failed
 
 
+def _has_xdist_flag(args: list[str]) -> bool:
+    """Return True when the caller already specified a pytest-xdist worker flag."""
+    for arg in args:
+        if (
+            arg in ("-n", "-nauto")
+            or arg.startswith("--numprocesses")
+            or (arg.startswith("-n") and arg[2:].isdigit())
+        ):
+            return True
+    return False
+
+
 def _run_ci(argv: list[str]) -> int:
-    """Run pytest on `tests/ci` unless explicit test paths are supplied."""
+    """Run pytest on `tests/ci` (parallel by default when targeting multiple files)."""
     parser = make_parser(_CI_SPEC)
     parser.usage = "just test::ci [-h] [PYTEST_ARGS ...]"
     _, unknown = parser.parse_known_args(argv)
     forwarded = strip_passthrough_dash(unknown)
-    has_target = any(
-        not arg.startswith("-") and ("/" in arg or "::" in arg or arg.endswith(".py"))
+    explicit_targets = [
+        arg
         for arg in forwarded
-    )
-    targets = [] if has_target else ["tests/ci"]
-    return run_cmd(["uv", "run", "--locked", "pytest", *targets, *forwarded]).returncode
+        if not arg.startswith("-")
+        and ("/" in arg or "::" in arg or arg.endswith(".py"))
+    ]
+    targets = [] if explicit_targets else ["tests/ci"]
+    parallel: list[str] = []
+    if not _has_xdist_flag(forwarded) and (
+        not explicit_targets or len(explicit_targets) > 1
+    ):
+        parallel = ["-n", "2", "--dist", "loadfile"]
+    return run_cmd(
+        ["uv", "run", "--locked", "pytest", *targets, *parallel, *forwarded]
+    ).returncode
 
 
 _HANDLERS = {

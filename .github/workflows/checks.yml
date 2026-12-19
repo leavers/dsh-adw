@@ -68,11 +68,17 @@ jobs:
           path: |
             ~/.cache/dsh-adw
             ~/.cache/uv
+            ~/.cache/zig
             ~/.local/share/uv
             .zig-cache
             zig-pkg
-          key: deps-${{ hashFiles('scripts/ci/ci-setup.sh', '**/uv.lock') }}
-          restore-keys: deps-
+          key: >-
+            deps-static-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', '**/uv.lock', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            deps-static-
+            deps-
 
       - run: sh scripts/ci/ci-setup.sh static
       - run: just check::static
@@ -113,6 +119,7 @@ jobs:
           path: |
             ~/.cache/dsh-adw
             ~/.cache/uv
+            ~/.cache/zig
             ~/.local/share/uv
             .zig-cache
             zig-pkg
@@ -167,13 +174,28 @@ jobs:
       - name: Fetch Zig dependencies
         run: |
           cache="$HOME/.cache/dsh-adw/e2e/host-x86_64"
-          mkdir -p "$cache/global" "$cache/packages"
-          ZIG_GLOBAL_CACHE_DIR="$cache/global" \
-            ZIG_LOCAL_PKG_DIR="$cache/packages" \
-            zig build --fetch=all
+          mkdir -p "$cache/global" "$cache/packages" "$cache/zig-fetch"
+          echo "Runner CPU: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p' || true)"
+          missing=0
+          for h in $(grep -oE '\.hash = "[^"]+"' build.zig.zon | cut -d'"' -f2); do
+            if [ ! -d "$cache/global/p/$h" ]; then
+              echo "Missing cached Zig package: $h"
+              missing=1
+            fi
+          done
+          if [ "$missing" -eq 0 ]; then
+            echo "All build.zig.zon packages present in $cache/global/p; skipping fetch."
+          else
+            # zig build --fetch=all compiles build.zig for the host CPU, so skip it
+            # when every pinned package hash is already restored in global/p.
+            ZIG_LOCAL_CACHE_DIR="$cache/zig-fetch" \
+              ZIG_GLOBAL_CACHE_DIR="$cache/global" \
+              ZIG_LOCAL_PKG_DIR="$cache/packages" \
+              zig build --fetch=all
+          fi
       - name: Run Weston CI tests
         timeout-minutes: 2
-        run: just test::ci ${{ matrix.tests }} --sandbox direct
+        run: just test::ci ${{ matrix.tests }} -n 2 --dist loadfile --sandbox direct
 
   ci-mutter:
     name: Mutter chat tests
@@ -209,7 +231,7 @@ jobs:
       - run: just test::e2e-prepare --sandbox direct
       - name: Run Mutter CI tests
         timeout-minutes: 2
-        run: just test::ci tests/ci/test_chat.py tests/ci/test_qr_share.py --sandbox direct
+        run: just test::ci tests/ci/test_chat.py tests/ci/test_qr_share.py -n 0 --sandbox direct
       - name: Upload Mutter CI diagnostics
         if: failure()
         uses: actions/upload-artifact@v7

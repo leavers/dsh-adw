@@ -128,23 +128,22 @@ def start_html_server(routes: dict[str, tuple[int, str]]) -> Iterator[str]:
 
 def find_tray_item(desktop: Desktop) -> tuple[str, str, str] | None:
     """Return the exported `StatusNotifierItem` D-Bus address, if present."""
-    from jeepney.wrappers import DBusErrorResponse
+    from jeepney import DBusAddress, new_method_call
+    from jeepney.wrappers import DBusErrorResponse, unwrap_msg
 
     bus = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
     item_iface = "org.kde.StatusNotifierItem"
     props_iface = "org.freedesktop.DBus.Properties"
+    self_name = desktop.session.unique_name
     for name in call(desktop.session, bus, "ListNames")[0]:
-        if not name.startswith(":"):
+        if not name.startswith(":") or name == self_name:
             continue
         try:
-            call(
-                desktop.session,
-                (name, "/StatusNotifierItem", props_iface),
-                "Get",
-                "ss",
-                item_iface,
-                "Id",
+            address = DBusAddress(
+                "/StatusNotifierItem", bus_name=name, interface=props_iface
             )
+            message = new_method_call(address, "Get", "ss", (item_iface, "Id"))
+            unwrap_msg(desktop.session.send_and_get_reply(message, timeout=0.5))
         except DBusErrorResponse, TimeoutError:
             continue
         return name, "/StatusNotifierItem", item_iface
