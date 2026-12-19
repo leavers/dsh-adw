@@ -12,7 +12,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
-from time import sleep
+from time import monotonic, sleep
 from urllib.parse import urlsplit
 
 from common.a11y import A11Y_BUS, call, get_a11y, spawn, wait_for, walk_tree
@@ -155,7 +155,7 @@ def _probe_relay_assets(qr_url: str) -> None:
 
 
 class _RelayTap:
-    """Transparent loopback TCP proxy recording HTTP/WS request and status lines."""
+    """Transparent loopback TCP proxy recording per-connection HTTP/WS traffic."""
 
     def __init__(self, target_url: str) -> None:
         parsed = urlsplit(target_url)
@@ -167,55 +167,67 @@ class _RelayTap:
         self._new_auth = f"{self._upstream[0]}:{self._upstream[1]}".encode()
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        self._t0 = monotonic()
+        self._conn_seq = 0
         self.events: list[str] = []
         self.url = f"http://127.0.0.1:{proxy_port}{parsed.path}?{parsed.query}"
         self._thread = threading.Thread(target=self._accept_loop, daemon=True)
         self._thread.start()
 
-    def _record(self, entry: str) -> None:
-        """Append one wire event for failure diagnostics."""
+    def _record(self, tag: str, entry: str) -> None:
+        """Append one timestamped wire event for failure diagnostics."""
+        ms = int((monotonic() - self._t0) * 1000)
         with self._lock:
-            self.events.append(entry)
+            self.events.append(f"{tag}@{ms}ms {entry}")
 
-    def _record_lines(self, label: str, data: bytes, first: bool) -> None:
-        """Record start lines, HTTP errors, upgrades, and early payloads."""
-        if first:
-            head, _, rest = data.partition(b"\r\n\r\n")
+    @staticmethod
+    def _short_req(line: str) -> str:
+        """Shorten huge `/plugins/??...` lines while preserving the tail."""
+        if len(line) <= 72:
+            return line
+        return f"{line[:42]}..{line[-28:]}"
+
+    def _record_chunk(self, tag: str, data: bytes, at_head: bool) -> bool:
+        """Record request/status heads and report if the next chunk starts a head."""
+        is_req = tag.endswith("C")
+        if at_head and (is_req or data.startswith(b"HTTP/")):
+            head, _, _ = data.partition(b"\r\n\r\n")
             line = head.split(b"\r\n", 1)[0].decode(errors="replace")
-            if label == "S->C" and rest and b" 101 " in head:
-                self._record(f"{label} {line} (+{len(rest)}B early)")
+            if is_req:
+                self._record(tag, self._short_req(line))
             else:
-                self._record(f"{label} {line}")
-            return
-        for prefix in (
-            b"GET /",
-            b"POST /",
-            b"HTTP/1.1 101",
-            b"HTTP/1.1 4",
-            b"HTTP/1.1 5",
-        ):
-            pos = data.find(prefix)
-            if pos >= 0:
-                end = data.find(b"\r\n", pos)
-                snippet = data[pos : end if end > pos else pos + 80]
-                self._record(f"{label} {snippet.decode(errors='replace')}")
+                low = head.lower()
+                flags = "".join(
+                    flag
+                    for needle, flag in (
+                        (b"content-length:", "L"),
+                        (b"transfer-encoding: chunked", "C"),
+                        (b"content-encoding: gzip", "G"),
+                        (b"connection: close", "X"),
+                    )
+                    if needle in low
+                )
+                self._record(tag, f"{line} [{flags}]")
+        return b"\r\n\r\n" in data if is_req else data.endswith(b"0\r\n\r\n")
 
-    def _pipe(self, src: socket.socket, dst: socket.socket, label: str) -> None:
+    def _pipe(self, tag: str, src: socket.socket, dst: socket.socket) -> None:
         """Forward one direction of a TCP stream until EOF or stop."""
-        seen = label == "C->S"
+        is_req = tag.endswith("C")
+        total = 0
+        at_head = not is_req
         try:
             while not self._stop.is_set():
                 chunk = src.recv(65536)
                 if not chunk:
-                    self._record(f"{label} EOF")
+                    self._record(tag, f"EOF ({total}B)")
                     break
-                if label == "C->S":
+                if is_req:
                     chunk = chunk.replace(self._old_auth, self._new_auth)
-                self._record_lines(label, chunk, first=not seen)
-                seen = True
+                total += len(chunk)
+                at_head = self._record_chunk(tag, chunk, at_head)
                 dst.sendall(chunk)
         except OSError as exc:
-            self._record(f"{label} ERR {exc}")
+            self._record(tag, f"ERR {exc} ({total}B)")
         finally:
             try:
                 dst.shutdown(socket.SHUT_WR)
@@ -224,29 +236,36 @@ class _RelayTap:
 
     def _handle(self, client: socket.socket) -> None:
         """Rewrite Host/Origin to match the relay and tap both directions."""
+        with self._lock:
+            self._conn_seq += 1
+            cid = self._conn_seq
+        ctag, stag = f"#{cid}C", f"#{cid}S"
         try:
             upstream = socket.create_connection(self._upstream, timeout=5)
         except OSError as exc:
-            self._record(f"CONNECT ERR {exc}")
+            self._record(ctag, f"CONNECT ERR {exc}")
             client.close()
             return
         try:
+            upstream.settimeout(None)
             client.settimeout(5)
             data = client.recv(65536)
             if not data:
-                self._record("C->S EMPTY")
+                self._record(ctag, "EMPTY")
                 return
             rewritten = data.replace(self._old_auth, self._new_auth)
-            self._record_lines("C->S", rewritten, first=True)
+            self._record_chunk(ctag, rewritten, at_head=True)
             upstream.sendall(rewritten)
             client.settimeout(None)
             t1 = threading.Thread(
                 target=self._pipe,
-                args=(client, upstream, "C->S"),
+                args=(ctag, client, upstream),
                 daemon=True,
             )
             t2 = threading.Thread(
-                target=self._pipe, args=(upstream, client, "S->C"), daemon=True
+                target=self._pipe,
+                args=(stag, upstream, client),
+                daemon=True,
             )
             t1.start()
             t2.start()
@@ -296,7 +315,7 @@ def _focus_and_send_qr_prompt(
     except AssertionError as err:
         tail = _save_client_diagnostics(desktop, a11y, client_root, "qr_client_fail")
         raise AssertionError(
-            f"{err} (wire={wire_events[-40:]!r}, tree_tail={tail!r})"
+            f"{err} (wire={wire_events[-80:]!r}, tree_tail={tail!r})"
         ) from err
     focus_and_send_prompt(desktop, a11y, client_root, "hello via qr")
 
