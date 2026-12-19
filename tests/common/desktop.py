@@ -398,6 +398,13 @@ class Desktop:
             activate_gtk_action(self.session, name, *args, object_path=object_path)
 
 
+def win_action(desktop: Desktop, action: str, window_id: int = 1) -> None:
+    """Invoke a `win.*` action exported on the session bus by `GtkApplicationWindow`."""
+    desktop.activate(
+        action, object_path=f"/io/github/leavers/dsh_adw/window/{window_id}"
+    )
+
+
 @contextmanager
 def launch_app(
     desktop: Desktop,
@@ -441,4 +448,5 @@ __all__ = [
     "press",
     "transcript",
     "wait_for",
+    "win_action",
 ]

@@ -7,6 +7,8 @@ const gtk = @import("gtk");
 const pango = @import("pango");
 const i18n = @import("../i18n.zig");
 const settings = @import("settings.zig");
+const updates = @import("../update/manager.zig");
+const slots = @import("../update/slots.zig");
 const user_dsh = @import("../connect/user_dsh.zig");
 const template = @import("../host/template.zig");
 const UrlEntryRow = @import("../widgets/url_entry_row.zig").UrlEntryRow;
@@ -83,6 +85,11 @@ pub const PreferencesDialog = extern struct {
         inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "hide_header", "system_tray", "startup", "manual_url", "user_dsh_row", "sandbox_hint" }) |name| {
             class.bindTemplateChild(name);
         }
+        inline for (.{ "builtin_updates", "auto_update", "allow_rc", "current_version", "update_status", "retry_update", "pending_version", "activate_update" }) |name| {
+            class.bindTemplateChild(name);
+        }
+        class.bindTemplateCallback("on_retry_update", &onRetryUpdate);
+        class.bindTemplateCallback("on_activate_update", &onActivateUpdate);
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
         class.bindTemplateCallback("on_url_changed", &onUrlChanged);
         class.bindTemplateCallback("on_clear_permissions", &onClearPermissions);
@@ -133,6 +140,7 @@ pub const PreferencesDialog = extern struct {
             gio.Settings.bind(store.settings, settings.system_tray, gobject.ext.as(gobject.Object, system_tray), "active", .{});
         }
 
+        if (store.updatesSupported()) self.bindUpdates(store);
         const saved = store.readManualUrl();
         defer allocator.free(saved);
         // The fill must not count as a user edit, which would select the mode.
@@ -152,6 +160,71 @@ pub const PreferencesDialog = extern struct {
             gtk.Widget.addCssClass(gobject.ext.as(gtk.Widget, user_row), "sandbox-blocked");
         }
         self.selectMode(store.readMode());
+    }
+
+    /// Watch the manager even when the built-in service is currently inactive.
+    fn bindUpdates(self: *Self, store: *const settings.Store) void {
+        const auto_update = C.templateChild(self, "auto_update", adw.SwitchRow);
+        const allow_rc = C.templateChild(self, "allow_rc", adw.SwitchRow);
+        gio.Settings.bind(store.settings, settings.builtin_auto_update, gobject.ext.as(gobject.Object, auto_update), "active", .{});
+        gio.Settings.bind(store.settings, settings.builtin_allow_rc, gobject.ext.as(gobject.Object, allow_rc), "active", .{});
+        updates.subscribe(self, &onUpdatesChanged);
+        onUpdatesChanged(self);
+    }
+
+    /// Render the versions and the manager's localized progress or failure reason.
+    fn onUpdatesChanged(context: *anyopaque) void {
+        const self: *Self = @ptrCast(@alignCast(context));
+        const state = updates.snapshot();
+        gtk.Widget.setVisible(C.templateChild(self, "builtin_updates", gtk.Widget), @intFromBool(state.visible));
+        if (!state.visible) return;
+        const version_row = C.templateChild(self, "current_version", adw.ActionRow);
+        adw.PreferencesRow.setTitle(gobject.ext.as(adw.PreferencesRow, version_row), if (state.running) i18n._("Current Version") else i18n._("Last Launched Version"));
+        adw.ActionRow.setSubtitle(version_row, state.current);
+        adw.ActionRow.setSubtitle(C.templateChild(self, "update_status", adw.ActionRow), state.status);
+        const retry = C.templateChild(self, "retry_update", gtk.Widget);
+        gtk.Widget.setVisible(retry, @intFromBool(state.pending == null));
+        gtk.Widget.setSensitive(retry, @intFromBool(!state.busy));
+        const ready = C.templateChild(self, "pending_version", adw.ActionRow);
+        gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, ready), @intFromBool(state.pending != null));
+        const id = state.pending orelse return;
+        const version = id.text ++ [0:0]u8{};
+        adw.ActionRow.setSubtitle(ready, &version);
+        const activate = C.templateChild(self, "activate_update", gtk.Button);
+        gtk.Button.setLabel(activate, if (state.running) i18n._("Restart Now") else i18n._("Start New Version Now"));
+        gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, activate), @intFromBool(!state.busy));
+    }
+
+    /// Request a check outside the automatic schedule.
+    fn onRetryUpdate(_: *gtk.Button, _: *Self) callconv(.c) void {
+        updates.retry();
+    }
+
+    /// Confirm the impact on every window sharing this service.
+    fn onActivateUpdate(button: *gtk.Button, self: *Self) callconv(.c) void {
+        const state = updates.snapshot();
+        if (!state.visible or state.busy) return;
+        const id = state.pending orelse return;
+        const confirmed = allocator.create(slots.Id) catch return;
+        confirmed.* = id;
+        const dialog = adw.AlertDialog.new(
+            i18n._("Use the New Version of Built-in dsh?"),
+            i18n._("This affects all built-in dsh tabs in every window and stops sharing those tabs. Existing share links will stop working."),
+        );
+        adw.AlertDialog.addResponse(dialog, "cancel", i18n._("_Cancel"));
+        adw.AlertDialog.addResponse(dialog, "activate", gtk.Button.getLabel(button).?);
+        adw.AlertDialog.setDefaultResponse(dialog, "cancel");
+        adw.AlertDialog.setCloseResponse(dialog, "cancel");
+        adw.AlertDialog.choose(dialog, C.widget(self), null, &onUpdateResponse, confirmed);
+    }
+
+    /// The preferences dialog may already have closed when the answer arrives.
+    fn onUpdateResponse(object: ?*gobject.Object, result: *gio.AsyncResult, data: ?*anyopaque) callconv(.c) void {
+        const confirmed: *slots.Id = @ptrCast(@alignCast(data.?));
+        defer allocator.destroy(confirmed);
+        const dialog = gobject.ext.cast(adw.AlertDialog, object.?) orelse return;
+        const response = std.mem.span(adw.AlertDialog.chooseFinish(dialog, result));
+        if (std.mem.eql(u8, response, "activate")) updates.activate(confirmed.*);
     }
 
     /// Binds a font setting to a chooser through the `Pango.FontDescription` mapping.
@@ -272,7 +345,10 @@ pub const PreferencesDialog = extern struct {
             data.syncing = true;
             permission_store.shared().removeListener(self, &onPermissionsChanged);
             data.permission_rows.deinit(allocator);
-            if (data.store) |*store| store.deinit();
+            if (data.store) |*store| {
+                if (store.updatesSupported()) updates.unsubscribe(self);
+                store.deinit();
+            }
             data.store = null;
             C.disposeTemplate(self);
         }

@@ -23,7 +23,7 @@ flatpak/
 - `node_modules` is trimmed before it is copied into `/app`: source maps, markdown, non-declaration TypeScript and the packages' own `test`/`docs` directories go, about 400 MB of the 640 MB. They are reachable only through the `source` export condition, which Node never selects. Keep the `*.d.ts` files and the licence files; dropping the `libreoffice-kit-wasm` assets breaks office previews, so leave them.
 - The manifest grants exactly one host path, `--filesystem=~/.dsh`, read-write: dsh keeps its sessions and credentials there and the sandbox gets no other host-home path. Never widen it to `home`, `host`, or another directory. A user who revokes the grant in Flatseal loses "Open the Default dsh web" again, and the settings dialog then points at Flatseal.
 - Once `~/.dsh` is granted, the image's own runtime runs against the host directory on the first free port from 13080 upward — never 3080, which is `dsh web`'s own default and often taken.
-- An already running `dsh web` is reused by reading the URL back from the daemon log, because `/proc` inside the sandbox cannot see a host process. Do not replace that with a `/proc` scan.
+- The sandbox cannot see host processes through `/proc`. Record only the verified loopback port in `$XDG_CACHE_HOME/dsh-adw/default-dsh.log`. Recheck it before trying 3080. Legacy logs supply only the port. Never reuse a launch token or take ownership of a discovered process.
 
 ## 3. Regenerating sources
 

@@ -1,5 +1,6 @@
 //! Minimal WebKitGTK 6 ABI used by the web view.
 
+const std = @import("std");
 const gdk = @import("gdk");
 const glib = @import("glib");
 
@@ -26,6 +27,24 @@ pub const policy_accept_always: c_int = 0;
 pub const user_style_level_user: c_int = 0;
 /// `WebKitUserContentInjectedFrames` value that skips nested frames.
 pub const inject_top_frame: c_int = 1;
+
+/// Error domains reported by WebKitWebView::load-failed.
+pub extern fn webkit_network_error_quark() glib.Quark;
+/// Policy decisions are not transport failures.
+pub extern fn webkit_policy_error_quark() glib.Quark;
+/// WEBKIT_NETWORK_ERROR_CANCELLED.
+pub const network_cancelled: c_int = 302;
+/// Main resource load stages from WebKitLoadEvent.
+pub const LoadEvent = enum(c_int) {
+    /// A provisional main-frame navigation began.
+    started,
+    /// A provisional request was redirected.
+    redirected,
+    /// The new document replaced the previous one.
+    committed,
+    /// The load ended, successfully or otherwise.
+    finished,
+};
 
 /// Creates a WebKit network session with explicit data and cache directories.
 pub extern fn webkit_network_session_new(
@@ -86,6 +105,20 @@ pub extern fn webkit_cookie_manager_set_persistent_storage(
 ) void;
 /// Selects which cookies the manager keeps.
 pub extern fn webkit_cookie_manager_set_accept_policy(manager: *CookieManager, policy: c_int) void;
+/// Reads the session cookies WebKit would send to this URI.
+pub extern fn webkit_cookie_manager_get_cookies(
+    manager: *CookieManager,
+    uri: [*:0]const u8,
+    cancellable: ?*anyopaque,
+    callback: *const fn (?*anyopaque, *anyopaque, ?*anyopaque) callconv(.c) void,
+    data: ?*anyopaque,
+) void;
+/// The caller owns the list and all its SoupCookies.
+pub extern fn webkit_cookie_manager_get_cookies_finish(
+    manager: *CookieManager,
+    result: *anyopaque,
+    err: ?*?*glib.Error,
+) ?*glib.List;
 /// Adds a cookie asynchronously; `finish` reports success.
 pub extern fn webkit_cookie_manager_add_cookie(
     manager: *CookieManager,
@@ -102,25 +135,55 @@ pub extern fn webkit_cookie_manager_add_cookie_finish(
 ) c_int;
 
 /// A cookie to add through the cookie manager.
-pub const Cookie = opaque {};
+pub const Cookie = opaque {
+    /// libsoup assumes its caller has already checked the domain and expiry.
+    pub fn appliesTo(cookie: *Cookie, uri: *glib.Uri) bool {
+        if (soup_cookie_domain_matches(cookie, uri.getHost() orelse return false) == 0) return false;
+        if (soup_cookie_get_expires(cookie)) |expiry| {
+            if (expiry.toUnix() <= @divTrunc(glib.getRealTime(), 1_000_000)) return false;
+        }
+        return soup_cookie_applies_to_uri(cookie, uri) != 0;
+    }
+
+    /// Preserve server path and expiry while restricting the cookie to its issuing host.
+    pub fn forOrigin(clean: [*:0]const u8, header: [*:0]const u8) !*Cookie {
+        const uri = glib.Uri.parse(clean, .{ .encoded_path = true }, null) orelse return error.NoCookie;
+        defer uri.unref();
+        const host = uri.getHost() orelse return error.NoCookie;
+        const cookie = soup_cookie_parse(header, uri) orelse return error.NoCookie;
+        errdefer soup_cookie_free(cookie);
+        if (!cookie.appliesTo(uri)) return error.NoCookie;
+        soup_cookie_set_domain(cookie, host);
+        if (std.ascii.eqlIgnoreCase(std.mem.span(uri.getScheme()), "https")) soup_cookie_set_secure(cookie, 1);
+        soup_cookie_set_http_only(cookie, 1);
+        soup_cookie_set_same_site_policy(cookie, same_site_strict);
+        return cookie;
+    }
+};
 /// `SoupSameSitePolicy` value for cookies that stay on their own site.
 pub const same_site_strict: c_int = 2;
 
-/// Creates a cookie for `domain` and `path` lasting `max_age` seconds.
-pub extern fn soup_cookie_new(
-    name: [*:0]const u8,
-    value: [*:0]const u8,
-    domain: [*:0]const u8,
-    path: [*:0]const u8,
-    max_age: c_int,
-) ?*Cookie;
-/// Makes the cookie invisible to scripts.
-pub extern fn soup_cookie_set_http_only(cookie: *Cookie, value: c_int) void;
+/// Parse server attributes and derive missing scope from the response URI.
+extern fn soup_cookie_parse(header: [*:0]const u8, origin: *glib.Uri) ?*Cookie;
+/// The cookie owns the returned name.
+pub extern fn soup_cookie_get_name(cookie: *Cookie) [*:0]const u8;
+/// The cookie owns the returned value.
+pub extern fn soup_cookie_get_value(cookie: *Cookie) [*:0]const u8;
+/// Limit the cookie to the host which issued it.
+extern fn soup_cookie_set_domain(cookie: *Cookie, domain: [*:0]const u8) void;
+/// Check the domain separately because applies_to_uri assumes it matches.
+pub extern fn soup_cookie_domain_matches(cookie: *Cookie, host: [*:0]const u8) c_int;
+/// Check the path and secure transport requirements.
+pub extern fn soup_cookie_applies_to_uri(cookie: *Cookie, uri: *glib.Uri) c_int;
+/// Borrow the expiry, absent for a session cookie.
+pub extern fn soup_cookie_get_expires(cookie: *Cookie) ?*glib.DateTime;
+/// Keep the cookie unavailable to scripts.
+extern fn soup_cookie_set_http_only(cookie: *Cookie, value: c_int) void;
 /// Restricts the cookie to TLS connections.
-pub extern fn soup_cookie_set_secure(cookie: *Cookie, value: c_int) void;
+extern fn soup_cookie_set_secure(cookie: *Cookie, value: c_int) void;
 /// Sets when the browser sends the cookie on cross-site requests.
-pub extern fn soup_cookie_set_same_site_policy(cookie: *Cookie, policy: c_int) void;
-/// Frees a cookie created by `soup_cookie_new`.
+extern fn soup_cookie_set_same_site_policy(cookie: *Cookie, policy: c_int) void;
+/// Frees an owned SoupCookie.
 pub extern fn soup_cookie_free(cookie: *Cookie) void;
 
 /// Opaque `WebKitWebContext` shared by every view created without one.

@@ -161,6 +161,54 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
         }
       }
 
+      Adw.PreferencesGroup builtin_updates {
+        title: _("Built-in dsh Updates");
+        description: _(
+          "An update may change the session format. Older versions may no longer be able to open your sessions."
+        );
+        visible: false;
+
+        Adw.SwitchRow auto_update {
+          title: _("Update Automatically");
+          subtitle: _(
+            "Download updates in the background and apply them the first time you use built-in dsh after restarting dsh-adw."
+          );
+        }
+
+        Adw.SwitchRow allow_rc {
+          title: _("Include Release Candidates");
+          subtitle: _("Release candidates may be less stable.");
+        }
+
+        Adw.ActionRow current_version {
+          use-markup: false;
+        }
+
+        Adw.ActionRow update_status {
+          title: _("Update Status");
+          use-markup: false;
+
+          [suffix]
+          Button retry_update {
+            label: _("Retry");
+            valign: center;
+            clicked => $on_retry_update();
+          }
+        }
+
+        Adw.ActionRow pending_version {
+          title: _("Ready to Use");
+          use-markup: false;
+
+          [suffix]
+          Button activate_update {
+            label: _("Restart Now");
+            valign: center;
+            clicked => $on_activate_update();
+          }
+        }
+      }
+
       Adw.PreferencesGroup permissions_group {
         title: _("Permissions");
 

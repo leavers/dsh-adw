@@ -31,6 +31,8 @@ pub const Local = struct {
     port: u16,
     /// Signed `dsh web` cookie installed on every forwarded request.
     cookie_pair: [:0]const u8,
+    /// External listener observed at attachment.
+    listener: @import("../connect/user_dsh.zig").Listener = .{},
 };
 
 /// Failures that the dialog turns into a message.
@@ -84,6 +86,8 @@ const Relay = struct {
     upstream: [:0]u8,
     /// Port of the local `dsh web` that requests go to.
     upstream_port: u16,
+    /// Original socket identity copied into each upstream request.
+    original: @import("../connect/user_dsh.zig").Listener = .{},
     /// Signed `dsh web` cookie installed on every forwarded request.
     cookie_pair: [:0]u8,
     /// URL behind the QR code; rebuilt on every rotation.
@@ -144,6 +148,7 @@ pub fn start(local: Local) Failure!void {
         return error.StartFailed;
     };
     active = relay;
+    announce(null);
 }
 
 /// Builds a relay around the addresses it may be reached on and a bound
@@ -170,6 +175,7 @@ fn create(hosts: address.List, bound: proxy.Bound, local: Local) Failure!*Relay 
         .listener = bound.socket,
         .upstream = upstream,
         .upstream_port = local.port,
+        .original = local.listener,
         .cookie_pair = cookie_pair,
         .url = url,
         .current = current,
@@ -196,6 +202,7 @@ pub fn stop() void {
     if (relay.listener != proxy.no_socket) _ = std.posix.system.close(relay.listener);
     relay.deinit();
     allocator.destroy(relay);
+    announce(null);
 }
 
 /// Stops sharing before the process exits.
@@ -367,6 +374,7 @@ fn serve(relay: *Relay, group: *zio.Group, client: zio.net.Stream) !Served {
     const target = proxy.Target{
         .host = relay.upstream,
         .port = relay.upstream_port,
+        .listener = relay.original,
         .cookie_pair = relay.cookie_pair,
     };
     while (true) {
@@ -979,6 +987,27 @@ test "relay refuses a body framed two ways" {
     const answer = try roundTrip(visitor.port, request);
     defer allocator.free(answer);
     try std.testing.expect(std.mem.startsWith(u8, answer, "HTTP/1.1 400"));
+}
+
+/// Count changes delivered to one dialog by the application-wide relay.
+fn countChanges(ctx: ?*anyopaque) callconv(.c) void {
+    const count: *usize = @ptrCast(@alignCast(ctx.?));
+    count.* += 1;
+}
+
+test "relay notifies both dialogs and a second start keeps the original target" {
+    var counts = [_]usize{ 0, 0 };
+    const first = subscribe(countChanges, &counts[0]).?;
+    defer unsubscribe(first);
+    const second = subscribe(countChanges, &counts[1]).?;
+    defer unsubscribe(second);
+    try startTestRelay(13080);
+    defer stop();
+    try startTestRelay(13081);
+    try std.testing.expectEqual(13080, active.?.upstream_port);
+    try std.testing.expectEqualSlices(usize, &.{ 1, 1 }, &counts);
+    stop();
+    try std.testing.expectEqualSlices(usize, &.{ 2, 2 }, &counts);
 }
 
 test "relay stops and releases its port" {

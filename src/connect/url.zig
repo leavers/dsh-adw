@@ -4,7 +4,7 @@ const std = @import("std");
 pub const Parsed = struct {
     /// The URL with `http://` added when the user typed no scheme.
     full: [:0]u8,
-    /// The URL without the launch token, safe to persist in settings.
+    /// Service URL without userinfo, query or fragment, safe to persist in settings.
     clean: [:0]u8,
     /// Host and port formatted as the audience that `dsh web` binds cookies to.
     authority: [:0]u8,
@@ -75,13 +75,53 @@ fn startsWithScheme(value: []const u8, scheme: []const u8) bool {
     return std.ascii.eqlIgnoreCase(value[0..scheme.len], scheme);
 }
 
+/// Compare the decoded key without normalizing any retained route text.
+fn tokenParameter(parameter: []const u8) bool {
+    const key = parameter[0 .. std.mem.indexOfScalar(u8, parameter, '=') orelse parameter.len];
+    var buf: [3 * "token".len]u8 = undefined;
+    if (key.len > buf.len) return false;
+    return std.ascii.eqlIgnoreCase(std.Uri.percentDecodeBackwards(&buf, key), "token");
+}
+
 /// Returns whether a query string carries a `token` parameter.
 fn hasToken(query: []const u8) bool {
     var parameters = std.mem.splitScalar(u8, query, '&');
     while (parameters.next()) |parameter| {
-        if (std.mem.startsWith(u8, parameter, "token=")) return true;
+        if (tokenParameter(parameter)) return true;
     }
     return false;
+}
+
+/// Retain route parameters in their original order and encoding.
+fn appendQuery(allocator: std.mem.Allocator, out: *std.ArrayList(u8), query: []const u8, prefix: u8) !void {
+    var separator = prefix;
+    var parameters = std.mem.splitScalar(u8, query, '&');
+    while (parameters.next()) |parameter| {
+        if (tokenParameter(parameter)) continue;
+        try out.append(allocator, separator);
+        try out.appendSlice(allocator, parameter);
+        separator = '&';
+    }
+}
+
+/// A tab restores its document route separately from the service probe URL.
+pub fn route(allocator: std.mem.Allocator, raw: []const u8) ![:0]u8 {
+    const uri = uriOf(raw) orelse return error.InvalidUrl;
+    const clean = try formatClean(allocator, uri, std.ascii.eqlIgnoreCase(uri.scheme, "https"));
+    defer allocator.free(clean);
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(allocator);
+    try out.appendSlice(allocator, clean);
+    if (uri.query) |query| try appendQuery(allocator, &out, query.percent_encoded, '?');
+    if (uri.fragment) |fragment| {
+        const hash = fragment.percent_encoded;
+        if (std.mem.indexOfScalar(u8, hash, '?')) |i| {
+            try out.append(allocator, '#');
+            try out.appendSlice(allocator, hash[0..i]);
+            try appendQuery(allocator, &out, hash[i + 1 ..], '?');
+        } else try appendQuery(allocator, &out, hash, '#');
+    }
+    return out.toOwnedSliceSentinel(allocator, 0);
 }
 
 /// Returns the port that the scheme omits from an authority.
@@ -106,6 +146,7 @@ fn formatHost(allocator: std.mem.Allocator, uri: std.Uri) ![:0]u8 {
 fn formatAuthority(allocator: std.mem.Allocator, uri: std.Uri, secure: bool) ![:0]u8 {
     const host_port = try formatHostPort(allocator, uri, secure);
     defer allocator.free(host_port);
+    for (host_port) |*c| c.* = std.ascii.toLower(c.*);
     if (!secure) return std.fmt.allocPrintSentinel(allocator, "{s}", .{host_port}, 0);
     return std.fmt.allocPrintSentinel(allocator, "https://{s}", .{host_port}, 0);
 }
@@ -114,6 +155,9 @@ fn formatAuthority(allocator: std.mem.Allocator, uri: std.Uri, secure: bool) ![:
 fn formatClean(allocator: std.mem.Allocator, uri: std.Uri, secure: bool) ![:0]u8 {
     const host_port = try formatHostPort(allocator, uri, secure);
     defer allocator.free(host_port);
+    if (std.ascii.eqlIgnoreCase(uri.host.?.percent_encoded, "localhost")) {
+        @memcpy(host_port[0.."localhost".len], "localhost");
+    }
     const scheme = if (secure) "https" else "http";
     const path: []const u8 = if (uri.path.isEmpty()) "/" else uri.path.percent_encoded;
     return std.fmt.allocPrintSentinel(allocator, "{s}://{s}{s}", .{ scheme, host_port, path }, 0);
@@ -203,6 +247,12 @@ test "parse rejects other schemes and missing hosts" {
     try std.testing.expectError(error.InvalidUrl, parse(std.testing.allocator, "not a url"));
 }
 
+test "a manual localhost binding uses the probe spelling without folding the path" {
+    const parsed = try parse(std.testing.allocator, "HTTP://LOCALHOST:3080/CaseSensitive");
+    defer deinit(std.testing.allocator, parsed);
+    try std.testing.expectEqualStrings("http://localhost:3080/CaseSensitive", parsed.clean);
+}
+
 test "parse omits default ports from the authority" {
     const plain = try parse(std.testing.allocator, "http://localhost:80/");
     defer deinit(std.testing.allocator, plain);
@@ -211,4 +261,13 @@ test "parse omits default ports from the authority" {
     const secure = try parse(std.testing.allocator, "https://localhost:443/");
     defer deinit(std.testing.allocator, secure);
     try std.testing.expectEqualStrings("https://localhost", secure.authority);
+}
+
+test "route removes userinfo and repeated encoded tokens without losing query or hash navigation" {
+    const restored = try route(std.testing.allocator, "https://user:pw@example.org:443/dsh/?%74oken=a&tab=one&token=b&tab=%2F#/chat?view=2&TOKEN=c");
+    defer std.testing.allocator.free(restored);
+    try std.testing.expectEqualStrings("https://example.org/dsh/?tab=one&tab=%2F#/chat?view=2", restored);
+    const fragment = try route(std.testing.allocator, "http://localhost/#token=secret&item=42");
+    defer std.testing.allocator.free(fragment);
+    try std.testing.expectEqualStrings("http://localhost/#item=42", fragment);
 }

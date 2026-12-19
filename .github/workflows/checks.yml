@@ -356,6 +356,9 @@ jobs:
       - name: Run Mutter CI tests
         timeout-minutes: 2
         run: just test::ci tests/ci/test_chat.py tests/ci/test_qr_share.py -n 0 --sandbox direct
+      - name: Recover an interrupted user-installed dsh
+        timeout-minutes: 1
+        run: just test::ci tests/ci/test_user_dsh.py -n 0 --sandbox direct
       - name: Upload Mutter CI diagnostics
         if: failure()
         uses: actions/upload-artifact@v7

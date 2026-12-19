@@ -111,6 +111,21 @@ template $dsh-adw-init-page: Adw.Bin {
             }
           }
 
+          Label launch_failure {
+            visible: false;
+            wrap: true;
+            xalign: 0;
+            margin-top: 6;
+            margin-bottom: 6;
+            margin-start: 12;
+            margin-end: 12;
+            accessible-role: alert;
+
+            styles [
+              "error",
+            ]
+          }
+
           Gtk.ProgressBar builtin_progress {
             visible: false;
             valign: center;

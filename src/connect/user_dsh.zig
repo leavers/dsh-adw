@@ -2,6 +2,7 @@
 //! directory. The process is found through `/proc`, so an instance started in
 //! another terminal is picked up without a registry file.
 const std = @import("std");
+const IpAddress = std.Io.net.IpAddress;
 const build_options = @import("build_options");
 const gio = @import("gio");
 const glib = @import("glib");
@@ -77,19 +78,6 @@ pub const Instance = struct {
     }
 };
 
-/// A `dsh web` process started by this application.
-pub const Spawned = struct {
-    /// OS process ID of the spawned `dsh web` process.
-    pid: i32,
-    /// Path to the redirected log file for the spawned process.
-    log_path: [:0]u8,
-
-    /// Frees the log path.
-    pub fn deinit(self: Spawned, allocator: std.mem.Allocator) void {
-        allocator.free(self.log_path);
-    }
-};
-
 /// How to start `dsh web` from this build.
 pub const Launch = struct {
     /// What runs `dsh`.
@@ -134,8 +122,85 @@ fn parseSocketInode(link: []const u8) ?u64 {
     return std.fmt.parseInt(u64, link["socket:[".len .. link.len - 1], 10) catch null;
 }
 
-/// Returns the local address of a listening socket from a `/proc/.../net/tcp` table.
-fn listenLocal(table: []const u8, inode: u64) ?[]const u8 {
+/// Linux renders each 32-bit address word in native byte order, including tcp6.
+fn addressFromLocal(local: []const u8, family: IpAddress.Family) ?IpAddress {
+    const len: usize = if (family == .ip4) 8 else 32;
+    if (local.len != len + 5 or local[len] != ':') return null;
+    var bytes: [16]u8 = undefined;
+    const address = std.fmt.hexToBytes(&bytes, local[0..len]) catch return null;
+    if (@import("builtin").cpu.arch.endian() == .little) {
+        for (0..address.len / 4) |i| std.mem.reverse(u8, address[4 * i ..][0..4]);
+    }
+    var digits: [2]u8 = undefined;
+    _ = std.fmt.hexToBytes(&digits, local[len + 1 ..]) catch return null;
+    const port = std.mem.readInt(u16, &digits, .big);
+    if (port == 0) return null;
+    return switch (family) {
+        .ip4 => .{ .ip4 = .{ .bytes = bytes[0..4].*, .port = port } },
+        .ip6 => .{ .ip6 = .{ .bytes = bytes, .port = port } },
+    };
+}
+
+/// Only a numeric loopback destination identifies the family used by the client.
+fn isLoopback(address: IpAddress) bool {
+    return switch (address) {
+        .ip4 => |ip| ip.bytes[0] == 127,
+        .ip6 => |ip| ip.eql(.loopback(ip.port)),
+    };
+}
+
+/// Keep the bind address intact until discovery needs a connectable destination.
+const Socket = struct {
+    /// Original local address from tcp or tcp6.
+    address: IpAddress,
+    /// Socket identity shared with /proc/<pid>/fd.
+    inode: u64,
+
+    /// Does the listener bind all interfaces of its family?
+    fn wildcard(self: Socket) bool {
+        return switch (self.address) {
+            inline else => |ip| ip.eql(.unspecified(ip.port)),
+        };
+    }
+
+    /// URL endpoint for default discovery, including wildcard binds.
+    fn destination(self: Socket) IpAddress {
+        if (!self.wildcard()) return self.address;
+        return switch (self.address) {
+            .ip4 => |ip| .{ .ip4 = .loopback(ip.port) },
+            .ip6 => |ip| .{ .ip6 = .loopback(ip.port) },
+        };
+    }
+};
+
+/// A wildcard proves coverage only in its own family. procfs omits IPV6_V6ONLY.
+fn matchingSocket(sockets: []const Socket, target: IpAddress) ?Socket {
+    var match: ?Socket = null;
+    for (sockets) |socket| {
+        if (std.meta.activeTag(socket.address) != std.meta.activeTag(target)) continue;
+        if (socket.address.getPort() != target.getPort()) continue;
+        if (!socket.wildcard() and !socket.address.eql(&target)) continue;
+        if (match != null) return null; // Multiple listeners can share an endpoint.
+        match = socket;
+    }
+    return match;
+}
+
+/// Collect only TCP listeners reachable through loopback in our network namespace.
+fn listeningSockets(allocator: std.mem.Allocator) ![]Socket {
+    var sockets: std.ArrayList(Socket) = .empty;
+    errdefer sockets.deinit(allocator);
+    for ([_]IpAddress.Family{ .ip4, .ip6 }) |family| {
+        const name = if (family == .ip4) "net/tcp" else "net/tcp6";
+        const table = try readProcessFile(allocator, "self", name) orelse continue;
+        defer allocator.free(table);
+        try parseListeners(allocator, &sockets, table, family);
+    }
+    return sockets.toOwnedSlice(allocator);
+}
+
+/// Parse the local endpoint and inode from TCP_LISTEN rows.
+fn parseListeners(allocator: std.mem.Allocator, sockets: *std.ArrayList(Socket), table: []const u8, family: IpAddress.Family) !void {
     var lines = std.mem.splitScalar(u8, table, '\n');
     _ = lines.next(); // header
     while (lines.next()) |line| {
@@ -143,34 +208,12 @@ fn listenLocal(table: []const u8, inode: u64) ?[]const u8 {
         _ = fields.next() orelse continue; // slot number
         const local = fields.next() orelse continue;
         _ = fields.next() orelse continue; // remote address
-        if (!std.mem.eql(u8, fields.next() orelse continue, "0A")) continue; // TCP_LISTEN
+        if (!std.mem.eql(u8, fields.next() orelse continue, "0A")) continue;
         inline for (0..5) |_| _ = fields.next(); // tx, timers, retransmits, uid, timeout
-        const candidate = fields.next() orelse continue;
-        if ((std.fmt.parseInt(u64, candidate, 10) catch 0) == inode) return local;
+        const inode = std.fmt.parseInt(u64, fields.next() orelse continue, 10) catch continue;
+        const socket = Socket{ .address = addressFromLocal(local, family) orelse continue, .inode = inode };
+        if (isLoopback(socket.destination())) try sockets.append(allocator, socket);
     }
-    return null;
-}
-
-/// Returns the port of a `hexaddr:hexport` local address column.
-fn portFromLocal(local: []const u8) ?u16 {
-    const colon = std.mem.lastIndexOfScalar(u8, local, ':') orelse return null;
-    const port = std.fmt.parseInt(u16, local[colon + 1 ..], 16) catch return null;
-    return if (port == 0) null else port;
-}
-
-/// Returns the connectable host of a `hexaddr:hexport` column. Wildcard
-/// listeners and unparsable columns fall back to loopback.
-fn hostFromLocal(allocator: std.mem.Allocator, local: []const u8) ![:0]u8 {
-    const colon = std.mem.lastIndexOfScalar(u8, local, ':');
-    const hex = if (colon) |index| local[0..index] else local;
-    const raw = if (hex.len == 8) std.fmt.parseInt(u32, hex, 16) catch 0 else 0;
-    if (raw == 0) return std.fmt.allocPrintSentinel(allocator, "127.0.0.1", .{}, 0);
-    return std.fmt.allocPrintSentinel(
-        allocator,
-        "{d}.{d}.{d}.{d}",
-        .{ raw & 0xff, (raw >> 8) & 0xff, (raw >> 16) & 0xff, (raw >> 24) & 0xff },
-        0,
-    );
 }
 
 /// Returns whether a `/proc/<pid>/cmdline` belongs to a `dsh web` server.
@@ -222,33 +265,58 @@ test "parseSocketInode reads only socket links" {
     try std.testing.expectEqual(@as(?u64, null), parseSocketInode("socket:[abc]"));
 }
 
-test "listenLocal matches the listening socket by inode" {
-    const table =
-        \\  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
-        \\   0: 0100007F:97EF 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 240955087 1
-        \\  20: 0100007F:332B 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 264104892 1
-        \\  21: 0100007F:0C08 00000000:0000 01 00000000:00000000 00:00000000 00000000  1000        0 111111111 1
-        \\
+test "same-port listeners are matched by family, address and inode" {
+    const tcp =
+        \\  sl  local_address rem_address st tx_queue tr retrnsmt uid timeout inode
+        \\  0: 0200007F:0C08 00000000:0000 0A 0:0 0:0 0 1000 0 222
+        \\  1: 0100007F:0C08 00000000:0000 0A 0:0 0:0 0 1000 0 111
+        \\  2: 0100007F:0C08 00000000:0000 01 0:0 0:0 0 1000 0 333
+        \\  3: 0100000A:0C08 00000000:0000 0A 0:0 0:0 0 1000 0 444
     ;
-    try std.testing.expectEqualStrings("0100007F:332B", listenLocal(table, 264104892).?);
-    try std.testing.expectEqual(@as(?[]const u8, null), listenLocal(table, 111111111));
+    const tcp6 =
+        \\  sl  local_address rem_address st tx_queue tr retrnsmt uid timeout inode
+        \\  0: 00000000000000000000000001000000:0C08 00000000:0000 0A 0:0 0:0 0 1000 0 666
+    ;
+    const allocator = std.testing.allocator;
+    var sockets: std.ArrayList(Socket) = .empty;
+    defer sockets.deinit(allocator);
+    try parseListeners(allocator, &sockets, tcp, .ip4);
+    try parseListeners(allocator, &sockets, tcp6, .ip6);
+    try std.testing.expectEqual(3, sockets.items.len);
+    const one = try IpAddress.parseLiteral("127.0.0.1:3080");
+    const two = try IpAddress.parseLiteral("127.0.0.2:3080");
+    const six = try IpAddress.parseLiteral("[::1]:3080");
+    try std.testing.expect(matchingSocket(sockets.items[0..1], one) == null);
+    try std.testing.expectEqual(111, matchingSocket(sockets.items, one).?.inode);
+    try std.testing.expectEqual(222, matchingSocket(sockets.items, two).?.inode);
+    try std.testing.expectEqual(666, matchingSocket(sockets.items, six).?.inode);
+    try std.testing.expect(matchingSocket(sockets.items, try IpAddress.parseLiteral("127.0.0.1:3081")) == null);
+    try std.testing.expect(matchingSocket(sockets.items, try IpAddress.parseLiteral("127.0.0.3:3080")) == null);
 }
 
-test "portFromLocal and hostFromLocal decode the columns" {
-    try std.testing.expectEqual(@as(?u16, 13099), portFromLocal("0100007F:332B"));
-    try std.testing.expectEqual(@as(?u16, null), portFromLocal("garbage"));
+test "wildcards discover a same-family loopback URL and ambiguous ownership grants nothing" {
+    const v4 = Socket{ .address = addressFromLocal("00000000:0C08", .ip4).?, .inode = 4 };
+    const v6 = Socket{ .address = addressFromLocal("00000000000000000000000000000000:0C08", .ip6).?, .inode = 6 };
+    const two = try IpAddress.parseLiteral("127.0.0.2:3080");
+    const six = try IpAddress.parseLiteral("[::1]:3080");
+    try std.testing.expectEqual(4, matchingSocket(&.{ v4, v6 }, two).?.inode);
+    try std.testing.expectEqual(6, matchingSocket(&.{ v4, v6 }, six).?.inode);
+    try std.testing.expect(matchingSocket(&.{v6}, two) == null);
+    try std.testing.expect(matchingSocket(&.{v4}, six) == null);
+    const other = Socket{ .address = two, .inode = 2 };
+    try std.testing.expect(matchingSocket(&.{ v4, other }, two) == null);
+    try std.testing.expect(matchingSocket(&.{ other, .{ .address = two, .inode = 3 } }, two) == null);
+    var buffer: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("http://127.0.0.1:3080/", try std.fmt.bufPrint(&buffer, "http://{f}/", .{v4.destination()}));
+    try std.testing.expectEqualStrings("http://[::1]:3080/", try std.fmt.bufPrint(&buffer, "http://{f}/", .{v6.destination()}));
+}
 
-    const loopback = try hostFromLocal(std.testing.allocator, "0100007F:332B");
-    defer std.testing.allocator.free(loopback);
-    try std.testing.expectEqualStrings("127.0.0.1", loopback);
-
-    const wildcard = try hostFromLocal(std.testing.allocator, "00000000:0C08");
-    defer std.testing.allocator.free(wildcard);
-    try std.testing.expectEqualStrings("127.0.0.1", wildcard);
-
-    const other = try hostFromLocal(std.testing.allocator, "0100000A:1F90");
-    defer std.testing.allocator.free(other);
-    try std.testing.expectEqualStrings("10.0.0.1", other);
+test "addressFromLocal rejects malformed or wrong-family endpoints" {
+    try std.testing.expectEqual(13099, addressFromLocal("0100007F:332B", .ip4).?.getPort());
+    try std.testing.expect(addressFromLocal("0100007F:332B", .ip6) == null);
+    for ([_][]const u8{ "garbage", "ZZ00007F:332B", "0100007F:Z32B", "0100007F:0000" }) |bad| {
+        try std.testing.expect(addressFromLocal(bad, .ip4) == null);
+    }
 }
 
 test "isDshWeb accepts the real command lines" {
@@ -292,62 +360,89 @@ pub fn isDefaultHome(home: []const u8) bool {
     return usesDefaultHome(home, default_home);
 }
 
-/// Scans `/proc` for a `dsh web` process listening on `port` and returns its
-/// `DSH_HOME` (or `~/.dsh` when `DSH_HOME` is unset). Returns `null` under
-/// Flatpak or when no matching `dsh web` listener is visible.
-pub fn dshHomeForLoopbackPort(allocator: std.mem.Allocator, port: u16) !?[:0]u8 {
-    if (flatpak or port == 0) return null;
+/// One observable Linux listening socket. Neither a PID nor a port alone identifies it.
+pub const Listener = struct {
+    /// Process owning the original socket.
+    pid: u32 = 0,
+    /// Descriptor in that process, never opened by this client.
+    fd: u32 = 0,
+    /// Kernel socket identity. Zero means process discovery was unavailable.
+    inode: u64 = 0,
+
+    /// A single procfs link lookup also detects descriptor reuse by the same PID.
+    pub fn replaced(self: Listener) bool {
+        if (self.inode == 0) return false;
+        var buffer: [64]u8 = undefined;
+        const path = std.fmt.bufPrintSentinel(&buffer, "/proc/{d}/fd/{d}", .{ self.pid, self.fd }, 0) catch unreachable;
+        const link = glib.fileReadLink(path, null) orelse return true;
+        defer glib.free(link);
+        return parseSocketInode(std.mem.span(link)) != self.inode;
+    }
+};
+
+/// Publish a home and listener together only for a unique local endpoint.
+pub fn dshHomeForLoopback(allocator: std.mem.Allocator, target: IpAddress, cancel: *gio.Cancellable, identity: *Listener) !?[:0]u8 {
+    if (flatpak or !isLoopback(target) or target.getPort() == 0) return null;
+    const sockets = try listeningSockets(allocator);
+    defer allocator.free(sockets);
+    const socket = matchingSocket(sockets, target) orelse return null;
     const proc = glib.Dir.open("/proc", 0, null) orelse return null;
     defer glib.Dir.close(proc);
 
-    while (true) {
-        const pid = nextDshWebPid(allocator, proc) orelse break;
-        const matched = try findListeningSocket(allocator, pid, port) orelse continue;
-        allocator.free(matched);
-        const environ = try readProcessFile(allocator, pid, "environ") orelse continue;
-        defer allocator.free(environ);
-        if (dshHomeFrom(environ)) |custom_home| {
-            return try allocator.dupeSentinel(u8, std.mem.trimEnd(u8, custom_home, "/"), 0);
-        }
+    var owner: ?Listener = null;
+    while (try nextDshWebPid(allocator, proc, cancel)) |pid| {
+        const matched = try findListeningSocket(allocator, pid, &.{socket}, cancel) orelse continue;
+        if (owner != null) return null; // Two processes can inherit the same descriptor.
+        owner = matched.listener;
+    }
+    const listener = owner orelse return null;
+    if (cancel.isCancelled() != 0) return null;
+    var buffer: [10]u8 = undefined;
+    const pid = std.fmt.bufPrint(&buffer, "{d}", .{listener.pid}) catch unreachable;
+    const environ = try readProcessFile(allocator, pid, "environ") orelse return null;
+    defer allocator.free(environ);
+    if (listener.replaced()) return null;
+    const home = if (dshHomeFrom(environ)) |custom_home|
+        try allocator.dupeSentinel(u8, std.mem.trimEnd(u8, custom_home, "/"), 0)
+    else blk: {
         const default_home = defaultHomePath();
         defer freePath(default_home);
-        return try allocator.dupeSentinel(u8, default_home, 0);
-    }
-    return null;
+        break :blk try allocator.dupeSentinel(u8, default_home, 0);
+    };
+    identity.* = listener;
+    return home;
 }
 
 /// Advances `proc` to the next numeric PID belonging to a `dsh web` process.
-fn nextDshWebPid(allocator: std.mem.Allocator, proc: *glib.Dir) ?[]const u8 {
-    while (true) {
+fn nextDshWebPid(allocator: std.mem.Allocator, proc: *glib.Dir, cancel: *gio.Cancellable) !?[]const u8 {
+    while (cancel.isCancelled() == 0) {
         const entry = glib.Dir.readName(proc);
         if (@intFromPtr(entry) == 0) return null;
         const pid = std.mem.span(entry);
         if (std.fmt.parseInt(i32, pid, 10) catch null == null) continue;
-        const cmdline = (readProcessFile(allocator, pid, "cmdline") catch return null) orelse continue;
+        const cmdline = try readProcessFile(allocator, pid, "cmdline") orelse continue;
         defer allocator.free(cmdline);
         if (isDshWeb(cmdline)) return pid;
     }
+    return null;
 }
 
-/// Returns the loopback URL of the first listening socket owned by a process.
-fn listenUrl(allocator: std.mem.Allocator, pid: []const u8) !?[:0]u8 {
-    return findListeningSocket(allocator, pid, null);
-}
+/// The descriptor is proof of ownership only for the endpoint with this inode.
+const Binding = struct {
+    /// Owner of the matched descriptor.
+    listener: Listener,
+    /// Loopback destination for default discovery.
+    address: IpAddress,
+};
 
-/// Returns the loopback URL of a listening socket owned by `pid`, optionally
-/// matching `target_port`.
-fn findListeningSocket(allocator: std.mem.Allocator, pid: []const u8, target_port: ?u16) !?[:0]u8 {
+/// Finds a descriptor owned by this process in the supplied listening sockets.
+fn findListeningSocket(allocator: std.mem.Allocator, pid: []const u8, sockets: []const Socket, cancel: *gio.Cancellable) !?Binding {
     const directory = try std.fmt.allocPrintSentinel(allocator, "/proc/{s}/fd", .{pid}, 0);
     defer allocator.free(directory);
     const dir = glib.Dir.open(directory, 0, null) orelse return null;
     defer glib.Dir.close(dir);
 
-    var tables: [2]?[]u8 = .{ null, null };
-    defer for (tables) |table| {
-        if (table) |text| allocator.free(text);
-    };
-
-    while (true) {
+    while (cancel.isCancelled() == 0) {
         const entry = glib.Dir.readName(dir);
         if (@intFromPtr(entry) == 0) break;
         const link_path = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ directory, std.mem.span(entry) }, 0);
@@ -355,30 +450,16 @@ fn findListeningSocket(allocator: std.mem.Allocator, pid: []const u8, target_por
         const target = glib.fileReadLink(link_path, null) orelse continue;
         defer glib.free(target);
         const inode = parseSocketInode(std.mem.span(target)) orelse continue;
-        if (try matchSocketInTables(allocator, pid, inode, &tables, target_port)) |url| return url;
-    }
-    return null;
-}
-
-/// Checks `net/tcp` and `net/tcp6` of `pid` for a listening `inode` matching `target_port`.
-fn matchSocketInTables(
-    allocator: std.mem.Allocator,
-    pid: []const u8,
-    inode: u64,
-    tables: *[2]?[]u8,
-    target_port: ?u16,
-) !?[:0]u8 {
-    for ([_][]const u8{ "net/tcp", "net/tcp6" }, 0..) |name, index| {
-        if (tables[index] == null) tables[index] = try readProcessFile(allocator, pid, name);
-        const table = tables[index] orelse continue;
-        const local = listenLocal(table, inode) orelse continue;
-        const port = portFromLocal(local) orelse continue;
-        if (target_port) |want| {
-            if (port != want) continue;
+        for (sockets) |socket| {
+            if (socket.inode != inode or inode == 0) continue;
+            const address = socket.destination();
+            if (matchingSocket(sockets, address) == null) continue;
+            return .{ .address = address, .listener = .{
+                .pid = std.fmt.parseInt(u32, pid, 10) catch unreachable,
+                .fd = std.fmt.parseInt(u32, std.mem.span(entry), 10) catch unreachable,
+                .inode = inode,
+            } };
         }
-        const host = try hostFromLocal(allocator, local);
-        defer allocator.free(host);
-        return try std.fmt.allocPrintSentinel(allocator, "http://{s}:{d}/", .{ host, port }, 0);
     }
     return null;
 }
@@ -404,28 +485,25 @@ fn hasDeletedCwd(pid: []const u8) bool {
 }
 
 /// Scans `/proc` for a running `dsh web` instance on the default data directory.
-pub fn findInstance(allocator: std.mem.Allocator) !?Instance {
+pub fn findInstance(allocator: std.mem.Allocator, cancel: *gio.Cancellable) !?Instance {
     const default_home = defaultHomePath();
     defer freePath(default_home);
     const proc = glib.Dir.open("/proc", 0, null) orelse return null;
     defer glib.Dir.close(proc);
 
+    const sockets = try listeningSockets(allocator);
+    defer allocator.free(sockets);
     var best: ?Instance = null;
     errdefer if (best) |instance| instance.deinit(allocator);
-    // The binding types the NULL terminator as a valid pointer; /proc is
-    // readable but pid entries are numbers, so stop on the first null.
-    while (true) {
-        const pid = nextDshWebPid(allocator, proc) orelse break;
+    while (try nextDshWebPid(allocator, proc, cancel)) |pid| {
         const environ = try readProcessFile(allocator, pid, "environ") orelse continue;
         defer allocator.free(environ);
         if (!usesDefaultHome(dshHomeFrom(environ), default_home) or hasDeletedCwd(pid)) continue;
-        const url = try listenUrl(allocator, pid) orelse continue;
-        const port = portOf(url);
+        const matched = try findListeningSocket(allocator, pid, sockets, cancel) orelse continue;
+        const port = matched.address.getPort();
         const started = try startedAt(allocator, pid);
-        if (!preferred(port, started, best)) {
-            allocator.free(url);
-            continue;
-        }
+        if (!preferred(port, started, best)) continue;
+        const url = try std.fmt.allocPrintSentinel(allocator, "http://{f}/", .{matched.address}, 0);
         if (best) |previous| previous.deinit(allocator);
         best = .{ .pid = std.fmt.parseInt(i32, pid, 10) catch 0, .url = url, .port = port, .started = started };
     }
@@ -433,29 +511,24 @@ pub fn findInstance(allocator: std.mem.Allocator) !?Instance {
 }
 
 /// Returns the port of a `http://host:port/` URL.
-fn portOf(url: []const u8) u16 {
+pub fn portOf(url: []const u8) u16 {
     const trimmed = std.mem.trimEnd(u8, url, "/");
     const colon = std.mem.lastIndexOfScalar(u8, trimmed, ':') orelse return 0;
     return std.fmt.parseInt(u16, trimmed[colon + 1 ..], 10) catch 0;
 }
 
-/// Returns the log file that captures a daemon started by this application.
-pub fn logPath(allocator: std.mem.Allocator) ![:0]u8 {
-    const base = std.mem.span(glib.getUserCacheDir());
-    const directory = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh-adw", .{base}, 0);
-    defer allocator.free(directory);
-    if (glib.mkdirWithParents(directory, 0o700) != 0) return error.DirectoryCreateFailed;
-    return std.fmt.allocPrintSentinel(allocator, "{s}/default-dsh.log", .{directory}, 0);
-}
-
-/// Finds the `dsh web` URL in a captured log file.
+/// Wait for a complete URL even if the pipe splits the token across reads.
 pub fn findUrl(text: []const u8) ?[]const u8 {
     const marker = "dsh web: ";
     const start = std.mem.indexOf(u8, text, marker) orelse return null;
     const rest = text[start + marker.len ..];
-    const end = std.mem.indexOfAny(u8, rest, " \r\n") orelse rest.len;
+    const end = std.mem.indexOfAny(u8, rest, " \r\n") orelse return null;
     const url = rest[0..end];
     return if (std.mem.startsWith(u8, url, "http")) url else null;
+}
+
+test "a split launch line never yields a partial token" {
+    try std.testing.expectEqual(@as(?[]const u8, null), findUrl("dsh web: http://127.0.0.1:13080/?token=a"));
 }
 
 test "findUrl reads the printed line" {
@@ -466,18 +539,63 @@ test "findUrl reads the printed line" {
     try std.testing.expectEqual(@as(?[]const u8, null), findUrl("nothing here\n"));
 }
 
-/// Returns the URL of a daemon that has finished booting, or null while it starts.
-pub fn readDaemonUrl(allocator: std.mem.Allocator, path: [:0]const u8) !?[:0]u8 {
-    var contents: [*]u8 = undefined;
-    var length: usize = 0;
-    if (glib.fileGetContents(path, &contents, &length, null) == 0) return null;
-    defer glib.free(contents);
-    const url = findUrl(contents[0..length]) orelse return null;
-    return try std.fmt.allocPrintSentinel(allocator, "{s}", .{url}, 0);
+/// Flatpak cannot inspect host processes. Reuse the old record location for a port only.
+fn recordPath(allocator: std.mem.Allocator) ![:0]u8 {
+    const base = std.mem.span(glib.getUserCacheDir());
+    const directory = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh-adw", .{base}, 0);
+    defer allocator.free(directory);
+    if (glib.mkdirWithParents(directory, 0o700) != 0) return error.DirectoryCreateFailed;
+    return std.fmt.allocPrintSentinel(allocator, "{s}/default-dsh.log", .{directory}, 0);
 }
 
-/// Starts `dsh web --no-open` in its own session, logging to `path`.
-pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8, launch: Launch) !Spawned {
+/// Never send a probe to a host, path or query supplied by a previous launch log.
+fn recordedPort(record: []const u8, builtin_port: ?u16) ?u16 {
+    const digits = if (findUrl(record)) |uri| blk: {
+        const base = "http://127.0.0.1:";
+        if (!std.mem.startsWith(u8, uri, base)) return null;
+        break :blk std.mem.sliceTo(uri[base.len..], '/');
+    } else record;
+    if (digits.len != 5) return null;
+    for (digits) |digit| if (!std.ascii.isDigit(digit)) return null;
+    const port = std.fmt.parseInt(u16, digits, 10) catch return null;
+    return if (port >= 13080 and port != builtin_port) port else null;
+}
+
+/// The caller must verify the listener before treating it as an external attachment.
+pub fn previousPort(allocator: std.mem.Allocator, builtin_port: ?u16) ?u16 {
+    const path = recordPath(allocator) catch return null;
+    defer allocator.free(path);
+    var threaded: std.Io.Threaded = .init_single_threaded;
+    var buffer: [65536]u8 = undefined;
+    const text = std.Io.Dir.cwd().readFile(threaded.io(), path, &buffer) catch return null;
+    return recordedPort(text, builtin_port);
+}
+
+/// Atomically replace any old launch log with the verified loopback port.
+pub fn rememberPort(allocator: std.mem.Allocator, port: u16) void {
+    const path = recordPath(allocator) catch return;
+    defer allocator.free(path);
+    var buffer: [5]u8 = undefined;
+    const digits = std.fmt.bufPrint(&buffer, "{d}", .{port}) catch return;
+    _ = glib.fileSetContents(path, digits.ptr, @intCast(digits.len), null);
+}
+
+test "Flatpak recovers only a loopback port from new and legacy launch records" {
+    try std.testing.expectEqual(@as(?u16, 13081), recordedPort("13081", null));
+    try std.testing.expectEqual(@as(?u16, 13082), recordedPort("dsh web: http://127.0.0.1:13082/?token=unused\n", null));
+    for ([_][]const u8{ "3080", "65536", "1_234", "dsh web: http://example.org:13080/\n", "dsh web: http://127.0.0.1:13080@foreign/\n" }) |invalid| {
+        try std.testing.expectEqual(@as(?u16, null), recordedPort(invalid, null));
+    }
+}
+
+test "Flatpak skips a remembered port only when it belongs to the current built-in listener" {
+    try std.testing.expectEqual(@as(?u16, null), recordedPort("13080", 13080));
+    try std.testing.expectEqual(@as(?u16, null), recordedPort("dsh web: http://127.0.0.1:13080/?token=unused\n", 13080));
+    try std.testing.expectEqual(@as(?u16, 13080), recordedPort("13080", 13081));
+}
+
+/// Captures the launch token in a private pipe, never in a persistent log.
+pub fn spawnDetached(allocator: std.mem.Allocator, launch: Launch, cancel: *gio.Cancellable) !*gio.Subprocess {
     const launcher = gio.SubprocessLauncher.new(.{});
     defer gobject.Object.unref(@ptrCast(@alignCast(launcher)));
     // The server can outlive the worktree that launched the application.
@@ -485,15 +603,8 @@ pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8, launch: L
     gio.SubprocessLauncher.setCwd(launcher, home);
     gio.SubprocessLauncher.setenv(launcher, "PWD", home, 1);
     gio.SubprocessLauncher.setStdinFilePath(launcher, "/dev/null");
-    // stderr shares stdout's descriptor: two separate ones would each start at
-    // offset 0 of the same file and overwrite each other's lines.
-    gio.SubprocessLauncher.setFlags(launcher, .{ .stderr_merge = true });
-    gio.SubprocessLauncher.setStdoutFilePath(launcher, path);
+    gio.SubprocessLauncher.setFlags(launcher, .{ .stdout_pipe = true, .stderr_merge = true });
     gio.SubprocessLauncher.setChildSetup(launcher, @ptrCast(&detachSession), null, null);
-
-    // The URL is read back out of this log, so a line left by an earlier run
-    // would be reported as a successful start of a server that never ran.
-    if (glib.fileSetContents(path, "", 0, null) == 0) return error.SpawnFailed;
     const port_text = std.fmt.allocPrintSentinel(allocator, "{d}", .{launch.port}, 0) catch return error.OutOfMemory;
     defer allocator.free(port_text);
 
@@ -511,13 +622,8 @@ pub fn spawnDetached(allocator: std.mem.Allocator, path: [:0]const u8, launch: L
     var argv: [7]?[*:0]const u8 = @splat(null);
     _ = fillArgv(launch, port_text, &argv);
 
-    const process = gio.SubprocessLauncher.spawnv(launcher, @ptrCast(&argv), null) orelse return error.SpawnFailed;
-    defer gobject.Object.unref(@ptrCast(@alignCast(process)));
-    const identifier = gio.Subprocess.getIdentifier(process) orelse return error.SpawnFailed;
-    return .{
-        .pid = std.fmt.parseInt(i32, std.mem.span(identifier), 10) catch return error.SpawnFailed,
-        .log_path = try std.fmt.allocPrintSentinel(allocator, "{s}", .{path}, 0),
-    };
+    if (cancel.isCancelled() != 0) return error.Canceled;
+    return gio.SubprocessLauncher.spawnv(launcher, @ptrCast(&argv), null) orelse error.SpawnFailed;
 }
 
 /// Fills the `dsh web` argument vector and returns the count before the null.
@@ -571,27 +677,9 @@ fn detachSession(_: ?*anyopaque) callconv(.c) void {
     _ = std.os.linux.setsid();
 }
 
-/// Sends `SIGTERM` to a daemon that this application started.
-pub fn stop(pid: i32) void {
-    std.posix.kill(pid, std.posix.SIG.TERM) catch {};
-}
-
-/// Returns whether the daemon is still running. Dropping the `GSubprocess`
-/// reaps the child, so an exited process leaves no `/proc` entry behind.
-/// shortcut: a reused pid reads as alive, which only costs the full timeout
-/// before the `NoDaemonUrl` fallback discovers the real instance.
-pub fn isRunning(pid: i32) bool {
-    const path = std.fmt.allocPrintSentinel(std.heap.page_allocator, "/proc/{d}/stat", .{pid}, 0) catch return false;
-    defer std.heap.page_allocator.free(path);
-    var contents: [*]u8 = undefined;
-    var length: usize = 0;
-    if (glib.fileGetContents(path, &contents, &length, null) == 0) return false;
-    defer glib.free(contents);
-    const close = std.mem.lastIndexOfScalar(u8, contents[0..length], ')') orelse return false;
-    return close + 2 < length and contents[close + 2] != 'Z';
-}
-
-test "isRunning reads the process state" {
-    try std.testing.expect(isRunning(@intCast(std.os.linux.getpid())));
-    try std.testing.expect(!isRunning(-1));
+/// Releases an unpublished child on its worker thread, including startup failures.
+pub fn discard(process: *gio.Subprocess) void {
+    gio.Subprocess.forceExit(process);
+    _ = gio.Subprocess.wait(process, null, null);
+    gobject.Object.unref(@ptrCast(@alignCast(process)));
 }

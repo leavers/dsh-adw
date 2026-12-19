@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from common.a11y import APP_OBJ, wait_for
-from common.desktop import Desktop, launch_app
+from common.desktop import Desktop, launch_app, win_action
 from common.marks import compositor
 
 from .helpers import (
@@ -14,7 +14,6 @@ from .helpers import (
     gsettings,
     has_text,
     start_html_server,
-    win_action,
 )
 
 pytestmark = [compositor("weston")]

@@ -5,7 +5,9 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const soup = @import("soup_abi");
+const probe = @import("probe.zig");
 const user_dsh = @import("user_dsh.zig");
+const installer = @import("../update/installer.zig");
 
 /// Pinned runtime versions. Bump them together with the checksums they name.
 const node_version = "v26.13.1";
@@ -46,6 +48,9 @@ pub const Reporter = struct {
     /// C-ABI callback invoked with each progress update.
     report: *const fn (?*anyopaque, *const Progress) callconv(.c) void,
 
+    /// Cancels an in-flight npm install when the application exits.
+    cancel: ?*gio.Cancellable = null,
+
     /// Forwards a progress update when a reporter is configured.
     pub fn send(self: Reporter, progress: Progress) void {
         self.report(self.context, &progress);
@@ -73,19 +78,18 @@ pub const Runtime = struct {
 pub const Server = struct {
     /// Child `gio.Subprocess` running the managed `dsh web` server.
     process: *gio.Subprocess,
-    /// Launch URL including the token, so the WebView can set the cookie.
+    /// Single-use URL kept only until the worker finishes the handshake.
     url: [:0]u8,
 
     /// Kills the process and releases the handles.
     pub fn deinit(self: Server, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
-        gio.Subprocess.forceExit(self.process);
-        gobject.Object.unref(@ptrCast(@alignCast(self.process)));
+        user_dsh.discard(self.process);
     }
 };
 
 /// Returns `<data>/dsh-adw`.
-fn dataDir(allocator: std.mem.Allocator) ![:0]u8 {
+pub fn dataDir(allocator: std.mem.Allocator) ![:0]u8 {
     const base = std.mem.span(glib.getUserDataDir());
     const path = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh-adw", .{base}, 0);
     errdefer allocator.free(path);
@@ -140,27 +144,43 @@ pub fn install(allocator: std.mem.Allocator, reporter: Reporter) !void {
     defer allocator.free(node_dir);
     const dsh_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/dsh", .{runtime_dir}, 0);
     defer allocator.free(dsh_dir);
-    for ([_][:0]const u8{ runtime_dir, node_dir, dsh_dir }) |path| {
-        if (glib.mkdirWithParents(path, 0o700) != 0) return error.DirectoryCreateFailed;
-    }
+    if (glib.fileTest(runtime_dir, .{ .is_symlink = true }) != 0) return error.InvalidPath;
+    if (glib.mkdirWithParents(runtime_dir, 0o700) != 0) return error.DirectoryCreateFailed;
+    var threaded: std.Io.Threaded = .init_single_threaded;
+    const io = threaded.io();
+    const parent = try lockRuntime(io, runtime_dir);
+    defer parent.close(io);
+    if (isInstalled(allocator)) return;
+    if (glib.fileTest(node_dir, .{ .is_symlink = true }) != 0) return error.InvalidPath;
+    if (glib.mkdirWithParents(node_dir, 0o700) != 0) return error.DirectoryCreateFailed;
 
     reporter.send(.{ .stage = .resolve, .fraction = null });
     const archive = try archiveName(allocator);
     defer allocator.free(archive);
-    const expected = try fetchChecksum(allocator, archive);
+    const expected = try fetchChecksum(allocator, archive, reporter.cancel);
     defer allocator.free(expected);
 
     reporter.send(.{ .stage = .download, .fraction = null });
     const tarball = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ runtime_dir, archive }, 0);
     defer allocator.free(tarball);
-    try download(allocator, archive, tarball, expected);
+    defer _ = glib.unlink(tarball);
+    try download(allocator, tarball, expected, reporter.cancel);
 
     reporter.send(.{ .stage = .extract, .fraction = null });
-    try run(allocator, &.{ "tar", "-xJf", tarball, "--strip-components=1", "-C", node_dir });
-    _ = glib.unlink(tarball);
+    const token = reporter.cancel orelse gio.Cancellable.new();
+    defer if (reporter.cancel == null) token.unref();
+    try installer.extract(tarball, node_dir, parent.handle, token);
+    if (token.isCancelled() != 0) return error.Canceled;
 
     reporter.send(.{ .stage = .install, .fraction = null });
-    try runNpm(allocator, node_dir, dsh_dir);
+    try parent.deleteTree(io, "dsh");
+    try parent.createDir(io, "dsh", .fromMode(0o700));
+    const node = try std.fmt.allocPrintSentinel(allocator, "{s}/bin/node", .{node_dir}, 0);
+    defer allocator.free(node);
+    try installer.install(allocator, .{
+        .version = dsh_version,
+        .integrity = "sha512-cNbp12tLYLUTXaVli7zwwMjzmmEVCD1PRldg4oKtXM4+lFYckcaliMS2PU/FoThB4iAN/fKOSID0nrtRZU4Gjw==",
+    }, .{ .node = node, .staging = dsh_dir, .usage_fd = parent.handle, .cancellable = token });
 
     reporter.send(.{ .stage = .finish, .fraction = null });
     const marker = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ runtime_dir, complete_marker }, 0);
@@ -181,12 +201,13 @@ fn archiveName(allocator: std.mem.Allocator) ![:0]u8 {
 }
 
 /// Reads the expected SHA-256 of `archive` from the Node.js checksum list.
-fn fetchChecksum(allocator: std.mem.Allocator, archive: []const u8) ![:0]u8 {
+fn fetchChecksum(allocator: std.mem.Allocator, archive: []const u8, cancel: ?*gio.Cancellable) ![:0]u8 {
     const url = try std.fmt.allocPrintSentinel(allocator, "https://nodejs.org/dist/{s}/SHASUMS256.txt", .{node_version}, 0);
     defer allocator.free(url);
-    const body = try fetch(allocator, url);
-    defer allocator.free(body);
-    const digest = findChecksum(body, archive) orelse return error.ChecksumMissing;
+    const response = try soup.get(allocator, url, .{ .cancel = cancel, .timeout_ms = 60_000, .max_bytes = 1024 * 1024 });
+    defer response.deinit(allocator);
+    if (response.status != 200) return error.NetworkFailed;
+    const digest = findChecksum(response.body, archive) orelse return error.ChecksumMissing;
     return std.fmt.allocPrintSentinel(allocator, "{s}", .{digest}, 0);
 }
 
@@ -215,118 +236,37 @@ test "findChecksum matches the exact file name" {
     try std.testing.expectEqual(@as(?[]const u8, null), findChecksum(list, "node-v26.13.1-linux-riscv64.tar.xz"));
 }
 
-/// Fetches a URL body into memory.
-fn fetch(allocator: std.mem.Allocator, url: [:0]const u8) ![]u8 {
-    const session = soup.soup_session_new();
-    defer soup.g_object_unref(@ptrCast(session));
-    soup.soup_session_set_timeout(session, 60);
-    const message = soup.soup_message_new("GET", url) orelse return error.RequestFailed;
-    defer soup.g_object_unref(@ptrCast(message));
-    const bytes = soup.soup_session_send_and_read(session, message, null, null) orelse
-        return error.NetworkFailed;
-    defer soup.g_bytes_unref(bytes);
-    if (soup.soup_message_get_status(message) != 200) return error.NetworkFailed;
-    var size: usize = 0;
-    const data = soup.g_bytes_get_data(bytes, &size) orelse return error.NetworkFailed;
-    return allocator.dupe(u8, data[0..size]);
+/// A readable descriptor is required for flock on Linux.
+fn lockRuntime(io: std.Io, path: []const u8) !std.Io.Dir {
+    const dir = try std.Io.Dir.openDirAbsolute(io, path, .{ .iterate = true, .follow_symlinks = false });
+    errdefer dir.close(io);
+    if (std.c.flock(dir.handle, std.c.LOCK.EX | std.c.LOCK.NB) != 0) return if (std.posix.errno(-1) == .AGAIN) error.Busy else error.LockFailed;
+    return dir;
+}
+
+test "first install locks its runtime and excludes another installer" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try tmp.dir.realPathFileAlloc(io, ".", std.testing.allocator);
+    defer std.testing.allocator.free(path);
+    const lock = try lockRuntime(io, path);
+    defer lock.close(io);
+    try std.testing.expectError(error.Busy, lockRuntime(io, path));
 }
 
 /// Downloads a Node.js archive and verifies its SHA-256 before writing it.
-fn download(allocator: std.mem.Allocator, archive: []const u8, path: [:0]const u8, expected: []const u8) !void {
-    const url = try std.fmt.allocPrintSentinel(allocator, "https://nodejs.org/dist/{s}/{s}", .{ node_version, archive }, 0);
+fn download(allocator: std.mem.Allocator, path: [:0]const u8, expected: []const u8, cancel: ?*gio.Cancellable) !void {
+    const url = try std.fmt.allocPrintSentinel(allocator, "https://nodejs.org/dist/{s}/{s}", .{ node_version, std.fs.path.basename(path) }, 0);
     defer allocator.free(url);
-    const body = try fetch(allocator, url);
-    defer allocator.free(body);
+    const response = try soup.get(allocator, url, .{ .cancel = cancel, .timeout_ms = 900_000, .max_bytes = 128 * 1024 * 1024 });
+    defer response.deinit(allocator);
+    if (response.status != 200) return error.NetworkFailed;
+    const body = response.body;
     const digest = glib.computeChecksumForData(.sha256, body.ptr, body.len) orelse return error.NetworkFailed;
     defer glib.free(digest);
     if (!std.mem.eql(u8, std.mem.span(digest), expected)) return error.ChecksumMismatch;
     if (glib.fileSetContents(path, body.ptr, @intCast(body.len), null) == 0) return error.WriteFailed;
-}
-
-/// Runs a command and fails when it exits non-zero.
-fn run(allocator: std.mem.Allocator, argv: []const [*:0]const u8) !void {
-    const list = try allocator.allocSentinel(?[*:0]u8, argv.len, null);
-    defer allocator.free(list);
-    for (argv, 0..) |arg, index| list[index] = @constCast(arg);
-    var status: c_int = -1;
-    if (glib.spawnSync(null, list.ptr, null, .{ .search_path = true }, null, null, null, null, &status, null) == 0) {
-        return error.SpawnFailed;
-    }
-    if (status != 0) return error.CommandFailed;
-}
-
-/// Runs the bundled npm client to install `dsh` into `prefix`.
-fn runNpm(allocator: std.mem.Allocator, node_dir: []const u8, prefix: [:0]const u8) !void {
-    const npm = try std.fmt.allocPrintSentinel(allocator, "{s}/lib/node_modules/npm/bin/npm-cli.js", .{node_dir}, 0);
-    defer allocator.free(npm);
-    const node = try std.fmt.allocPrintSentinel(allocator, "{s}/bin/node", .{node_dir}, 0);
-    defer allocator.free(node);
-    const bin_dir = try std.fmt.allocPrintSentinel(allocator, "{s}/bin", .{node_dir}, 0);
-    defer allocator.free(bin_dir);
-
-    const launcher = gio.SubprocessLauncher.new(.{});
-    defer gobject.Object.unref(@ptrCast(@alignCast(launcher)));
-    // npm needs the platform binaries, so keep the inherited stdio.
-    gio.SubprocessLauncher.setFlags(launcher, .{});
-    setEnv(allocator, launcher, bin_dir);
-    const package = try std.fmt.allocPrintSentinel(allocator, "@deepseek-ai/dsh@{s}", .{dsh_version}, 0);
-    defer allocator.free(package);
-    const argv = [_]?[*:0]const u8{
-        node,
-        npm,
-        "install",
-        "--prefix",
-        prefix,
-        "--no-audit",
-        "--no-fund",
-        package,
-        null,
-    };
-    const process = gio.SubprocessLauncher.spawnv(launcher, @ptrCast(&argv), null) orelse return error.SpawnFailed;
-    defer gobject.Object.unref(@ptrCast(@alignCast(process)));
-    if (gio.Subprocess.waitCheck(process, null, null) == 0) return error.CommandFailed;
-}
-
-/// Exports the bundled Node.js, a writable npm cache, and the system proxy.
-fn setEnv(allocator: std.mem.Allocator, launcher: *gio.SubprocessLauncher, bin_dir: []const u8) void {
-    const inherited = validate: {
-        const current = glib.getenv("PATH");
-        const prefix = if (current) |value| std.mem.span(value) else "";
-        break :validate std.fmt.allocPrintSentinel(allocator, "{s}:{s}", .{ bin_dir, prefix }, 0) catch return;
-    };
-    defer allocator.free(inherited);
-    gio.SubprocessLauncher.setenv(launcher, "PATH", inherited, 1);
-    // The sandbox makes $HOME read-only, so npm cannot use its default ~/.npm.
-    const cache = std.fmt.allocPrintSentinel(
-        allocator,
-        "{s}/dsh-adw/npm",
-        .{std.mem.span(glib.getUserCacheDir())},
-        0,
-    ) catch return;
-    defer allocator.free(cache);
-    if (glib.mkdirWithParents(cache, 0o700) == 0) {
-        gio.SubprocessLauncher.setenv(launcher, "npm_config_cache", cache, 1);
-    }
-    const proxy = proxyUri(allocator) orelse return;
-    defer allocator.free(proxy);
-    for ([_][*:0]const u8{ "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy" }) |name| {
-        gio.SubprocessLauncher.setenv(launcher, name, proxy, 1);
-    }
-}
-
-/// Resolves the system proxy for the npm registry, or null when direct.
-fn proxyUri(allocator: std.mem.Allocator) ?[:0]u8 {
-    const entries = gio.ProxyResolver.lookup(
-        gio.ProxyResolver.getDefault(),
-        "https://registry.npmjs.org/",
-        null,
-        null,
-    ) orelse return null;
-    defer glib.strfreev(@ptrCast(entries));
-    const first = entries[0] orelse return null;
-    const value = std.mem.span(first);
-    if (std.mem.eql(u8, value, "direct://") or value.len == 0) return null;
-    return std.fmt.allocPrintSentinel(allocator, "{s}", .{value}, 0) catch null;
 }
 
 /// Returns the first loopback port from `first_port` upward that the OS accepts.
@@ -360,10 +300,8 @@ fn isFree(port: u16) bool {
 
 /// Starts the private `dsh web` and waits for its launch URL. Blocking: run it
 /// on a worker thread.
-pub fn start(allocator: std.mem.Allocator, runtime_paths: Runtime, port: u16) !Server {
+pub fn start(allocator: std.mem.Allocator, runtime_paths: Runtime, port: u16, launcher: *gio.SubprocessLauncher, limits: probe.Limits) !Server {
     if (glib.mkdirWithParents(runtime_paths.home, 0o700) != 0) return error.DirectoryCreateFailed;
-    const launcher = gio.SubprocessLauncher.new(.{});
-    defer gobject.Object.unref(@ptrCast(@alignCast(launcher)));
     gio.SubprocessLauncher.setFlags(launcher, .{ .stdout_pipe = true, .stderr_silence = true });
     gio.SubprocessLauncher.setenv(launcher, "DSH_HOME", runtime_paths.home, 1);
     const port_text = std.fmt.allocPrintSentinel(allocator, "{d}", .{port}, 0) catch return error.OutOfMemory;
@@ -377,28 +315,84 @@ pub fn start(allocator: std.mem.Allocator, runtime_paths: Runtime, port: u16) !S
         port_text,
         null,
     };
+    try limits.checkActive();
     const process = gio.SubprocessLauncher.spawnv(launcher, @ptrCast(&argv), null) orelse return error.SpawnFailed;
-    errdefer {
-        gio.Subprocess.forceExit(process);
-        gobject.Object.unref(@ptrCast(@alignCast(process)));
-    }
-    const url = try readUrl(allocator, process);
-    return .{ .process = process, .url = url };
+    errdefer user_dsh.discard(process);
+    return readServer(allocator, process, port, limits);
 }
 
-/// Reads the launch URL from the server's stdout.
-fn readUrl(allocator: std.mem.Allocator, process: *gio.Subprocess) ![:0]u8 {
-    const stream = gio.Subprocess.getStdoutPipe(process) orelse return error.NoStdout;
-    defer gobject.Object.unref(@ptrCast(@alignCast(stream)));
-    var buffer: [4096]u8 = undefined;
-    var collected: std.ArrayListUnmanaged(u8) = .empty;
-    defer collected.deinit(allocator);
+/// Borrow the pipe descriptor for deadline-aware reads.
+extern fn g_unix_input_stream_get_fd(stream: *gio.InputStream) c_int;
+
+/// Check the same deadline between reads even when the child continuously writes.
+fn readOutput(process: *gio.Subprocess, buffer: []u8, limits: probe.Limits) !usize {
+    const stream = process.getStdoutPipe() orelse return error.NoStdout;
+    var fd = std.os.linux.pollfd{ .fd = g_unix_input_stream_get_fd(stream), .events = std.os.linux.POLL.IN, .revents = 0 };
     while (true) {
-        const size = gio.InputStream.read(stream, &buffer, buffer.len, null, null);
-        if (size <= 0) return error.ServerExited;
-        try collected.appendSlice(allocator, buffer[0..@intCast(size)]);
-        const url = user_dsh.findUrl(collected.items) orelse continue;
-        return std.fmt.allocPrintSentinel(allocator, "{s}", .{url}, 0);
+        try limits.checkActive();
+        const left = if (limits.deadline_us) |deadline| deadline - glib.getMonotonicTime() else 100_000;
+        if (left <= 0) return error.StartTimeout;
+        const ready = std.os.linux.poll(@ptrCast(&fd), 1, @intCast(@min(100, @divTrunc(left + 999, 1000))));
+        if (ready == 1) break;
+        if (std.os.linux.errno(ready) == .INTR) continue;
+        if (ready != 0) return error.ReadFailed;
+        if (process.getIdentifier() == null) return error.ServerExited;
+    }
+    const count = stream.read(buffer.ptr, buffer.len, limits.cancel, null);
+    try limits.checkActive();
+    if (count < 0) return error.ReadFailed;
+    return @intCast(count);
+}
+
+/// Read bounded stdout to EOF and require a successful version command within 15 seconds.
+pub fn checkVersion(process: *gio.Subprocess, version: []const u8, limits: probe.Limits) !void {
+    var buffer: [256]u8 = undefined;
+    var used: usize = 0;
+    while (used < buffer.len) {
+        const n = try readOutput(process, buffer[used..], limits);
+        if (n == 0) break;
+        used += n;
+    }
+    if (used == buffer.len or !std.mem.eql(u8, std.mem.trim(u8, buffer[0..used], " \t\r\n"), version)) return error.InvalidVersion;
+    while (process.getIdentifier() != null) {
+        try limits.checkActive();
+        glib.usleep(10_000);
+    }
+    try limits.checkActive();
+    if (process.waitCheck(limits.cancel, null) == 0) return error.InvalidVersion;
+}
+
+/// Only accept a complete launch line for the endpoint requested from this child.
+pub fn readServer(allocator: std.mem.Allocator, process: *gio.Subprocess, port: u16, limits: probe.Limits) !Server {
+    var buffer: [65536]u8 = undefined;
+    var used: usize = 0;
+    while (used < buffer.len) {
+        const size = try readOutput(process, buffer[used..], limits);
+        if (size == 0) return error.ServerExited;
+        used += size;
+        const url = user_dsh.findUrl(buffer[0..used]) orelse continue;
+        var expected: [64]u8 = undefined;
+        const base = try std.fmt.bufPrint(&expected, "http://127.0.0.1:{d}/", .{port});
+        if (!std.mem.startsWith(u8, url, base)) return error.WrongEndpoint;
+        const rest = url[base.len..];
+        if (rest.len != 0 and !std.mem.startsWith(u8, rest, "?token=")) return error.WrongEndpoint;
+        _ = gobject.Object.ref(@ptrCast(@alignCast(process)));
+        const reader = std.Thread.spawn(.{}, drain, .{process}) catch |err| {
+            gobject.Object.unref(@ptrCast(@alignCast(process)));
+            return err;
+        };
+        reader.detach();
+        return .{ .process = process, .url = try allocator.dupeSentinel(u8, url, 0) };
+    }
+    return error.OutputLimit;
+}
+
+/// Keep the borrowed pipe open and discard subsequent diagnostics without retaining secrets.
+fn drain(process: *gio.Subprocess) void {
+    defer gobject.Object.unref(@ptrCast(@alignCast(process)));
+    var buffer: [8192]u8 = undefined;
+    while (process.getIdentifier() != null) {
+        if ((readOutput(process, &buffer, .{}) catch return) == 0) return;
     }
 }
 
@@ -446,8 +440,9 @@ test "isFree rejects a bound loopback port and accepts it after closing" {
 }
 
 test "live install" {
-    const value = glib.getenv("DSH_TEST_INSTALL") orelse return error.SkipZigTest;
-    _ = value;
+    _ = glib.getenv("DSH_TEST_INSTALL") orelse return error.SkipZigTest;
+    const target = glib.getenv("XDG_DATA_HOME") orelse return error.MissingTestDirectory;
+    if (!std.fs.path.isAbsolute(std.mem.span(target))) return error.InvalidTestDirectory;
     const reporter = Reporter{ .context = null, .report = &printProgress };
     install(std.testing.allocator, reporter) catch |err| {
         std.debug.print("install failed: {s}\n", .{@errorName(err)});
@@ -459,4 +454,42 @@ test "live install" {
 /// Prints install progress from the live test below.
 fn printProgress(_: ?*anyopaque, progress: *const Progress) callconv(.c) void {
     std.debug.print("stage {s} {?d}\n", .{ @tagName(progress.stage), progress.fraction });
+}
+
+/// Cancel after the worker has entered a silent pipe read or a post-EOF wait.
+fn cancelSoon(cancel: *gio.Cancellable) void {
+    glib.usleep(100_000);
+    cancel.cancel();
+}
+
+test "readServer and checkVersion stop on cancellation even after stdout closes" {
+    for ([_][*:0]const u8{ "exec sleep 5", "echo 1.2.3; exec >&-; exec sleep 5" }, 0..) |script, index| {
+        const cancel = gio.Cancellable.new();
+        defer cancel.unref();
+        const argv = [_]?[*:0]const u8{ "/bin/sh", "-c", script, null };
+        const process = gio.Subprocess.newv(@ptrCast(&argv), .{ .stdout_pipe = true }, null) orelse return error.SpawnFailed;
+        defer process.unref();
+        const start_time = glib.getMonotonicTime();
+        {
+            process.ref();
+            defer user_dsh.discard(process);
+            const thread = try std.Thread.spawn(.{}, cancelSoon, .{cancel});
+            defer thread.join();
+            const limits = probe.Limits.startup(cancel);
+            if (index == 0) {
+                try std.testing.expectError(error.Canceled, readServer(std.testing.allocator, process, 13080, limits));
+            } else {
+                try std.testing.expectError(error.Canceled, checkVersion(process, "1.2.3", limits));
+            }
+        }
+        try std.testing.expect(process.getIdentifier() == null);
+        try std.testing.expect(glib.getMonotonicTime() - start_time < 1_000_000);
+    }
+}
+
+test "readServer honors the supplied deadline before reading a launch URL" {
+    const argv = [_]?[*:0]const u8{ "/bin/echo", "dsh web: http://127.0.0.1:13080/?token=test", null };
+    const process = gio.Subprocess.newv(@ptrCast(&argv), .{ .stdout_pipe = true }, null) orelse return error.SpawnFailed;
+    defer user_dsh.discard(process);
+    try std.testing.expectError(error.StartTimeout, readServer(std.testing.allocator, process, 13080, .{ .deadline_us = glib.getMonotonicTime() }));
 }

@@ -16,7 +16,7 @@ from common.desktop import (
 BUTTON_LAYOUT = "org.gnome.desktop.wm.preferences"
 F11 = 0xFFC8
 CONTROL = 0xFFE3
-SHIFT = 0xFFE5
+SHIFT = 0xFFE1
 PAGE = "DeepSeek Harness"
 
 

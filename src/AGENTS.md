@@ -27,6 +27,10 @@ src/
 │   ├── permission_row.zig # one saved permission row with revoke button
 │   └── settings.zig       # shared GSettings schema and startup values; copies a
 │                          # stale installed schema over itself on start
+├── session/
+│   ├── load.zig           # tab navigation, closed-tab history and service identity
+│   ├── monitor.zig        # bounded loopback probes shared by target
+│   └── watch.zig          # binds tabs and active shares to service generations
 ├── share/
 │   ├── address.zig        # shareable IPv4 addresses, ranked for a phone
 │   ├── dialog.zig         # the share switch, the link, and the QR code
@@ -49,6 +53,14 @@ src/
 │   ├── theme-selector.blp # Adw.ToggleGroup with three color swatches
 │   ├── url-entry-row.blp  # address row with its connect button and status icon
 │   └── window.blp         # AdwViewStack: spinner page and web view page
+├── update/
+│   ├── catalog.zig        # registry versions and npm lock validation
+│   ├── installer.zig      # isolated npm execution, budgets and cancellation
+│   ├── launch.zig         # authenticated startup, preflight and fallback
+│   ├── lease.zig          # advisory locks and descriptors inherited by dsh
+│   ├── manager.zig        # check schedule, activation and preferences observers
+│   ├── slot_id.zig        # persistent version and installation directory identity
+│   └── slots.zig          # runtime leases, publication and crash recovery
 ├── web/
 │   ├── chrome.zig         # toolbar view, tab-view property, auto-hide, popover
 │   ├── context_menu.zig   # right-click menu: editing actions or copy-only
@@ -79,6 +91,9 @@ src/
 - A widget belongs in `widgets/` only once a second scenario embeds it. A widget that a single scenario owns stays next to that scenario.
 - Keep Blueprint files together in `ui/` and name them after the class they build (`src/widgets/theme_selector.zig` ↔ `src/ui/theme-selector.blp`). Register a new template in `blueprint_names` in `build.zig`.
 - When a file moves, update every `@import` (they are relative), the `src/` tree in this file, and any line reference in `po/native/*.po` that `just i18n::update` reports.
+
+- Keep process ownership, subscriptions and update notifications on the GTK main loop. Workers return owned results. A tab can outlive its server, so check its target and generation before reconnecting it.
+- Only the native built-in runtime uses `runtime-updates/`. Preserve the baseline `runtime/` and `dsh-home/` when cleaning candidates. Keep the Flatpak runtime read-only.
 
 ### 2.2 The share relay
 

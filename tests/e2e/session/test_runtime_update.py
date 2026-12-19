@@ -1,0 +1,658 @@
+"""Exercise built-in dsh updates using only local metadata and a private fake Node."""
+
+import fcntl
+import json
+import os
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from time import monotonic
+
+import pytest
+from common.app_state import click_button, launch_app_in_state, open_preferences_with
+from common.desktop import Desktop, Node, call, press, wait_for, win_action
+from runtime_fixture import PACKAGE, Runtime, distribution, install_package
+
+STABLE = "1.0.0"
+RC = "2.0.0-rc.1"
+
+
+class Registry:
+    versions: tuple[str, ...] = (STABLE, RC)
+    checks = 0
+    stall = False
+    disconnected_after = 0.0
+
+
+@pytest.fixture
+def registry(monkeypatch: pytest.MonkeyPatch):
+    registry = Registry()
+
+    class Metadata(BaseHTTPRequestHandler):
+        def do_GET(self):
+            registry.checks += 1
+            if registry.stall:
+                start = monotonic()
+                self.connection.settimeout(20)
+                try:
+                    if self.connection.recv(1):
+                        return
+                except ConnectionResetError:
+                    pass
+                registry.disconnected_after = monotonic() - start
+                return
+            versions = {
+                v: {"version": v, "dist": distribution(v)} for v in registry.versions
+            }
+            body = json.dumps({"name": PACKAGE, "versions": versions}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Metadata) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.setenv(
+            "DSH_ADW_TEST_REGISTRY", f"http://127.0.0.1:{server.server_port}/dsh"
+        )
+        try:
+            yield registry
+        finally:
+            server.shutdown()
+
+
+@pytest.fixture
+def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, registry: Registry):
+    runtime = Runtime(tmp_path)
+    runtime.configure("builtin-dsh", auto_update=None)
+    monkeypatch.setenv("E2E_RUNTIME", str(runtime.builtin))
+    yield runtime
+    for instance in runtime.launches():
+        runtime.stop(instance)
+    pid = runtime.home / "ci-pid"
+    if pid.exists() and pid.read_text():
+        runtime.stop_pid(int(pid.read_text()))
+
+
+def loaded(desktop: Desktop, root: Node, runtime: Runtime, index: int):
+    wait_for(lambda: len(runtime.launches()) > index, "a new built-in listener")
+    title = runtime.launches()[index].title
+    wait_for(lambda: desktop.find(root, title, "window"), title)
+
+
+@contextmanager
+def running(desktop: Desktop, runtime: Runtime, *, fallback: bool = False):
+    """Reuse XDG state across launches and let normal shutdown reap the children."""
+    index = len(runtime.launches()) + int(fallback)
+    with launch_app_in_state(desktop, runtime.home) as root:
+        loaded(desktop, root, runtime, index)
+        yield root
+        endpoint = (
+            "io.github.leavers.dsh-adw",
+            "/io/github/leavers/dsh_adw",
+            "org.gtk.Actions",
+        )
+        call(desktop.session, endpoint, "Activate", "sava{sv}", "quit", [], {})
+        wait_for(lambda: not desktop.application(), "normal application shutdown")
+
+
+def state(runtime: Runtime):
+    path = runtime.updates / "state.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def prepared(runtime: Runtime):
+    pending = wait_for(lambda: state(runtime).get("pending"), "a pending update")
+    assert state(runtime)["current"] is None
+    assert state(runtime)["trial"] is None
+    (marker,) = runtime.updates.glob("slot-*/.complete")
+    assert marker.read_text() == STABLE
+    assert runtime.events() == [
+        f"web {runtime.version}",
+        f"resolve {STABLE}",
+        f"ci {STABLE}",
+        f"version {STABLE}",
+        f"preflight {STABLE}",
+    ]
+    return pending
+
+
+def retry_ready(desktop: Desktop, root: Node):
+    open_preferences_with(desktop, root, ("Update Status", "Retry"))
+    wait_for_retry(desktop, root)
+
+
+def wait_for_retry(desktop: Desktop, root: Node):
+    button = desktop.find(root, "Retry", "button")
+    assert button
+    sensitive = 1 << 24  # ATSPI_STATE_SENSITIVE
+    wait_for(
+        lambda: desktop.get(button, "Accessible.GetState")[0] & sensitive,
+        "idle updater",
+    )
+
+
+def test_first_check_skips_rc_and_observes_cooldown(
+    desktop: Desktop, runtime: Runtime, registry: Registry
+):
+    registry.versions = (RC,)
+    with running(desktop, runtime) as root:
+        wait_for(lambda: registry.checks, "first automatic check")
+        retry_ready(desktop, root)
+        assert (runtime.updates / "last-check").is_file()
+        assert not state(runtime).get("pending")
+        desktop.key(0xFF1B)
+    with running(desktop, runtime):
+        assert registry.checks == 1
+        assert runtime.events() == [f"web {runtime.version}"] * 2
+
+
+def test_automatic_updates_off(desktop: Desktop, runtime: Runtime, registry: Registry):
+    runtime.configure("builtin-dsh", auto_update=False)
+    with running(desktop, runtime) as root:
+        open_preferences_with(desktop, root, ("Update Automatically", "Retry"))
+        desktop.key(0xFF1B)
+    assert registry.checks == 0
+    assert not (runtime.updates / "last-check").exists()
+    assert runtime.events() == [f"web {runtime.version}"]
+
+
+@contextmanager
+def offline(desktop: Desktop, runtime: Runtime):
+    runtime.configure("builtin-dsh", auto_update=False)
+    with running(desktop, runtime) as root:
+        assert runtime.stop(runtime.launches()[0])
+        wait_for(lambda: desktop.find(root, "Reconnect", "button"), "offline tab")
+        yield root
+
+
+def test_offline_retry_respects_another_process_upgrade(
+    desktop: Desktop, runtime: Runtime, registry: Registry
+):
+    with offline(desktop, runtime) as root:
+        # Another process activated an RC while this tab kept its baseline version.
+        slot = runtime.updates / "slot-0100000000000000"
+        install_package(slot, RC)
+        (slot / ".owned").write_text(slot.name)
+        (slot / ".complete").write_text(RC)
+        active = {
+            "format": 1,
+            "generation": 3,
+            "current": {"serial": 1, "text": list(RC.encode().ljust(96, b"\0"))},
+            "pending": None,
+            "trial": None,
+            "failed": None,
+        }
+        (runtime.updates / "state.json").write_text(json.dumps(active))
+        retry_ready(desktop, root)
+        click_button(desktop, root, "Retry")
+        message = "No eligible update is available."
+        wait_for(lambda: desktop.find(root, message), message)
+        assert registry.checks == 1
+        assert desktop.find(root, "Last Launched Version")
+        assert runtime.events() == [f"web {runtime.version}"]
+        assert state(runtime) == active
+
+
+@pytest.mark.parametrize("first", ["publish", "reconnect", "cancel"])
+def test_offline_update_overlaps_reconnect(
+    desktop: Desktop, runtime: Runtime, registry: Registry, first: str
+):
+    with offline(desktop, runtime) as root:
+        install = runtime.home / "hold-ci"
+        launch = runtime.home / "hold-launch"
+        install.touch()
+        retry_ready(desktop, root)
+        click_button(desktop, root, "Retry")
+        wait_for((runtime.home / "ci-pid").exists, "installing candidate")
+        desktop.key(0xFF1B)
+        launch.touch()
+        click_button(desktop, root, "Reconnect")
+        wait_for(lambda: len(runtime.launches()) == 2, "baseline restarting")
+        progress = "Downloading and verifying the update…"
+        if first == "cancel":
+            open_preferences_with(desktop, root, (progress,))
+            press(desktop, root, "Include Release Candidates", 0x20)
+            wait_for(lambda: not (runtime.updates / ".staging").exists(), "cancelled")
+            launch.unlink()
+            message = "Automatic updates are off."
+            wait_for(lambda: desktop.find(root, message), message)
+            assert desktop.find(root, "Current Version")
+            assert not state(runtime).get("pending") and registry.checks == 1
+            return
+        if first == "publish":
+            install.unlink()
+            open_preferences_with(desktop, root, (STABLE, "Start New Version Now"))
+            launch.unlink()
+        else:
+            launch.unlink()
+            loaded(desktop, root, runtime, 1)
+            open_preferences_with(desktop, root, (progress,))
+            install.unlink()
+        wait_for(lambda: desktop.find(root, "Restart Now", "button"), "ready to switch")
+        pending = state(runtime)["pending"]
+        assert pending and desktop.find(root, STABLE)
+        assert runtime.events().count(f"web {runtime.version}") == 2
+        confirm_restart(desktop, root)
+        wait_for(lambda: state(runtime)["current"] == pending, "confirmed activation")
+        assert registry.checks == 1
+
+
+@pytest.mark.parametrize("failure_first", [True, False])
+def test_manual_failure_survives_automatic_cooldown(
+    desktop: Desktop, runtime: Runtime, registry: Registry, failure_first: bool
+):
+    registry.versions = (RC,)
+    with running(desktop, runtime) as root:
+        open_preferences_with(desktop, root, ("No eligible update is available.",))
+        desktop.key(0xFF1B)
+        assert runtime.stop(runtime.launches()[0])
+        wait_for(lambda: desktop.find(root, "Reconnect", "button"), "offline tab")
+        registry.versions = (STABLE,)
+        install = runtime.home / "hold-ci"
+        launch = runtime.home / "hold-launch"
+        install.touch()
+        retry_ready(desktop, root)
+        click_button(desktop, root, "Retry")
+        pid = runtime.home / "ci-pid"
+        wait_for(lambda: pid.exists() and pid.read_text(), "installing candidate")
+        desktop.key(0xFF1B)
+        launch.touch()
+        click_button(desktop, root, "Reconnect")
+        wait_for(lambda: len(runtime.launches()) == 2, "baseline restarting")
+        message = "npm could not install the update."
+        if failure_first:
+            assert runtime.stop_pid(int(pid.read_text()))
+            open_preferences_with(desktop, root, (message,))
+            launch.unlink()
+        else:
+            launch.unlink()
+            loaded(desktop, root, runtime, 1)
+            open_preferences_with(
+                desktop, root, ("Downloading and verifying the update…",)
+            )
+            assert runtime.stop_pid(int(pid.read_text()))
+        wait_for_retry(desktop, root)
+        assert desktop.find(root, "Current Version") and desktop.find(root, message)
+        assert registry.checks == 2 and not state(runtime).get("pending")
+        install.unlink()
+        click_button(desktop, root, "Retry")
+        wait_for(lambda: desktop.find(root, STABLE), "manual retry prepared update")
+        assert registry.checks == 3 and state(runtime)["pending"]
+
+
+def test_service_exit_cancels_current_check(
+    desktop: Desktop, runtime: Runtime, registry: Registry
+):
+    registry.versions = (RC,)
+    with running(desktop, runtime) as root:
+        obsolete = "No eligible update is available."
+        open_preferences_with(desktop, root, (obsolete,))
+        registry.versions = (STABLE,)
+        hold = runtime.home / "hold-ci"
+        hold.touch()
+        click_button(desktop, root, "Retry")
+        wait_for((runtime.home / "ci-pid").exists, "installing candidate")
+        assert runtime.stop(runtime.launches()[0])
+        cancelled = "Update cancelled."
+        wait_for(lambda: desktop.find(root, cancelled), "download cancelled on exit")
+        assert not (runtime.updates / ".staging").exists()
+        desktop.key(0xFF1B)
+        click_button(desktop, root, "Reconnect")
+        loaded(desktop, root, runtime, 1)
+        retry_ready(desktop, root)
+        assert desktop.find(root, cancelled) and not desktop.find(root, obsolete)
+        assert registry.checks == 2 and not state(runtime).get("pending")
+        hold.unlink()
+        click_button(desktop, root, "Retry")
+        wait_for(lambda: desktop.find(root, STABLE), "retry after service exit")
+        assert state(runtime)["pending"] and registry.checks == 3
+
+
+def test_update_waits_for_relaunch(desktop: Desktop, runtime: Runtime):
+    with running(desktop, runtime) as root:
+        pending = prepared(runtime)
+        first, preflight = runtime.launches()
+        assert not Path(f"/proc/{preflight.pid}").exists()
+        assert desktop.find(root, first.title, "window")
+        assert runtime.stop(first)
+        click_button(desktop, root, "Reconnect")
+        loaded(desktop, root, runtime, 2)
+        assert runtime.events()[-1] == f"web {runtime.version}"
+        assert state(runtime)["pending"] == pending
+    with running(desktop, runtime) as root:
+        assert runtime.events()[-1] == f"web {STABLE}"
+        assert state(runtime)["current"] == pending
+        assert state(runtime)["pending"] is None
+        assert state(runtime)["trial"] is None
+        assert runtime.stop(runtime.launches()[-1])
+        click_button(desktop, root, "Reconnect")
+        loaded(desktop, root, runtime, 4)
+        assert runtime.events()[-1] == f"web {STABLE}"
+        assert state(runtime)["current"] == pending
+
+
+def test_busy_home_preserves_startup_candidate(desktop: Desktop, runtime: Runtime):
+    with running(desktop, runtime):
+        pending = prepared(runtime)
+    with (runtime.updates / "home.lock").open() as lease:
+        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with launch_app_in_state(desktop, runtime.home) as root:
+            message = "Built-in dsh is still in use. Try again after it stops."
+            wait_for(lambda: desktop.find(root, message), "home in use", 15)
+            fcntl.flock(lease, fcntl.LOCK_UN)
+            press(desktop, root, "Use the Built-in dsh web")
+            loaded(desktop, root, runtime, 2)
+            assert state(runtime)["current"] == pending
+            assert runtime.events()[-1] == f"web {STABLE}"
+
+
+def test_disabling_rc_discards_prepared_candidate(
+    desktop: Desktop, runtime: Runtime, registry: Registry
+):
+    registry.versions = (RC,)
+    settings = runtime.home / "config/glib-2.0/settings/keyfile"
+    original = settings.read_text()
+    settings.write_text(original.rstrip() + "\nbuiltin-allow-rc=true\n")
+    with running(desktop, runtime):
+        wait_for(lambda: state(runtime).get("pending"), "RC pending")
+        assert runtime.events()[-1] == f"preflight {RC}"
+    settings.write_text(original)
+    with running(desktop, runtime):
+        wait_for(lambda: not state(runtime).get("pending"), "RC discarded")
+        assert runtime.events()[-1] == f"web {runtime.version}"
+        assert registry.checks == 1
+
+
+def test_preflight_timeout_preserves_running_version(
+    desktop: Desktop, runtime: Runtime, registry: Registry
+):
+    stall = runtime.home / "stall-preflight"
+    stall.touch()
+    with running(desktop, runtime) as root:
+        wait_for(lambda: f"preflight {STABLE}" in runtime.events(), "stalled preflight")
+        retry_ready(desktop, root)
+        assert desktop.find(root, "The update timed out. Try again.")
+        assert not state(runtime).get("pending")
+        assert not (runtime.updates / ".staging").exists()
+        stall.unlink()
+        click_button(desktop, root, "Retry")
+        wait_for(lambda: state(runtime).get("pending"), "second preflight")
+        assert registry.checks == 2
+        assert runtime.events().count(f"web {runtime.version}") == 1
+
+
+def confirm_restart(desktop: Desktop, root: Node):
+    click_button(desktop, root, "Restart Now")
+    heading = "Use the New Version of Built-in dsh?"
+    wait_for(lambda: desktop.find(root, heading), heading)
+    press(desktop, root, "Restart Now")
+
+
+def test_restart_now(desktop: Desktop, runtime: Runtime):
+    (runtime.home / "token-only").touch()
+    with running(desktop, runtime) as root:
+        pending = prepared(runtime)
+        first = runtime.launches()[0]
+        win_action(desktop, "new-window")
+        press(desktop, root, "Use the Built-in dsh web")
+        wait_for(
+            lambda: desktop.count(root, first.title, "window") == 2,
+            "both windows on the old version",
+        )
+        win_action(desktop, "preferences", window_id=2)
+        wait_for(lambda: desktop.find(root, STABLE), "prepared version")
+        confirm_restart(desktop, root)
+        wait_for(lambda: state(runtime)["current"] == pending, "confirmed activation")
+        if desktop.find(root, "Update Status"):
+            desktop.key(0xFF1B)
+        loaded(desktop, root, runtime, 2)
+        updated = runtime.launches()[2]
+        wait_for(
+            lambda: desktop.count(root, updated.title, "window") == 2,
+            "both windows using the new handshake cookie",
+        )
+        assert runtime.events().count(f"web {STABLE}") == 1
+
+
+@pytest.mark.parametrize("fault", ["marker", "link", "baseline"])
+def test_restart_now_rejects_damaged_pending(
+    desktop: Desktop, runtime: Runtime, fault: str
+):
+    with running(desktop, runtime) as root:
+        prepared(runtime)
+        original = state(runtime)
+        open_preferences_with(desktop, root, (STABLE,))
+        (marker,) = runtime.updates.glob("slot-*/.complete")
+        path = runtime.updates / "state.json"
+        if fault == "link":
+            path.rename(runtime.home / "original")
+            path.symlink_to(runtime.home / "original")
+        else:
+            marker.unlink()
+            if fault == "baseline":
+                (runtime.home / "fail-baseline").touch()
+        confirm_restart(desktop, root)
+        if fault == "baseline":
+            message = "Could not start built-in dsh."
+        else:
+            loaded(desktop, root, runtime, 2)
+            message = "Update data is damaged. Using the bundled version."
+        wait_for(lambda: desktop.find(root, message), message)
+        assert not desktop.find(root, "Restart Now", "button")
+        assert not desktop.find(root, STABLE)
+        assert desktop.find(root, runtime.version)
+        wait_for_retry(desktop, root)
+        if fault == "baseline":
+            assert desktop.find(root, "Last Launched Version")
+        else:
+            assert runtime.events()[-1] == f"web {runtime.version}"
+        assert state(runtime) == original and marker.parent.is_dir()
+        assert path.is_symlink() == marker.exists() == (fault == "link")
+        assert not (runtime.updates / ".trial-cancelled").exists()
+
+
+@pytest.mark.parametrize("fault", ["marker", "state", "manifest", "version"])
+def test_damaged_pending_during_trial(desktop: Desktop, runtime: Runtime, fault: str):
+    with running(desktop, runtime) as root:
+        prepared(runtime)
+        open_preferences_with(desktop, root, (STABLE,))
+        hold = runtime.home / "hold-launch"
+        hold.touch()
+        confirm_restart(desktop, root)
+        wait_for(lambda: len(runtime.launches()) == 3, "trial listening")
+        trial = runtime.launches()[2]
+        original = state(runtime)
+        assert original["trial"] == original["pending"]
+        (marker,) = runtime.updates.glob("slot-*/.complete")
+        path = runtime.updates / "state.json"
+        manifest = marker.parent / "node_modules" / PACKAGE / "package.json"
+        if fault == "state":
+            path.rename(runtime.home / "original")
+        elif fault == "manifest":
+            manifest.unlink()
+        elif fault == "version":
+            manifest.write_text(json.dumps({"name": PACKAGE, "version": "1.0.1"}))
+        else:
+            marker.unlink()
+        hold.unlink()
+        loaded(desktop, root, runtime, 3)
+        assert not Path(f"/proc/{trial.pid}").exists()
+        message = "Update data is damaged. Using the bundled version."
+        wait_for(lambda: desktop.find(root, message), message)
+        wait_for_retry(desktop, root)
+        assert not desktop.find(root, "Restart Now", "button")
+        assert not desktop.find(root, STABLE)
+        assert desktop.find(root, runtime.version)
+        assert runtime.events()[-1] == f"web {runtime.version}"
+        assert marker.parent.is_dir() and marker.exists() == (fault != "marker")
+        assert not (runtime.updates / ".trial-cancelled").exists()
+        if fault != "state":
+            assert state(runtime) == original
+            return
+        assert not path.exists()
+        press(desktop, root, "Include Release Candidates", 0x20)
+        failed = "Could not verify the update. The current version is unchanged."
+        wait_for(lambda: desktop.find(root, failed), failed)
+        wait_for_retry(desktop, root)
+        assert marker.exists() and not path.exists()
+    with running(desktop, runtime) as root:
+        open_preferences_with(desktop, root, (message,))
+        click_button(desktop, root, "Retry")
+        wait_for(lambda: desktop.find(root, failed), failed)
+        wait_for_retry(desktop, root)
+        assert marker.read_text() == STABLE and not path.exists()
+
+
+@pytest.mark.parametrize("fault", ["marker", "link", "busy"])
+def test_disabling_rc_rejects_damaged_pending(
+    desktop: Desktop, runtime: Runtime, registry: Registry, fault: str
+):
+    registry.versions = (RC,)
+    with running(desktop, runtime) as root:
+        retry_ready(desktop, root)
+        press(desktop, root, "Include Release Candidates", 0x20)
+        wait_for_retry(desktop, root)
+        click_button(desktop, root, "Retry")
+        wait_for(lambda: desktop.find(root, RC), "prepared RC")
+        original = state(runtime)
+        (marker,) = runtime.updates.glob("slot-*/.complete")
+        path = runtime.updates / "state.json"
+        message = "Could not verify the update. The current version is unchanged."
+        with open_update_directory(runtime) as lock:
+            if fault == "busy":
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                message = "Another process is using the runtime. Try again later."
+            elif fault == "link":
+                path.rename(runtime.home / "original")
+                path.symlink_to(runtime.home / "original")
+            else:
+                marker.unlink()
+            press(desktop, root, "Include Release Candidates", 0x20)
+            wait_for(lambda: desktop.find(root, message), message)
+            assert not desktop.find(root, "Restart Now", "button")
+            assert not desktop.find(root, RC)
+            wait_for_retry(desktop, root)
+        assert state(runtime) == original and marker.parent.is_dir()
+        assert path.is_symlink() == (fault == "link")
+        assert registry.checks == 2 and marker.exists() == (fault != "marker")
+        if fault == "busy":
+            click_button(desktop, root, "Retry")
+            wait_for(lambda: not state(runtime)["pending"], "RC discarded")
+            wait_for_retry(desktop, root)
+            assert registry.checks == 3 and len(runtime.launches()) == 2
+
+
+@contextmanager
+def open_update_directory(runtime: Runtime):
+    lock = os.open(runtime.updates, os.O_DIRECTORY)
+    try:
+        yield lock
+    finally:
+        os.close(lock)
+
+
+def test_restart_now_fallback_with_updates_off(desktop: Desktop, runtime: Runtime):
+    with running(desktop, runtime) as root:
+        pending = prepared(runtime)
+        open_preferences_with(desktop, root, (STABLE,))
+        press(desktop, root, "Update Automatically", 0x20)
+        paused = "Ready. Automatic activation is paused."
+        wait_for(lambda: desktop.find(root, paused), paused)
+        (runtime.home / "reject-trial").touch()
+        confirm_restart(desktop, root)
+        loaded(desktop, root, runtime, 3)
+        assert state(runtime)["failed"] == pending
+        assert runtime.events()[-2:] == [f"web {STABLE}", f"web {runtime.version}"]
+        message = "The update failed. Reverted to the previous version."
+        assert desktop.find(root, message)
+        desktop.key(0xFF1B)
+        assert runtime.stop(runtime.launches()[-1])
+        wait_for(lambda: desktop.find(root, "Reconnect", "button"), "offline tab")
+        open_preferences_with(desktop, root, (message,))
+
+
+def test_rejected_trial_falls_back_once(desktop: Desktop, runtime: Runtime):
+    with running(desktop, runtime):
+        pending = prepared(runtime)
+    (runtime.home / "reject-trial").touch()
+    attempts = len(runtime.events())
+    with running(desktop, runtime, fallback=True):
+        failed = state(runtime)
+        assert failed["failed"] == pending
+        assert failed["current"] is None
+        assert failed["pending"] is None
+        assert failed["trial"] is None
+    with running(desktop, runtime):
+        assert runtime.events()[attempts:] == [
+            f"web {STABLE}",
+            f"web {runtime.version}",
+            f"web {runtime.version}",
+        ]
+
+
+def test_check_failure_after_fallback(
+    desktop: Desktop, runtime: Runtime, registry: Registry
+):
+    with running(desktop, runtime):
+        prepared(runtime)
+    (runtime.home / "reject-trial").touch()
+    (runtime.updates / "last-check").write_text("0")
+    registry.stall = True
+    with running(desktop, runtime, fallback=True) as root:
+        wait_for(lambda: registry.disconnected_after, "metadata request timeout", 18)
+        retry_ready(desktop, root)
+        message = "The update timed out. Try again."
+        assert desktop.find(root, message)
+        desktop.key(0xFF1B)
+        assert runtime.stop(runtime.launches()[-1])
+        click_button(desktop, root, "Reconnect")
+        loaded(desktop, root, runtime, 4)
+        retry_ready(desktop, root)
+        assert desktop.find(root, message) and registry.checks == 2
+
+
+def test_trial_and_fallback_errors(desktop: Desktop, runtime: Runtime):
+    with running(desktop, runtime):
+        pending = prepared(runtime)
+    (runtime.home / "reject-trial").touch()
+    (runtime.home / "fail-baseline").touch()
+    with launch_app_in_state(desktop, runtime.home) as root:
+        reasons = (
+            "New version — Authentication failed\nPrevious version — Process exited"
+        )
+        wait_for(lambda: desktop.find(root, reasons), "both startup failures")
+        assert state(runtime)["failed"] == pending
+        assert runtime.events()[-2:] == [f"web {STABLE}", f"web {runtime.version}"]
+
+
+def test_quit_during_install(desktop: Desktop, runtime: Runtime):
+    (runtime.home / "hold-ci").touch()
+    with running(desktop, runtime):
+        pid = runtime.home / "ci-pid"
+        child = wait_for(lambda: pid.exists() and pid.read_text(), "npm ci to stall")
+        assert (runtime.updates / ".staging").is_dir()
+    wait_for(lambda: not Path(f"/proc/{child}").exists(), "npm child exit", 5)
+    with running(desktop, runtime):
+        assert runtime.events()[-1] == f"web {runtime.version}"
+        assert not state(runtime).get("pending")
+        assert not any(runtime.updates.glob("slot-*"))
+        wait_for(lambda: not (runtime.updates / ".staging").exists(), "staging cleanup")
+
+
+def test_metadata_timeout_can_retry(
+    desktop: Desktop, runtime: Runtime, registry: Registry
+):
+    registry.stall = True
+    with running(desktop, runtime) as root:
+        wait_for(lambda: registry.disconnected_after, "metadata request timeout", 18)
+        assert 8 <= registry.disconnected_after <= 15
+        assert runtime.events() == [f"web {runtime.version}"]
+        retry_ready(desktop, root)
+        registry.stall = False
+        click_button(desktop, root, "Retry")
+        prepared(runtime)
+        assert registry.checks == 2
+        desktop.key(0xFF1B)

@@ -8,6 +8,9 @@ const gtk = @import("gtk");
 const actions = @import("actions.zig");
 const build_options = @import("build_options");
 const coordinator = @import("connect/coordinator.zig");
+const watch = @import("session/watch.zig");
+const updates = @import("update/manager.zig");
+const job = @import("connect/job.zig");
 const names = @import("names.zig");
 const settings = @import("preferences/settings.zig");
 const share = @import("share/relay.zig");
@@ -151,6 +154,8 @@ pub const Application = extern struct {
             gio.Application.quit(gobject.ext.as(gio.Application, self));
             return;
         }
+        coordinator.changed = processChanged;
+        watch.init(updates.selected);
         gtk.Window.setDefaultIconName(names.app_id);
         addIconResourcePath();
         if (settings.openSchema(permission_store.schema_id, &permission_store.required_keys)) |schema| {
@@ -211,6 +216,7 @@ pub const Application = extern struct {
     /// Presents a window and starts its connection flow, creating a window when
     /// there is no active one or when `fresh` asks for an independent one.
     fn showWindow(self: *Self, target: ?[*:0]const u8, choose: bool, fresh: bool) void {
+        if (job.isStopping()) return;
         const app = gobject.ext.as(gtk.Application, self);
         const active = if (fresh) null else gtk.Application.getActiveWindow(app);
         const window = if (active) |reused|
@@ -271,6 +277,7 @@ pub const Application = extern struct {
     /// Presents the most recent window and notifies WebKit of a notification click.
     fn onActivateNotification(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
+        if (job.isStopping()) return;
         if (private(self).last_window) |window| present(window);
         if (parameter) |param| {
             permissions.clickNotification(std.mem.span(glib.Variant.getString(param, null)));
@@ -289,13 +296,45 @@ pub const Application = extern struct {
         const data = private(self);
         data.store = settings.Store.open() catch return;
         const store = &data.store.?;
+        updates.init(store, restartBuiltin);
+        if (store.updatesSupported()) {
+            inline for (.{ settings.builtin_auto_update, settings.builtin_allow_rc }) |key| {
+                _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ key, @ptrCast(&onUpdatesChanged), C.as(self, gobject.Object), .{});
+            }
+        }
         if (!store.tray_available) return;
         _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ settings.system_tray, @ptrCast(&onTraySettingChanged), C.as(self, gobject.Object), .{});
         if (store.readTray()) self.startTray();
     }
 
+    /// Reevaluate pending releases after a channel or automatic update change.
+    fn onUpdatesChanged(_: *gio.Settings, _: [*:0]const u8, _: *Self) callconv(.c) void {
+        updates.changed();
+    }
+
+    /// Notify the updater and all subscriptions while still on the GTK thread.
+    fn processChanged(source: coordinator.Source, generation: u64, link: ?*const coordinator.Link) void {
+        if (source == .builtin and link == null) updates.stopped();
+        watch.processChanged(source, generation, link);
+    }
+
+    /// The home lease prevents starting the replacement before the old child exits.
+    fn restartBuiltin() void {
+        const app = gobject.ext.cast(gtk.Application, gio.Application.getDefault().?).?;
+        const window = app.getActiveWindow() orelse return;
+        watch.switchBuiltin(true);
+        coordinator.stop(.builtin);
+        job.start(gobject.ext.as(gtk.Widget, window), null, .builtin, &onRestarted, null);
+    }
+
+    /// A later ordinary reconnect must leave other tabs alone.
+    fn onRestarted(_: ?*anyopaque, _: *const job.Outcome) callconv(.c) void {
+        watch.switchBuiltin(false);
+    }
+
     /// Applies a tray switch change, including one made outside the app.
     fn onTraySettingChanged(store: *gio.Settings, _: [*:0]const u8, self: *Self) callconv(.c) void {
+        if (job.isStopping()) return;
         if (gio.Settings.getBoolean(store, settings.system_tray) != 0) self.startTray() else self.stopTray();
     }
 
@@ -321,6 +360,7 @@ pub const Application = extern struct {
     /// Presents the hidden window when the tray item is activated.
     fn onTrayShow(context: *anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(context));
+        if (job.isStopping()) return;
         if (private(self).last_window) |window| {
             present(window);
             return;
@@ -336,13 +376,31 @@ pub const Application = extern struct {
 
     /// Quits the application when the tray asks for it.
     fn onTrayQuit(context: *anyopaque) callconv(.c) void {
-        gio.Application.quit(gobject.ext.as(gio.Application, @as(*Self, @ptrCast(@alignCast(context)))));
+        const self: *Self = @ptrCast(@alignCast(context));
+        self.quit();
     }
 
     /// Quits the application from the menu, the accelerator, or the tray.
     fn onQuit(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        gio.Application.quit(gobject.ext.as(gio.Application, self));
+        self.quit();
+    }
+
+    /// Stop accepting work before shutdown notifications can reenter the application.
+    fn beginShutdown() void {
+        if (job.isStopping()) return;
+        job.shutdown();
+        tray.active = false;
+        updates.shutdown();
+        watch.shutdown();
+        coordinator.releaseAll();
+    }
+
+    /// Destroy windows but keep dispatching the holds for child waits and pending jobs.
+    fn quit(self: *Self) void {
+        beginShutdown();
+        const app = gobject.ext.as(gtk.Application, self);
+        while (gtk.Application.getActiveWindow(app)) |window| gtk.Window.destroy(window);
     }
 
     /// Remembers a new window as the one the tray restores.
@@ -357,8 +415,9 @@ pub const Application = extern struct {
     }
 
     /// Forgets a window that no longer exists.
-    fn onWindowRemoved(_: *gtk.Application, window: *gtk.Window, self: *Self) callconv(.c) void {
+    fn onWindowRemoved(app: *gtk.Application, window: *gtk.Window, self: *Self) callconv(.c) void {
         if (private(self).last_window == window) private(self).last_window = null;
+        if (app.getActiveWindow() == null) beginShutdown();
     }
 
     /// Installs application-wide keyboard accelerators for window actions.
@@ -400,15 +459,13 @@ pub const Application = extern struct {
 
     /// Stops the servers this session started and frees their records.
     fn shutdown(self: *Self) callconv(.c) void {
-        // Quitting is a real exit: unregister the tray without presenting.
+        beginShutdown();
         const data = private(self);
-        tray.active = false;
         if (data.tray) |running| {
             data.tray = null;
             running.stop();
         }
         permissions.withdrawAll();
-        coordinator.releaseAll();
         share.release();
         gio.Application.virtual_methods.shutdown.call(Class.parent, self.native());
     }

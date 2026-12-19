@@ -3,10 +3,15 @@
 //! result arrives, so the callback always sees valid, undisposed state.
 const std = @import("std");
 const glib = @import("glib");
+const gio = @import("gio");
+const launch = @import("../update/launch.zig");
+const updates = @import("../update/manager.zig");
+const watch = @import("../session/watch.zig");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
 const builtin_dsh = @import("builtin_dsh.zig");
 const coordinator = @import("coordinator.zig");
+const user_dsh = @import("user_dsh.zig");
 
 const allocator = std.heap.page_allocator;
 
@@ -18,6 +23,13 @@ pub const Request = union(enum) {
     user,
     /// Application-managed private `dsh web` instance.
     builtin,
+    /// Reconnect to the target saved by a tab.
+    reconnect: struct {
+        /// Token-free service identity.
+        target: coordinator.Target,
+        /// One request's WebKit session cookie for a manual target.
+        session: ?[]u8 = null,
+    },
 };
 
 /// Result of a request: a link to open, or the reason it failed.
@@ -47,8 +59,24 @@ const Work = struct {
     progress: ?ProgressCallback,
     /// Connection request executed on the worker thread.
     request: Request,
+    /// Shutdown signal held until this caller is released.
+    cancel: *gio.Cancellable,
     /// Outcome produced by the worker thread before main-loop delivery.
     outcome: ?Outcome = null,
+    /// Coordinator epoch at submission, invalidated when the servers stop.
+    epoch: u64,
+    /// Update manager request for a new built-in launch.
+    managed: ?launch.Request = null,
+    /// Owned snapshot of a running child to verify on the worker.
+    reuse: ?coordinator.Target = null,
+    /// Main-loop snapshot of the private listener excluded from Flatpak discovery.
+    builtin_port: ?u16 = null,
+    /// Only revoke bindings already verified when this request started.
+    binding_limit: u64,
+    /// Exact address rejected by discovery or an explicit attachment retry.
+    rejected: ?[:0]u8 = null,
+    /// Next caller waiting for the same outcome.
+    next: ?*Work = null,
 };
 
 /// Progress reported from the worker thread, detached from the work item.
@@ -61,6 +89,62 @@ const Report = struct {
     progress: builtin_dsh.Progress,
 };
 
+var user_work: ?*Work = null;
+var builtin_work: ?*Work = null;
+var lifetime: ?*gio.Cancellable = null;
+var stopped = false;
+
+/// GTK entry points must reject new windows and requests while holds drain.
+pub fn isStopping() bool {
+    return stopped;
+}
+
+/// Hold the shared signal through delivery even if shutdown drops its reference.
+fn acquireCancellation() ?*gio.Cancellable {
+    if (stopped) return null;
+    if (lifetime == null) lifetime = gio.Cancellable.new();
+    lifetime.?.ref();
+    return lifetime;
+}
+
+/// Cancel all pending connection workers, including independent manual probes.
+pub fn shutdown() void {
+    stopped = true;
+    if (lifetime) |cancel| {
+        lifetime = null;
+        cancel.cancel();
+        cancel.unref();
+    }
+}
+
+/// Returns the shared job slot for a local server. Manual URLs run independently.
+fn flight(request: Request) ?*?*Work {
+    return switch (request) {
+        .manual => null,
+        .user => &user_work,
+        .builtin => &builtin_work,
+        .reconnect => |retry| switch (retry.target.source) {
+            .manual => null,
+            .builtin => &builtin_work,
+            .attached, .user => &user_work,
+        },
+    };
+}
+
+/// A reconnect to an attachment must verify that exact address first.
+fn compatible(a: Request, b: Request) bool {
+    const left = a == .reconnect and a.reconnect.target.source == .attached;
+    const right = b == .reconnect and b.reconnect.target.source == .attached;
+    return if (left and right) std.mem.eql(u8, a.reconnect.target.uri, b.reconnect.target.uri) else left == right;
+}
+
+/// Flatpak cannot distinguish the private listener from a host process via /proc.
+fn builtinPort() ?u16 {
+    if (!user_dsh.flatpak) return null;
+    const target = coordinator.live(.builtin) orelse return null;
+    return user_dsh.portOf(target.uri);
+}
+
 /// Takes ownership of `request`; startup failures are reported synchronously.
 pub fn start(
     widget: *gtk.Widget,
@@ -69,20 +153,48 @@ pub fn start(
     callback: Callback,
     progress: ?ProgressCallback,
 ) void {
+    const cancel = acquireCancellation() orelse {
+        freeRequest(request);
+        if (request == .reconnect) callback(context, &.{ .failed = error.Offline });
+        return;
+    };
     const work = allocator.create(Work) catch {
+        cancel.unref();
         freeRequest(request);
         callback(context, &.{ .failed = error.OutOfMemory });
         return;
     };
     work.* = .{
+        .cancel = cancel,
         .widget = widget,
         .context = context,
         .callback = callback,
         .progress = progress,
         .request = request,
+        .epoch = coordinator.epoch,
+        .binding_limit = watch.bindingLimit(),
     };
     _ = gobject.Object.ref(@ptrCast(@alignCast(widget)));
+    if (gio.Application.getDefault()) |app| gio.Application.hold(app);
+    if (flight(request)) |pending| {
+        if (pending.*) |first| return join(first, work);
+        const source: coordinator.Source = if (pending == &builtin_work) .builtin else .user;
+        if (source == .user) work.builtin_port = builtinPort();
+        if (coordinator.live(source)) |target| {
+            work.reuse = coordinator.Target.init(source, target.generation, target.uri) catch {
+                callback(context, &.{ .failed = error.OutOfMemory });
+                release(work);
+                return;
+            };
+        }
+        pending.* = work;
+        if (source == .builtin) {
+            if (work.reuse != null) updates.verifyingBuiltin(true) else work.managed = updates.beginLaunch(work.cancel);
+        }
+    }
     const thread = std.Thread.spawn(.{}, run, .{work}) catch {
+        clearFlight(work);
+        if (work.managed) |request_info| updates.endLaunch(request_info, false);
         callback(context, &.{ .failed = error.SpawnFailed });
         release(work);
         return;
@@ -90,16 +202,51 @@ pub fn start(
     thread.detach();
 }
 
+/// Only share a result across requests for the same service and generation.
+fn join(first: *Work, work: *Work) void {
+    if (first.epoch != work.epoch or !compatible(work.request, first.request)) {
+        work.callback(work.context, &.{ .failed = error.Offline });
+        release(work);
+        return;
+    }
+    work.next = first.next;
+    first.next = work;
+}
+
 /// Performs the request and hands the outcome to the main loop.
 fn run(work: *Work) void {
-    work.outcome = switch (work.request) {
-        .manual => |raw| wrap(coordinator.manual(raw)),
-        .user => wrap(coordinator.userDsh()),
-        .builtin => wrap(coordinator.builtinDsh(reporter(work))),
-    };
+    work.outcome = wrap(resolve(work));
     // Progress idles are queued before this one, and GLib dispatches equal
     // priority sources in order, so the page is still alive for each report.
     _ = glib.idleAddOnce(&deliver, work);
+}
+
+/// An attachment can be rediscovered after refusal or known private port reuse.
+fn resolve(work: *Work) coordinator.Failure!coordinator.Link {
+    if (work.cancel.isCancelled() != 0) return error.Offline;
+    if (work.request == .reconnect) {
+        const target = work.request.reconnect.target;
+        switch (target.source) {
+            .manual => return coordinator.retryManual(target.uri, work.request.reconnect.session, work.cancel),
+            .attached => {
+                if (work.builtin_port == user_dsh.portOf(target.uri)) return startOrReuse(work);
+                return coordinator.verifyAttachment(target.uri, work.cancel, &work.rejected) catch |err| switch (err) {
+                    error.Refused => try startOrReuse(work),
+                    else => return err,
+                };
+            },
+            else => {},
+        }
+    }
+    if (work.request == .manual) return coordinator.manual(work.request.manual, work.cancel);
+    return startOrReuse(work);
+}
+
+/// Verifies the saved child or starts a connection when none was running.
+fn startOrReuse(work: *Work) coordinator.Failure!coordinator.Link {
+    if (work.reuse) |target| return coordinator.verified(target.uri, target.source, target.generation, .{ .cancel = work.cancel });
+    if (flight(work.request).? == &builtin_work) return coordinator.builtinDsh(&work.managed.?, reporter(work));
+    return coordinator.userDsh(work.cancel, work.builtin_port, &work.rejected);
 }
 
 /// Builds the progress reporter for the built-in runtime installation.
@@ -120,7 +267,7 @@ fn forward(data: ?*anyopaque, progress: *const builtin_dsh.Progress) callconv(.c
 /// Delivers one progress report and frees it.
 fn dispatch(data: ?*anyopaque) callconv(.c) void {
     const report: *Report = @ptrCast(@alignCast(data.?));
-    report.callback(report.context, &report.progress);
+    if (!stopped) report.callback(report.context, &report.progress);
     allocator.destroy(report);
 }
 
@@ -129,22 +276,116 @@ fn wrap(result: coordinator.Failure!coordinator.Link) Outcome {
     return if (result) |link| .{ .link = link } else |failure| .{ .failed = failure };
 }
 
-/// Invokes the callback on the main loop, then frees the work item.
+/// Adopts a current link or reaps its proposed child without blocking GTK.
+fn adoptCurrent(link: *coordinator.Link, epoch: u64) coordinator.Failure!void {
+    errdefer {
+        if (link.child) |process| {
+            if (gio.Application.getDefault()) |app| gio.Application.hold(app);
+            process.waitAsync(null, &discarded, process);
+            process.forceExit();
+        }
+        link.deinit();
+    }
+    if (stopped or epoch != coordinator.epoch) return error.Offline;
+    // The built-in server may have been adopted while discovery was in flight.
+    if (link.source == .attached and builtinPort() == user_dsh.portOf(link.uri)) return error.Offline;
+    if (link.generation != 0) {
+        const current = coordinator.live(link.source) orelse return error.Offline;
+        if (current.generation != link.generation) return error.Offline;
+    }
+    try coordinator.adopt(link);
+}
+
+/// Release the launch slot and any restart exclusion together on every exit.
+fn clearFlight(work: *Work) void {
+    const pending = flight(work.request) orelse return;
+    pending.* = null;
+    if (pending == &builtin_work and work.reuse != null) updates.verifyingBuiltin(false);
+}
+
+/// Shares the outcome on the main loop and releases each waiting caller.
 fn deliver(data: ?*anyopaque) callconv(.c) void {
     const work: *Work = @ptrCast(@alignCast(data.?));
-    const outcome = work.outcome.?;
-    work.callback(work.context, &outcome);
-    release(work);
+    clearFlight(work);
+    const outcome = &work.outcome.?;
+    if (outcome.* == .link) {
+        adoptCurrent(&outcome.link, work.epoch) catch |err| {
+            outcome.* = .{ .failed = err };
+        };
+    }
+    if (work.managed) |request| updates.endLaunch(request, outcome.* == .link);
+    const shared = outcome.*;
+    defer if (shared == .link) shared.link.deinit();
+    if (shared == .failed and shared.failed == error.NotDshWeb and !stopped and work.epoch == coordinator.epoch) {
+        revokeRejected(work);
+    }
+    var next: ?*Work = work;
+    while (next) |waiting| {
+        next = waiting.next;
+        if (!stopped and waiting.epoch == coordinator.epoch) {
+            waiting.callback(waiting.context, &shared);
+        } else if (waiting.request == .reconnect) waiting.callback(waiting.context, &.{ .failed = error.Offline });
+        release(waiting);
+    }
+}
+
+/// Revoke the actual endpoint checked, which may differ from the requesting tab.
+fn revokeRejected(work: *Work) void {
+    if (work.rejected) |uri| return watch.rejectAddress(uri, .attached, work.binding_limit);
+    if (work.reuse) |target| return watch.revoke(target, work.binding_limit);
+    if (work.request == .reconnect and work.request.reconnect.target.source == .manual) {
+        watch.revoke(work.request.reconnect.target, work.binding_limit);
+    }
+}
+
+/// Late workers own only their proposed child. Never wait synchronously on GTK.
+fn discarded(_: ?*gobject.Object, result: *gio.AsyncResult, data: ?*anyopaque) callconv(.c) void {
+    const process: *gio.Subprocess = @ptrCast(@alignCast(data.?));
+    _ = process.waitFinish(result, null);
+    gobject.Object.unref(@ptrCast(@alignCast(process)));
+    if (gio.Application.getDefault()) |app| gio.Application.release(app);
 }
 
 /// Frees the work item, its URL copy, and the widget reference.
 fn release(work: *Work) void {
+    work.cancel.unref();
+    if (work.rejected) |uri| allocator.free(uri);
+    if (work.reuse) |target| target.deinit();
+    if (gio.Application.getDefault()) |app| gio.Application.release(app);
     freeRequest(work.request);
     gobject.Object.unref(@ptrCast(@alignCast(work.widget)));
     allocator.destroy(work);
 }
 
-/// Releases the string owned by a manual-URL request.
+/// Releases copied addresses and any one-use session cookie.
 fn freeRequest(request: Request) void {
     if (request == .manual) allocator.free(request.manual);
+    if (request == .reconnect) {
+        request.reconnect.target.deinit();
+        if (request.reconnect.session) |session| allocator.free(session);
+    }
+}
+
+test "shutdown cancels every connection, rejects new jobs and cannot adopt a late link" {
+    defer stopped = false;
+    const first = acquireCancellation().?;
+    defer first.unref();
+    const second = acquireCancellation().?;
+    defer second.unref();
+    shutdown();
+    shutdown();
+    try std.testing.expect(first.isCancelled() != 0 and second.isCancelled() != 0);
+    try std.testing.expect(acquireCancellation() == null);
+    const argv = [_]?[*:0]const u8{ "/bin/sleep", "5", null };
+    const process = gio.Subprocess.newv(@ptrCast(&argv), .{}, null) orelse return error.SpawnFailed;
+    defer process.unref();
+    var link = coordinator.Link{ .uri = try allocator.dupeSentinel(u8, "http://localhost/", 0), .child = process, .source = .user };
+    process.ref();
+    try std.testing.expectError(error.Offline, adoptCurrent(&link, coordinator.epoch));
+    const deadline = glib.getMonotonicTime() + 1_000_000;
+    while (process.getIdentifier() != null and glib.getMonotonicTime() < deadline) {
+        if (glib.MainContext.iteration(null, 0) == 0) glib.usleep(1000);
+    }
+    try std.testing.expect(process.getIdentifier() == null);
+    while (glib.MainContext.iteration(null, 0) != 0) {}
 }

@@ -185,5 +185,12 @@ template $dsh-adw-chrome: Adw.Bin {
         };
       }
     }
+
+    [top]
+    Adw.Banner banner {
+      title: _("Disconnected from dsh web");
+      button-label: _("Reconnect");
+      button-clicked => $on_reconnect();
+    }
   };
 }

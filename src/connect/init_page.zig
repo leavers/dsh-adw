@@ -1,11 +1,12 @@
 //! Connection page shown when no startup connection is saved or the saved one
-//! fails. Every attempt runs off the main loop and reports through a toast.
+//! fails. Keep multiline error reports visible until the next attempt.
 const std = @import("std");
 const adw = @import("adw");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
+const web = @import("../web/web_view.zig");
 const actions = @import("../actions.zig");
 const builtin_dsh = @import("builtin_dsh.zig");
 const coordinator = @import("coordinator.zig");
@@ -121,8 +122,7 @@ pub const InitPage = extern struct {
 
     /// Custom GObject signals emitted by `InitPage`.
     pub const signals = struct {
-        /// Emitted with a cookie pair (empty when the URL carries a token),
-        /// the URI to load, and optional scope `(origin, key, label)`.
+        /// Carries a resolved connection to the window's new tab.
         pub const linked = struct {
             /// GObject signal name.
             pub const name = "linked";
@@ -132,7 +132,7 @@ pub const InitPage = extern struct {
             const impl = gobject.ext.defineSignal(
                 name,
                 Self,
-                &.{ [*:0]const u8, [*:0]const u8, [*:0]const u8, [*:0]const u8, [*:0]const u8 },
+                &.{*glib.Variant},
                 void,
             );
         };
@@ -147,6 +147,7 @@ pub const InitPage = extern struct {
             class.bindTemplateChildPrivate(name, .{});
         }
         class.bindTemplateChild("toast_overlay");
+        class.bindTemplateChild("launch_failure");
         class.bindTemplateCallback("on_url_submitted", &onUrlSubmitted);
         class.bindTemplateCallback("on_default_activated", &onDefaultActivated);
         class.bindTemplateCallback("on_builtin_activated", &onBuiltinActivated);
@@ -205,9 +206,16 @@ pub const InitPage = extern struct {
     }
 
     /// Reports a failure the page could not handle itself.
-    fn showError(self: *Self, message: []const u8) void {
+    fn showError(self: *Self, message: [:0]const u8) void {
+        // A toast can truncate the second reason on a narrow connection page.
+        if (std.mem.indexOfScalar(u8, message, '\n') != null) {
+            const label = C.templateChild(self, "launch_failure", gtk.Label);
+            gtk.Label.setText(label, message);
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, label), 1);
+            return;
+        }
         const overlay = C.templateChild(self, "toast_overlay", adw.ToastOverlay);
-        const toast = adw.Toast.new(@ptrCast(message.ptr));
+        const toast = adw.Toast.new(message);
         adw.Toast.setTimeout(toast, 5);
         adw.ToastOverlay.addToast(overlay, toast);
     }
@@ -315,6 +323,7 @@ pub const InitPage = extern struct {
     fn begin(self: *Self, busy: Busy) void {
         const data = private(self);
         std.debug.assert(data.busy == .idle);
+        gtk.Widget.setVisible(C.templateChild(self, "launch_failure", gtk.Widget), 0);
         self.setBusy(busy);
         if (busy == .builtin) self.startPulse();
     }
@@ -335,27 +344,23 @@ pub const InitPage = extern struct {
 
     /// Stores the choice and hands the link to the window.
     fn finish(self: *Self, link: coordinator.Link, busy: Busy) void {
-        defer link.deinit();
         const data = private(self);
         if (gtk.Widget.getRoot(self.widget()) == null) return;
+        self.setBusy(.idle);
+        if (busy == .manual) {
+            if (data.url_row) |row| gtk.Editable.setText(gobject.ext.as(gtk.Editable, row), link.clean.?);
+        }
+        const payload = web.Load.fromLink(link) catch return self.report(error.OutOfMemory, busy);
         if (data.remember) {
             if (data.store) |store| {
-                if (link.clean) |clean| {
-                    _ = settings.Store.saveManual(clean);
+                if (busy == .manual) {
+                    _ = settings.Store.saveManual(link.clean.?);
                 } else {
                     _ = store.writeMode(modeOf(busy));
                 }
             }
         }
-        const pair = link.cookiePair();
-        defer if (pair) |value| allocator.free(value);
-        // The page survives the switch now, so it must return to idle before the
-        // window can show it again.
-        self.setBusy(.idle);
-        const scope_origin: [*:0]const u8 = if (link.scope) |scope| scope.origin.ptr else "";
-        const scope_key: [*:0]const u8 = if (link.scope) |scope| scope.key.ptr else "";
-        const scope_label: [*:0]const u8 = if (link.scope) |scope| scope.label.ptr else "";
-        signals.linked.impl.emit(self, null, .{ pair orelse "", link.uri, scope_origin, scope_key, scope_label }, null);
+        signals.linked.impl.emit(self, null, .{payload}, null);
     }
 
     /// Shows why an attempt failed and marks the entry when it was manual.
