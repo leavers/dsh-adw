@@ -10,7 +10,7 @@ Run from the repository root with `uv` (never invoke `python3` directly):
 uv run --locked --project scripts/screenshots -m dsh_screenshots
 ```
 
-Requires `just test::e2e-prepare --host` (for the cached `dsh` runtime), `gnome-shell`, `pipewire`, `wireplumber`, `dbus-run-session`, `magick`, and `rsvg-convert`.
+Requires `just test::e2e-prepare --sandbox bwrap` (for the cached `dsh` runtime), `gnome-shell`, `pipewire`, `wireplumber`, `dbus-run-session`, `magick`, and `rsvg-convert`.
 
 ## Outputs
 

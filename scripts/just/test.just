@@ -4,6 +4,14 @@ set dotenv-load
 set dotenv-filename := ".agents/local/.env"
 set working-directory := "../.."
 
+# Run Zig and Python unit tests across the repository.
+unit-tests *args:
+    @uv run --locked --project scripts/just -m dsh_just test unit-tests "$@"
+
+# Run fast PR CI GUI/CLI tests in headless Weston/Mutter.
+ci *args:
+    @uv run --locked --project scripts/just -m dsh_just test ci "$@"
+
 # Prepare offline GNOME E2E dependencies.
 e2e-prepare *args:
     @uv run --locked --project scripts/just -m dsh_just test e2e-prepare "$@"

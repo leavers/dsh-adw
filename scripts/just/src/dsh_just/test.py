@@ -4,9 +4,82 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .common.cli import RecipeHelp, dispatch_module, passthrough_recipe
+from .common.cli import (
+    RecipeHelp,
+    dispatch_module,
+    make_parser,
+    passthrough_recipe,
+    run_cmd,
+    simple_recipe,
+    strip_passthrough_dash,
+)
+
+_UNIT_TESTS_SPEC = RecipeHelp(
+    "test",
+    "unit-tests",
+    "Run Zig and Python unit tests across the repository.",
+    examples=("just test::unit-tests",),
+)
+
+_CI_SPEC = RecipeHelp(
+    "test",
+    "ci",
+    "Run fast PR CI GUI/CLI tests in headless Weston/Mutter.",
+    examples=(
+        "just test::ci",
+        "just test::ci --sandbox direct",
+        "just test::ci tests/ci/test_chat.py",
+    ),
+    epilog_note=(
+        "arguments:\n"
+        "  PYTEST_ARGS  Optional pytest flags (`--sandbox direct|bwrap|podman`, `-k`, paths)."
+    ),
+)
+
+
+def _run_unit_tests() -> int:
+    """Run Zig unit tests and Python unit tests across helper projects."""
+    cmds = (
+        [
+            "uv",
+            "run",
+            "--locked",
+            "--directory",
+            "scripts/just",
+            "python",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests",
+            "-v",
+        ],
+        ["zig", "build", "test"],
+    )
+    failed = 0
+    for cmd in cmds:
+        if run_cmd(cmd).returncode != 0:
+            failed = 1
+    return failed
+
+
+def _run_ci(argv: list[str]) -> int:
+    """Run pytest on `tests/ci` unless explicit test paths are supplied."""
+    parser = make_parser(_CI_SPEC)
+    parser.usage = "just test::ci [-h] [PYTEST_ARGS ...]"
+    _, unknown = parser.parse_known_args(argv)
+    forwarded = strip_passthrough_dash(unknown)
+    has_target = any(
+        not arg.startswith("-") and ("/" in arg or "::" in arg or arg.endswith(".py"))
+        for arg in forwarded
+    )
+    targets = [] if has_target else ["tests/ci"]
+    return run_cmd(["uv", "run", "--locked", "pytest", *targets, *forwarded]).returncode
+
 
 _HANDLERS = {
+    "unit-tests": simple_recipe(_UNIT_TESTS_SPEC, _run_unit_tests),
+    "ci": _run_ci,
     "e2e-prepare": passthrough_recipe(
         RecipeHelp(
             "test",
@@ -14,12 +87,12 @@ _HANDLERS = {
             "Prepare offline GNOME E2E dependencies.",
             examples=(
                 "just test::e2e-prepare",
-                "just test::e2e-prepare --host",
+                "just test::e2e-prepare --sandbox bwrap",
             ),
         ),
         ["uv", "run", "--locked", "pytest", "--e2e-prepare"],
         arg_name="PYTEST_ARGS",
-        arg_help="Optional pytest flags (pass `--host` for the local toolchain).",
+        arg_help="Optional pytest flags (pass `--sandbox bwrap` for the local toolchain).",
     ),
     "e2e": passthrough_recipe(
         RecipeHelp(
@@ -28,14 +101,14 @@ _HANDLERS = {
             "Run GNOME end-to-end tests in an isolated Wayland session.",
             examples=(
                 "just test::e2e",
-                "just test::e2e --host",
+                "just test::e2e --sandbox bwrap",
                 "just test::e2e --show",
                 "just test::e2e -k tab",
             ),
         ),
         ["uv", "run", "--locked", "pytest"],
         arg_name="PYTEST_ARGS",
-        arg_help="Optional pytest flags (`--host` to run locally, `--show` to watch, `-k` to filter).",
+        arg_help="Optional pytest flags (`--sandbox bwrap` to run locally, `--show` to watch, `-k` to filter).",
     ),
     "flatpak-smoke": passthrough_recipe(
         RecipeHelp(

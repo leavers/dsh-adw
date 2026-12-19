@@ -3,10 +3,10 @@
 # .github/workflows/checks.yml; nothing here belongs in the packaging image,
 # which only builds packages against the supported library floor.
 #
-# Usage: ci-setup.sh format|static|health
+# Usage: ci-setup.sh format|static|health|unit-tests|ci-weston|ci-mutter
 set -eu
 
-target=${1:?usage: ci-setup.sh format|static|health}
+target=${1:?usage: ci-setup.sh format|static|health|unit-tests|ci-weston|ci-mutter}
 
 # The runner image removes /var/cache/apt/archives after every install, so the
 # downloaded .deb files go here instead and the cache action restores them.
@@ -81,6 +81,22 @@ install_zig() {
   ln -sfn "$tool_cache/zig/zig" "$bin_dir/zig"
 }
 
+install_build_tools() {
+  install_uv
+  install_python
+  install_blueprint
+  install_just
+  install_zig
+  # What build.zig links against, and the msgfmt it runs.
+  apt_install libgtk-4-dev libadwaita-1-dev libsoup-3.0-dev \
+    libwebkitgtk-6.0-dev gettext pkg-config
+}
+
+install_ci_test_deps() {
+  install_build_tools
+  apt_install "$@" dbus libglib2.0-bin at-spi2-core ca-certificates glib-networking
+}
+
 sudo apt-get -qq update
 
 # Every target syncs the code-health environment, and tree-sitter has no wheel
@@ -110,15 +126,16 @@ case "$target" in
       c77c7fe6c068de8d2132cbc00b3d17e53e8bcd0ae2bb14f0dadf42c8f6206247
     unpack "$tool_cache/dockerfmt.tar.gz" dockerfmt dockerfmt
     ;;
-  static)
-    install_uv
-    install_python
-    install_blueprint
-    install_just
-    install_zig
-    # What build.zig links against, and the msgfmt it runs.
-    apt_install libgtk-4-dev libadwaita-1-dev libsoup-3.0-dev \
-      libwebkitgtk-6.0-dev gettext pkg-config
+  static | unit-tests)
+    install_build_tools
+    ;;
+  ci-weston)
+    install_ci_test_deps weston
+    ;;
+  ci-mutter)
+    install_ci_test_deps mutter pipewire wireplumber gstreamer1.0-tools \
+      gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+      zbar-tools
     ;;
   health)
     install_uv

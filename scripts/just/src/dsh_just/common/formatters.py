@@ -178,7 +178,7 @@ def _fmt_dockerfile(check: bool, capture: bool) -> int:
             [
                 "dockerfmt",
                 flag,
-                "tests/e2e/Dockerfile",
+                "tests/common/sandbox/Dockerfile",
                 "scripts/ci/fedora.Dockerfile",
             ]
         ],

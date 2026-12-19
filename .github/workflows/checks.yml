@@ -97,3 +97,109 @@ jobs:
 
       - run: sh scripts/ci/ci-setup.sh health
       - run: just check::health check
+
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the downloaded dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+            .zig-cache
+            zig-pkg
+          key: >-
+            deps-unit-tests-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', '**/uv.lock', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            deps-unit-tests-
+            deps-
+
+      - run: sh scripts/ci/ci-setup.sh unit-tests
+      - name: Run unit tests
+        timeout-minutes: 2
+        run: just test::unit-tests
+
+  ci-weston:
+    name: Weston tests (${{ matrix.name }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: cli-connect
+            tests: tests/ci/test_cli.py tests/ci/test_connect.py
+          - name: prefs-tray
+            tests: tests/ci/test_prefs.py tests/ci/test_tray.py
+    env:
+      DSH_ADW_E2E_CACHE: ~/.cache/dsh-adw/e2e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the downloaded dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+          key: >-
+            deps-ci-weston-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', '**/uv.lock', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            deps-ci-weston-
+            deps-
+
+      - run: sh scripts/ci/ci-setup.sh ci-weston
+      - name: Run Weston CI tests
+        timeout-minutes: 2
+        run: just test::ci ${{ matrix.tests }} --sandbox direct
+
+  ci-mutter:
+    name: Mutter chat tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      DSH_ADW_E2E_CACHE: ~/.cache/dsh-adw/e2e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the downloaded dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+          key: >-
+            deps-ci-mutter-${{ hashFiles(
+              'scripts/ci/ci-setup.sh',
+              '**/uv.lock',
+              'build.zig',
+              'build.zig.zon',
+              'src/connect/builtin_dsh.zig'
+            ) }}
+          restore-keys: |
+            deps-ci-mutter-
+            deps-
+
+      - run: sh scripts/ci/ci-setup.sh ci-mutter
+      - run: just test::e2e-prepare --sandbox direct
+      - name: Run Mutter CI tests
+        timeout-minutes: 2
+        run: just test::ci tests/ci/test_chat.py tests/ci/test_qr_share.py --sandbox direct

@@ -2,7 +2,14 @@
 
 from subprocess import Popen
 
-from desktop import COMPOSER, Desktop, press, transcript, wait_for
+from common.desktop import (
+    COMPOSER,
+    Desktop,
+    open_workspace,
+    press,
+    transcript,
+    wait_for,
+)
 
 
 def test_builtin_dsh_rejects_message_without_credentials(
@@ -12,9 +19,7 @@ def test_builtin_dsh_rejects_message_without_credentials(
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     assert app.poll() is None
     press(desktop, root, "Use the Built-in dsh web")
-    press(desktop, root, "Choose workspace")
-    press(desktop, root, "workspace")
-    press(desktop, root, "Open")
+    open_workspace(desktop, root)
     composer = COMPOSER
     press(desktop, root, composer, 0xFFE1)  # Focus the composer without typing.
 

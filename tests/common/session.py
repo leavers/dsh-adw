@@ -1,4 +1,6 @@
-"""Build and run the E2E app in the selected private GNOME session."""
+"""Build and run pytest inside the selected sandbox's private D-Bus session."""
+
+from __future__ import annotations
 
 import argparse
 import os
@@ -7,38 +9,21 @@ import sys
 from pathlib import Path
 from tempfile import mkdtemp
 
+_TESTS_DIR = str(Path(__file__).resolve().parents[1])
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
 
-def prepare(versions: list[str]):
-    """Fetch Zig packages and, on a cache miss, install the pinned runtime."""
-    seed = Path(os.environ["HOME"])
-    os.environ["XDG_DATA_HOME"] = str(seed)
-    subprocess.run(["zig", "build", "--fetch=all"], check=True)
-    if not versions:
-        return
-    subprocess.run(["zig", "build", "e2e-runtime"], check=True, timeout=600)
-    runtime = seed / "dsh-adw/runtime"
-    node = [str(runtime / "node/bin/node")]
-    installed = [
-        subprocess.check_output([*node, "--version"], text=True).strip(),
-        subprocess.check_output(
-            [
-                *node,
-                "-p",
-                'require("./dsh/node_modules/@deepseek-ai/dsh/package.json").version',
-            ],
-            cwd=runtime,
-            text=True,
-        ).strip(),
-    ]
-    if installed != versions:
-        raise SystemExit(f"Expected runtime {versions}, got {installed}.")
+from common.dsh_runtime import build_app, prepare_runtime  # noqa: E402
 
 
-def test(args: list[str]):
+def test(args: list[str]) -> None:
     """Run pytest on a private session bus and fresh HOME/XDG directories."""
     home = Path(mkdtemp(prefix="e2e.", dir=os.environ.get("E2E_STATE", "/tmp")))
-    prefix = home / "app"
-    subprocess.run(["zig", "build", "--prefix", str(prefix)], check=True)
+    existing_prefix = os.environ.get("E2E_PREFIX")
+    if existing_prefix and (Path(existing_prefix) / "bin/dsh-adw").is_file():
+        prefix = Path(existing_prefix)
+    else:
+        prefix = build_app(home / "app")
     run = home / "run"
     run.mkdir(mode=0o700)
     # Fresh profiles would let the Shell welcome dialog capture test input.
@@ -58,6 +43,7 @@ def test(args: list[str]):
         GSETTINGS_BACKEND="keyfile",
         GTK_A11Y="atspi",
         ATSPI_DBUS_IMPLEMENTATION="dbus-daemon",
+        GIO_USE_NETWORK_MONITOR="base",
     )
     bus = "dbus-run-session"
     os.execvp(
@@ -75,7 +61,7 @@ def test(args: list[str]):
     )
 
 
-def main():
+def main() -> None:
     """Parse the session command and forward pytest arguments unchanged."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -100,7 +86,7 @@ def main():
         if not shell.startswith(b"50."):
             raise SystemExit("Expected GNOME Shell 50 in the E2E image.")
         os.environ["HOME"] = "/seed"
-    prepare(options.versions)
+    prepare_runtime(options.versions)
 
 
 if __name__ == "__main__":

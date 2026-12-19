@@ -1,0 +1,207 @@
+"""CI test: decode share QR code, connect isolated client, chat with mock LLM."""
+
+from __future__ import annotations
+
+import os
+import re
+import socket
+import subprocess
+from contextlib import ExitStack
+from pathlib import Path
+from time import sleep
+
+from common.a11y import A11Y_BUS, call, do_action, get_a11y, spawn, wait_for, walk_tree
+from common.compositors import DISPLAY
+from common.desktop import COMPOSER, Desktop, Node, launch_app, press
+from common.marks import compositor, requires
+from common.mock_llm import MockLlmServer
+from jeepney.io.blocking import open_dbus_connection
+
+from .helpers import (
+    app_prefix,
+    ci_env,
+    find_node_on,
+    gsettings,
+    joined_transcript,
+    open_builtin_workspace,
+    wait_dsh_app,
+)
+
+pytestmark = [compositor("mutter"), requires("a11y", "input", "capture")]
+
+
+def _displayed_share_url(desktop: Desktop, root: Node) -> str:
+    """Return the `http://...` URL shown inside the Share dialog, if any."""
+    for _, node, role, _ in desktop.tree(root):
+        if role == "label":
+            text = desktop.get(node, "Text.GetText", "ii", 0, -1)
+            if text.startswith("http://"):
+                return text
+    return ""
+
+
+def _qr_bounds(desktop: Desktop, root: Node) -> tuple[int, int]:
+    """Return `(width, height)` of the rendered QR picture once sized."""
+    for _, node, role, _ in desktop.tree(root):
+        if role != "image":
+            continue
+        _, _, width, height = desktop.get(node, "Component.GetExtents", "u", 1)
+        if width >= 290:
+            return int(width), int(height)
+    return 0, 0
+
+
+def _decode_qr(desktop: Desktop, image_path: Path) -> str:
+    """Capture a compositor frame and decode the displayed QR code with `zbarimg`."""
+    desktop.screenshot(image_path)
+    result = subprocess.run(
+        ["zbarimg", "--quiet", "--raw", str(image_path)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def _client_chat_over_qr(desktop: Desktop, client_dir: Path, qr_url: str) -> None:
+    """Launch an isolated client on `qr_url` and chat with the mock LLM."""
+    client_run = client_dir / "run"
+    client_run.mkdir(parents=True, exist_ok=True)
+    client_run.chmod(0o700)
+    bus_addr = f"unix:path={client_run / 'bus'}"
+    client_env = ci_env(
+        client_dir,
+        extra_env={
+            "XDG_RUNTIME_DIR": str(client_run),
+            "DBUS_SESSION_BUS_ADDRESS": bus_addr,
+            # Point directly at the compositor's Wayland socket while keeping D-Bus
+            # isolated from the host app.
+            "WAYLAND_DISPLAY": str(Path(os.environ["XDG_RUNTIME_DIR"]) / DISPLAY),
+        },
+    )
+    for secret in ("DEEPSEEK_BASE_URL", "DEEPSEEK_API_KEY", "DSH_TEST_LAN_HOST"):
+        client_env.pop(secret, None)
+
+    with ExitStack() as stack:
+        spawn(
+            stack,
+            "qr_client_dbus",
+            ["dbus-daemon", "--session", "--nofork", f"--address={bus_addr}"],
+            client_env,
+        )
+        wait_for(lambda: (client_run / "bus").is_socket(), "client session dbus")
+        session = stack.enter_context(open_dbus_connection(bus_addr))
+        (a11y_addr,) = wait_for(
+            lambda: call(session, A11Y_BUS, "GetAddress"), "client a11y bus"
+        )
+        a11y = stack.enter_context(open_dbus_connection(a11y_addr))
+
+        client_proc, _ = spawn(
+            stack,
+            "qr_client",
+            [app_prefix() / "bin/dsh-adw", qr_url],
+            client_env,
+        )
+        client_root = wait_for(lambda: wait_dsh_app(a11y), "client dsh-adw AT-SPI")
+
+        def client_active() -> bool:
+            assert client_proc.poll() is None, "client dsh-adw exited unexpectedly"
+            windows = [
+                node
+                for _, node, role, _ in walk_tree(a11y, client_root)
+                if role == "window"
+            ]
+            if not windows:
+                return False
+            if any(
+                get_a11y(a11y, w, "Accessible.GetState")[0] & (1 << 1) for w in windows
+            ):
+                return True
+            desktop.key(0xFFE1)
+            return any(
+                get_a11y(a11y, w, "Accessible.GetState")[0] & (1 << 1) for w in windows
+            )
+
+        wait_for(client_active, "client window active")
+        composer = wait_for(
+            lambda: find_node_on(a11y, client_root, COMPOSER),
+            "client chat message composer via QR relay",
+        )
+        assert get_a11y(a11y, composer, "Component.GrabFocus")
+        desktop.type_text("hello via qr")
+        wait_for(
+            lambda: do_action(a11y, client_root, "Send message"),
+            "client Send message button",
+        )
+        wait_for(
+            lambda: (
+                "MOCK_REPLY(turns=1,retry=0): hello via qr"
+                in joined_transcript(a11y, client_root)
+            ),
+            "mock LLM reply over QR relay",
+        )
+
+
+def test_qr_share_decode_connect_and_mock_chat(
+    desktop: Desktop, tmp_path: Path
+) -> None:
+    """Decode the QR image via screenshot, connect a fresh client, and chat."""
+    with MockLlmServer() as mock:
+        env = ci_env(
+            tmp_path / "host",
+            extra_env={
+                "DEEPSEEK_BASE_URL": mock.url,
+                "DEEPSEEK_API_KEY": "sk-mock-ci-test",
+                "DSH_TEST_LAN_HOST": "127.0.0.1",
+            },
+            need_runtime=True,
+        )
+        gsettings(
+            env, "set", "io.github.leavers.dsh-adw", "default-mode", "builtin-dsh"
+        )
+        with launch_app(desktop, env, "qr_host"):
+            root = wait_for(desktop.application, "dsh-adw application")
+            open_builtin_workspace(desktop, root)
+
+            desktop.activate("share", object_path="/io/github/leavers/dsh_adw/window/1")
+            wait_for(lambda: desktop.find(root, "Start Sharing"), "the share dialog")
+            press(desktop, root, "Start Sharing", 0x20)
+
+            shown_url = wait_for(
+                lambda: _displayed_share_url(desktop, root), "share URL in dialog"
+            )
+            match = re.fullmatch(
+                r"http://127\.0\.0\.1:(\d+)/\?token=([A-Za-z0-9_-]{22})", shown_url
+            )
+            assert match, f"Unexpected share URL: {shown_url}"
+            port = int(match[1])
+            wait_for(lambda: _qr_bounds(desktop, root)[0] >= 290, "rendered QR picture")
+            # Let the newly drawn QR texture commit before grabbing a PipeWire frame.
+            sleep(0.3)
+
+            decoded_url = wait_for(
+                lambda: _decode_qr(desktop, tmp_path / "share-dialog.png"),
+                "zbarimg QR decode",
+            )
+            assert decoded_url == shown_url
+
+            desktop.key(0xFF1B)
+            wait_for(
+                lambda: not desktop.find(root, "Start Sharing"),
+                "share dialog to close",
+            )
+
+            _client_chat_over_qr(desktop, tmp_path / "client", decoded_url)
+            assert len(mock.state.chat_calls) == 1
+
+            wait_for(desktop.app_active, "host window to regain focus")
+            desktop.activate("share", object_path="/io/github/leavers/dsh_adw/window/1")
+            wait_for(lambda: desktop.find(root, "Start Sharing"), "share dialog reopen")
+            press(desktop, root, "Start Sharing", 0x20)
+            wait_for(
+                lambda: not _displayed_share_url(desktop, root),
+                "share URL to clear when stopped",
+            )
+            with socket.socket() as probe:
+                probe.settimeout(0.5)
+                assert probe.connect_ex(("127.0.0.1", port)) != 0

@@ -2,7 +2,7 @@
 
 from subprocess import Popen
 
-from desktop import Desktop, wait_for
+from common.desktop import Desktop, wait_for
 
 
 def test_pointer_click_opens_the_chat_page(desktop: Desktop, app: Popen[bytes]):
@@ -12,6 +12,10 @@ def test_pointer_click_opens_the_chat_page(desktop: Desktop, app: Popen[bytes]):
     row = wait_for(lambda: desktop.find(root, "Use the Built-in dsh web"), "row")
     desktop.click(row)
     wait_for(
-        lambda: desktop.find(root, "Choose workspace"),
+        lambda: (
+            desktop.find(root, "Choose workspace")
+            or desktop.find(root, "Continue")
+            or desktop.find(root, "Get started")
+        ),
         "the chat page to open after a real click",
     )

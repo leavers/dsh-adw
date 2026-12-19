@@ -3,7 +3,15 @@
 from subprocess import Popen
 from time import sleep
 
-from desktop import BUTTON_RIGHT, COMPOSER, Desktop, Node, press, wait_for
+from common.desktop import (
+    BUTTON_RIGHT,
+    COMPOSER,
+    Desktop,
+    Node,
+    open_workspace,
+    press,
+    wait_for,
+)
 
 MENU_ITEMS = 6
 UNDO = 0
@@ -14,9 +22,7 @@ COPY = 3
 def open_composer(desktop: Desktop, root: Node) -> Node:
     """Type "copy" into a session's composer, with the text selected."""
     press(desktop, root, "Use the Built-in dsh web")
-    press(desktop, root, "Choose workspace")
-    press(desktop, root, "workspace")
-    press(desktop, root, "Open")
+    open_workspace(desktop, root)
     press(desktop, root, COMPOSER, 0xFFE1)
     composer = wait_for(lambda: desktop.find(root, COMPOSER), "the composer")
     type_text(desktop, composer, "copy")

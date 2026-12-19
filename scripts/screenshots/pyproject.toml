@@ -32,7 +32,7 @@ line-width = 88
 enabled = false
 
 [tool.ty.environment]
-extra-paths = ["../../tests/e2e"]
+extra-paths = ["../../tests"]
 
 [tool.uv]
 default-groups = ["dev"]
