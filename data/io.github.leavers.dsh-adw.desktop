@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=dsh-adw
-Comment=dsh-adw
+Comment=Desktop client for the DeepSeek Harness web UI
 Exec=dsh-adw %u
 Icon=io.github.leavers.dsh-adw
 Terminal=false

@@ -17,6 +17,10 @@ py *args:
 dsh-version *args:
     @uv run --locked --project scripts/just -m dsh_just check dsh-version "$@"
 
+# Verify that the latest metainfo release entry matches build.zig.zon.
+metainfo-version *args:
+    @uv run --locked --project scripts/just -m dsh_just check metainfo-version "$@"
+
 # Run Python checks, version checks, Zig build/test, and Flatpak build check.
 static *args:
     @uv run --locked --project scripts/just -m dsh_just check static "$@"

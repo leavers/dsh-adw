@@ -37,7 +37,52 @@
     <display_length compare="ge">768</display_length>
   </requires>
 
+  <branding>
+    <color type="primary" scheme_preference="light">#c8e4fb</color>
+    <color type="primary" scheme_preference="dark">#1a4578</color>
+  </branding>
+
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/leavers/dsh-adw/91c72741231c5d08f03db5f93560834a446215b4/data/images/flathub/01-main-window.webp</image>
+      <caption>DeepSeek Harness workspace inside native tabs</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/leavers/dsh-adw/91c72741231c5d08f03db5f93560834a446215b4/data/images/flathub/02-connect-page.webp</image>
+      <caption>Connect to a local, built-in, or remote dsh web server</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/leavers/dsh-adw/91c72741231c5d08f03db5f93560834a446215b4/data/images/flathub/03-share-qr.webp</image>
+      <caption>Share your session on the local network via QR code</caption>
+    </screenshot>
+  </screenshots>
+
   <releases>
+    <release version="0.0.7" date="2026-12-20">
+      <description>
+        <p>Hardened release verification and packaging checks across distributions and Flatpak.</p>
+      </description>
+    </release>
+    <release version="0.0.6" date="2026-12-20">
+      <description>
+        <p>Recover interrupted dsh web sessions, unify default dsh port selection, and stop owned servers on exit.</p>
+      </description>
+    </release>
+    <release version="0.0.5" date="2026-12-18">
+      <description>
+        <p>Detect host dsh installations across interactive shells and user paths.</p>
+      </description>
+    </release>
+    <release version="0.0.4" date="2026-12-17">
+      <description>
+        <p>Added WebKit permission prompts, notifications, keyboard shortcuts dialog, official right-click menu, and GSettings storage.</p>
+      </description>
+    </release>
+    <release version="0.0.3" date="2026-12-09">
+      <description>
+        <p>Added browser tabs in the header bar, Flatpak packaging, and deb, rpm, and pacman packages.</p>
+      </description>
+    </release>
     <release version="0.0.2" date="2026-12-01"/>
   </releases>
 </component>
