@@ -1,0 +1,111 @@
+name: Release gate
+
+# Full pre-release verification triggered on Release PRs (when build.zig.zon
+# changes `.version`, the PR carries the `release` label, or on manual dispatch).
+# Always reports a single required status check (`Release gate`) so normal PRs
+# pass immediately while Release PRs must pass E2E, Flatpak, ReleaseSafe
+# x86_64/aarch64 packages, install.sh, and the distro smoke matrix.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  detect:
+    name: Detect release PR
+    runs-on: ubuntu-26.04
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check release trigger conditions
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HAS_RELEASE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'release') }}
+        run: |
+          set -eu
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$HAS_RELEASE_LABEL" = "true" ]; then
+            echo "run=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify -q HEAD^2 >/dev/null; then
+            echo "Cannot determine PR merge parent; failing closed to run release gate."
+            echo "run=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base_ver=$(git show HEAD^1:build.zig.zon | sed -n 's/^    \.version = "\(.*\)",$/\1/p')
+          head_ver=$(git show HEAD:build.zig.zon | sed -n 's/^    \.version = "\(.*\)",$/\1/p')
+          if [ -n "$head_ver" ] && [ "$base_ver" != "$head_ver" ]; then
+            echo "Detected version bump: $base_ver -> $head_ver"
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "run=false" >>"$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    name: Release verification
+    needs: detect
+    if: needs.detect.outputs.run == 'true'
+    uses: ./.github/workflows/release-verify.yml
+    with:
+      run_source_gates: true
+      check_tag_version: false
+
+  gate:
+    name: Release gate
+    needs: [detect, verify]
+    if: always()
+    runs-on: ubuntu-26.04
+    env:
+      DETECT: ${{ needs.detect.result }}
+      RUN_GATE: ${{ needs.detect.outputs.run }}
+      VERIFY: ${{ needs.verify.result }}
+    steps:
+      - name: Verify release gate status
+        run: |
+          set -eu
+          if [ "$DETECT" != "success" ]; then
+            echo "release PR detection failed: $DETECT" >&2
+            exit 1
+          fi
+          if [ "$RUN_GATE" != "true" ]; then
+            echo "Not a release PR; Release gate skipped."
+            exit 0
+          fi
+          if [ "$VERIFY" != "success" ]; then
+            echo "release verification did not succeed: $VERIFY" >&2
+            exit 1
+          fi
+
+      - name: Checkout to compute verified tree SHA
+        if: needs.detect.outputs.run == 'true' && needs.verify.result == 'success'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Record verified git tree SHA
+        id: tree
+        if: needs.detect.outputs.run == 'true' && needs.verify.result == 'success'
+        run: |
+          set -eu
+          tree_sha=$(git rev-parse HEAD^{tree})
+          echo "$tree_sha" >verified-tree.txt
+          echo "sha=$tree_sha" >>"$GITHUB_OUTPUT"
+
+      - name: Upload verified tree attestation
+        if: needs.detect.outputs.run == 'true' && needs.verify.result == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: verified-tree-${{ steps.tree.outputs.sha }}
+          path: verified-tree.txt
+          retention-days: 7
+          if-no-files-found: error

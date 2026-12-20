@@ -1,4 +1,4 @@
-FROM registry.fedoraproject.org/fedora:44@sha256:34e4a13a72b22d77fdc6c03f73a0943fa415c1414ab8e03c9a8ed27954c96a87
+FROM registry.fedoraproject.org/fedora:44@sha256:a72f477f7aab1348dfba1ecfee1662f55e7ffe1de50ca48f25d5ea2dd69c06ac
 
 # Set to 1 to download through a mirror in mainland China. The restore in the
 # same layer puts Fedora's own sources back: this image runs on GitHub.
@@ -9,10 +9,12 @@ COPY scripts/ci/cn-mirror.sh /tmp/cn-mirror.sh
 RUN DSH_ADW_CN_MIRROR="$CN_MIRROR" sh /tmp/cn-mirror.sh apply \
     && dnf -y --setopt=install_weak_deps=False install \
         at-spi2-core blueprint-compiler bubblewrap ca-certificates curl dbus-daemon \
-        dbus-tools dejavu-sans-fonts gettext glib2-devel glibc-langpack-en gnome-shell \
-        gtk4-devel libadwaita-devel libatomic libsoup3-devel mesa-dri-drivers mutter-devkit \
-        pipewire pipewire-gstreamer pkgconf-pkg-config python3.15 tar uv webkitgtk6.0-devel \
-        weston wireplumber xz \
+        dbus-tools dejavu-sans-fonts findutils gettext glib-networking glib2-devel \
+        glibc-langpack-en gnome-shell gstreamer1 gstreamer1-plugins-base \
+        gstreamer1-plugins-good gtk4-devel gzip libadwaita-devel libatomic \
+        libsoup3-devel mesa-dri-drivers mutter-devkit pipewire pipewire-gstreamer \
+        pkgconf-pkg-config python3.15 tar uv webkitgtk6.0-devel weston wireplumber \
+        xz zbar zstd \
     && sh /tmp/cn-mirror.sh restore \
     && dnf clean all
 

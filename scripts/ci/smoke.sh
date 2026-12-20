@@ -88,7 +88,8 @@ in_container() {
   tests_root=${SMOKE_TESTS_ROOT:-$(cd "$here/../../tests" && pwd)}
   tests=$tests_root/ci/package
   PYTHONPATH=$prepared/pyfiles:$tests_root dbus-run-session -- \
-    "$prepared/python/current/bin/python3" -m pytest "$tests" \
+    "$prepared/python/current/bin/python3" -m pytest \
+    "$tests/test_install.py" "$tests/test_session.py" \
     --confcutdir="$tests" -q -p no:cacheprovider
 }
 

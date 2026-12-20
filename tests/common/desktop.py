@@ -39,6 +39,7 @@ from .a11y import (
     walk_tree,
 )
 from .compositors import BaseCompositor, GnomeShellCompositor, StartedCompositor
+from .target import AppTarget
 
 SHELL = "org.gnome.Shell"
 SHELL_PROPERTIES: Endpoint = (SHELL, "/org/gnome/Shell", PROPERTIES)
@@ -397,9 +398,10 @@ def launch_app(
     *args: str,
 ) -> Iterator[Popen[bytes]]:
     """Launch `dsh-adw`, wait for focus, assert zero GLib criticals, and save AT-SPI."""
-    prefix = Path(os.environ["E2E_PREFIX"])
+    target = AppTarget.current()
     with ExitStack() as stack:
-        process, log = spawn(stack, name, [prefix / "bin/dsh-adw", *args], env)
+        process, log = spawn(stack, name, target.command(*args, env=env), env)
+        stack.callback(target.stop_instance, process, env)
         try:
             wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
             yield process

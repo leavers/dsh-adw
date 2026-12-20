@@ -14,9 +14,9 @@ from types import FrameType
 
 import pytest
 from common.a11y import spawn, wait_for
-from common.compositors import BaseCompositor, get_compositor
+from common.compositors import get_compositor
 from common.desktop import Desktop, launch_app
-from common.dsh_runtime import SESSION, resolve_host_runtime
+from common.dsh_runtime import SESSION
 from common.marks import (
     DEFAULT_COMPOSITOR,
     DEFAULT_SANDBOX,
@@ -24,6 +24,7 @@ from common.marks import (
     resolve_sandbox,
 )
 from common.sandbox import get_sandbox
+from common.target import AppTarget
 
 _VALUE_OPTIONS = frozenset(
     {
@@ -308,8 +309,6 @@ def app(
     desktop: Desktop, tmp_path: Path, request: pytest.FixtureRequest
 ) -> Iterator[Popen[bytes]]:
     """Launch the real app with new preferences and a read-only E2E runtime."""
-    prefix = Path(os.environ["E2E_PREFIX"])
-    runtime = resolve_host_runtime()
-    env = BaseCompositor.private_environment(tmp_path, prefix, runtime=runtime)
+    env = AppTarget.current().prepare_env(tmp_path, need_runtime=True)
     with launch_app(desktop, env, request.node.name) as process:
         yield process

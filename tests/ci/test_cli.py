@@ -9,6 +9,7 @@ from pathlib import Path
 from common.a11y import wait_for
 from common.desktop import Desktop, launch_app
 from common.marks import compositor
+from common.target import AppTarget
 
 from . import helpers as ci
 
@@ -18,10 +19,14 @@ pytestmark = [compositor("weston")]
 def test_cli_version(tmp_path: Path) -> None:
     """`--version` and `-V` print the semantic version string and exit 0."""
     env = ci.ci_env(tmp_path)
-    binary = str(ci.app_prefix() / "bin/dsh-adw")
+    target = AppTarget.current()
     for flag in ("--version", "-V"):
         result = subprocess.run(
-            [binary, flag], env=env, capture_output=True, text=True, check=True
+            target.command(flag, env=env),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         assert re.fullmatch(r"dsh-adw \d+\.\d+\.\d+\S*", result.stdout.strip())
 
@@ -33,6 +38,7 @@ def test_cli_positional_url_and_new_window(desktop: Desktop, tmp_path: Path) -> 
         "/second": (200, ci.dsh_html("CLI_SECOND")),
     }
     env = ci.ci_env(tmp_path)
+    target = AppTarget.current()
     with (
         ci.start_html_server(routes) as base,
         launch_app(desktop, env, "cli_url", f"{base}/"),
@@ -42,7 +48,7 @@ def test_cli_positional_url_and_new_window(desktop: Desktop, tmp_path: Path) -> 
         assert desktop.count(root, role="window") == 1
 
         subprocess.run(
-            [str(ci.app_prefix() / "bin/dsh-adw"), "--new-window", f"{base}/second"],
+            target.command("--new-window", f"{base}/second", env=env),
             env=env,
             check=True,
         )

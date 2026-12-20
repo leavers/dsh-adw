@@ -75,6 +75,8 @@ class BaseCompositor(ABC):
         )
         if prefix is not None:
             env["GSETTINGS_SCHEMA_DIR"] = str(prefix / "share/glib-2.0/schemas")
+        else:
+            env.pop("GSETTINGS_SCHEMA_DIR", None)
         if extra:
             env.update(extra)
         return env

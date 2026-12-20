@@ -1,0 +1,486 @@
+name: Release verification
+
+# Reusable verification pipeline shared by Release gate (release PRs) and
+# Release (version tags), so both stages test the exact same matrix.
+on:
+  workflow_call:
+    inputs:
+      run_source_gates:
+        description: Run GNOME Shell E2E and Flatpak tests
+        type: boolean
+        default: true
+      check_tag_version:
+        description: Verify build.zig.zon matches GITHUB_REF_NAME
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  # Zig 0.17.1 archives, from the published sha256 digests.
+  ZIG_X86_64: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+  ZIG_AARCH64: a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795
+
+jobs:
+  e2e:
+    name: GNOME Shell E2E
+    if: inputs.run_source_gates
+    runs-on: ubuntu-26.04
+    container: ghcr.io/leavers/dsh-adw-e2e:fedora44
+    timeout-minutes: 30
+    env:
+      DSH_ADW_E2E_CACHE: /root/.cache/dsh-adw/e2e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Identify runner CPU for Zig cache
+        id: cpu
+        run: |
+          slug=$(uname -m)-$(sed -n 's/^model name[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo | head -1 | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//;s/-$//')
+          echo "slug=$slug" >>"$GITHUB_OUTPUT"
+
+      - name: Cache E2E runtime and Zig dependencies
+        uses: actions/cache@v6
+        with:
+          path: /root/.cache/dsh-adw/e2e
+          key: >-
+            e2e-fedora44-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
+              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
+            ) }}
+          restore-keys: e2e-fedora44-${{ steps.cpu.outputs.slug }}-
+
+      - name: Prepare E2E runtime and Zig packages
+        run: /opt/e2e-venv/bin/python -m pytest --e2e-prepare --sandbox direct
+
+      - name: Run full GNOME Shell E2E suite
+        run: /opt/e2e-venv/bin/python -m pytest tests/e2e --sandbox direct
+
+      - name: Upload E2E diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-e2e-diagnostics
+          path: /root/.cache/dsh-adw/e2e/host-x86_64/logs.*
+          if-no-files-found: ignore
+
+  flatpak:
+    name: Flatpak build & full tests
+    if: inputs.run_source_gates
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      DSH_ADW_TARGET: flatpak
+      DSH_ADW_E2E_CACHE: ~/.cache/dsh-adw/e2e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache CI dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+          key: >-
+            deps-flatpak-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', '**/uv.lock'
+            ) }}
+          restore-keys: |
+            deps-flatpak-
+            deps-
+
+      - name: Cache Flatpak runtimes and build downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.local/share/flatpak
+            flatpak/.flatpak-builder/downloads
+          key: >-
+            flatpak-v1-${{ hashFiles(
+              'flatpak/io.github.leavers.dsh-adw.yml'
+            ) }}
+          restore-keys: flatpak-v1-
+
+      - name: Install compositor and Flatpak tooling
+        run: |
+          sh scripts/ci/ci-setup.sh ci-mutter
+          sudo apt-get -o Dpkg::Options::=--force-unsafe-io -y \
+            --no-install-recommends install flatpak flatpak-builder weston
+          # Ubuntu 24.04+ restricts unprivileged userns via AppArmor, which
+          # blocks bwrap inside flatpak-builder and flatpak run.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Configure Flathub and build Flatpak image
+        run: |
+          set -eu
+          flatpak remote-add --user --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo
+          cd flatpak
+          FLATPAK_BINARY=flatpak flatpak-builder \
+            --user --install --force-clean --disable-rofiles-fuse \
+            --install-deps-from=flathub \
+            build-dir io.github.leavers.dsh-adw.yml
+          rm -rf build-dir
+
+      - name: Run Weston and Flatpak-specific tests
+        timeout-minutes: 5
+        run: >-
+          uv run --locked pytest
+          tests/ci/test_cli.py
+          tests/ci/test_connect.py
+          tests/ci/test_prefs.py
+          tests/ci/test_tray.py
+          tests/ci/flatpak/test_flatpak.py
+          -n 0 --sandbox direct
+
+      - name: Run Mutter chat and QR share tests inside Flatpak
+        timeout-minutes: 5
+        run: >-
+          uv run --locked pytest
+          tests/ci/test_chat.py
+          tests/ci/test_qr_share.py
+          -n 0 --sandbox direct
+
+      - name: Upload Flatpak test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-flatpak-diagnostics
+          path: ~/.cache/dsh-adw/e2e/host-x86_64/logs.*
+          if-no-files-found: ignore
+
+  smoke-matrix-plan:
+    name: Plan distro smoke matrix
+    runs-on: ubuntu-26.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build arch x image matrix from smoke-images.jsonl
+        id: plan
+        run: |
+          python3 - <<'PY' >>"$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+
+          entries = [
+              json.loads(line)
+              for line in Path("scripts/ci/smoke-images.jsonl").read_text().splitlines()
+              if line.strip()
+          ]
+          arches = [
+              {"arch": "x86_64", "runner": "ubuntu-26.04"},
+              {"arch": "aarch64", "runner": "ubuntu-26.04-arm"},
+          ]
+          include = [
+              {**arch_info, **entry}
+              for arch_info in arches
+              for entry in entries
+          ]
+          print(f"matrix={json.dumps({'include': include}, separators=(',', ':'))}")
+          PY
+
+  build:
+    name: Build ReleaseSafe (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            arch: x86_64
+          - runner: ubuntu-26.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    # Fedora 43 is the oldest release with the libadwaita 1.8 headers.
+    container: registry.fedoraproject.org/fedora:43
+    steps:
+      - name: Install build dependencies
+        run: >
+          dnf -y --setopt=install_weak_deps=False install
+          binutils blueprint-compiler cpio dpkg gettext git gtk4-devel just
+          libadwaita-devel libsoup3-devel pkgconf-pkg-config rpm-build tar
+          webkitgtk6.0-devel xz zstd
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check the tag matches the manifest
+        if: inputs.check_tag_version
+        run: |
+          set -eu
+          version=$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' build.zig.zon)
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the manifest"
+            echo "::error::build.zig.zon says $version"
+            exit 1
+          fi
+
+      - name: Cache Zig packages
+        uses: actions/cache@v6
+        with:
+          path: |
+            .zig-cache
+            zig-pkg
+          key: zig-release-${{ matrix.arch }}-${{ hashFiles('build.zig', 'build.zig.zon') }}
+          restore-keys: zig-release-${{ matrix.arch }}-
+
+      - name: Install Zig
+        run: |
+          set -eu
+          case "${{ matrix.arch }}" in
+            aarch64) checksum=$ZIG_AARCH64 ;;
+            *) checksum=$ZIG_X86_64 ;;
+          esac
+          name="zig-${{ matrix.arch }}-linux-0.17.1"
+          curl -fsSL --retry 3 -o /tmp/zig.tar.xz \
+            "https://ziglang.org/download/0.17.1/$name.tar.xz"
+          echo "$checksum  /tmp/zig.tar.xz" | sha256sum -c -
+          mkdir -p /opt/zig
+          tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
+          echo /opt/zig >>"$GITHUB_PATH"
+
+      - name: Test (ReleaseSafe)
+        run: zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
+
+      - name: Package and inspect payload
+        # deb and rpm only: a pacman package cannot be installed without the
+        # pacman database, and Arch users build it from the clone.
+        run: just package::check deb rpm --runtime host
+
+      - name: Archive and checksums
+        run: |
+          set -eu
+          archive="dsh-adw-linux-${{ matrix.arch }}.tar.gz"
+          tar czf "$archive" -C zig-out .
+          # install.sh fetches this next to the archive, so it stays per file.
+          sha256sum "$archive" >"$archive.sha256"
+          cp dist/deb/*.deb dist/rpm/*.rpm .
+          sha256sum *.deb *.rpm >"SHA256SUMS-${{ matrix.arch }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dsh-adw-linux-${{ matrix.arch }}
+          path: |
+            dsh-adw-linux-${{ matrix.arch }}.tar.gz*
+            *.deb
+            *.rpm
+            SHA256SUMS-${{ matrix.arch }}
+          if-no-files-found: error
+
+  verify-release:
+    name: Verify ReleaseSafe (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            arch: x86_64
+          - runner: ubuntu-26.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    container: ghcr.io/leavers/dsh-adw-e2e:fedora44
+    timeout-minutes: 25
+    env:
+      DSH_ADW_TARGET: installed
+      DSH_ADW_E2E_CACHE: /root/.cache/dsh-adw/e2e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dsh-adw-linux-${{ matrix.arch }}
+          path: /tmp/release-artifacts
+
+      - name: Verify release checksums
+        run: |
+          set -eu
+          cd /tmp/release-artifacts
+          sha256sum -c "dsh-adw-linux-${{ matrix.arch }}.tar.gz.sha256"
+          sha256sum -c "SHA256SUMS-${{ matrix.arch }}"
+
+      - name: Verify install.sh (tree & xdg install, uninstall, purge)
+        env:
+          DSH_ADW_ARCHIVE_DIR: /tmp/release-artifacts
+        run: >-
+          /opt/e2e-venv/bin/python -m pytest
+          -c /dev/null --noconftest
+          tests/ci/package/test_install_script.py -q
+
+      - name: Install ReleaseSafe RPM
+        run: dnf -y -q install /tmp/release-artifacts/*.rpm
+
+      - name: Cache built-in runtime
+        uses: actions/cache@v6
+        with:
+          path: /root/.cache/dsh-adw/e2e/host-${{ matrix.arch }}/runtime
+          key: >-
+            e2e-runtime-${{ matrix.arch }}-${{ hashFiles(
+              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
+            ) }}
+          restore-keys: e2e-runtime-${{ matrix.arch }}-
+
+      - name: Prepare built-in runtime
+        run: /opt/e2e-venv/bin/python -m pytest --e2e-prepare --sandbox direct
+
+      - name: Run full CI suite against installed ReleaseSafe binary
+        timeout-minutes: 8
+        run: >-
+          /opt/e2e-venv/bin/python -m pytest
+          tests/ci/test_cli.py
+          tests/ci/test_connect.py
+          tests/ci/test_prefs.py
+          tests/ci/test_tray.py
+          tests/ci/test_chat.py
+          tests/ci/test_qr_share.py
+          tests/ci/test_user_dsh.py
+          -n 0 --sandbox direct
+
+      - name: Upload installed ReleaseSafe diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-verify-${{ matrix.arch }}-diagnostics
+          path: /root/.cache/dsh-adw/e2e/host-${{ matrix.arch }}/logs.*
+          if-no-files-found: ignore
+
+  prepare-smoke:
+    name: Prepare smoke caches (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            arch: x86_64
+          - runner: ubuntu-26.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    container: registry.fedoraproject.org/fedora:43
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install zstd
+        run: dnf -y -q install zstd
+
+      - name: Cache smoke environment
+        id: smoke-cache
+        uses: actions/cache@v6
+        with:
+          path: smoke
+          key: >-
+            smoke-${{ matrix.arch }}-${{ hashFiles(
+              'uv.lock', 'scripts/ci/smoke-prepare.sh'
+            ) }}
+
+      - name: Cache built-in runtime
+        id: runtime-cache
+        uses: actions/cache@v6
+        with:
+          path: cache/dsh-adw/runtime
+          key: >-
+            runtime-${{ matrix.arch }}-${{ hashFiles(
+              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
+            ) }}
+
+      - name: Prepare smoke Python environment
+        if: steps.smoke-cache.outputs.cache-hit != 'true'
+        run: |
+          dnf -y -q install uv
+          sh scripts/ci/smoke-prepare.sh "$PWD/smoke"
+
+      - name: Install build tools and Zig for runtime
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          dnf -y -q --setopt=install_weak_deps=False install \
+            blueprint-compiler gettext glib-networking gtk4-devel \
+            libadwaita-devel libsoup3-devel pkgconf-pkg-config tar \
+            webkitgtk6.0-devel xz
+          case "${{ matrix.arch }}" in
+            aarch64) checksum=$ZIG_AARCH64 ;;
+            *) checksum=$ZIG_X86_64 ;;
+          esac
+          name="zig-${{ matrix.arch }}-linux-0.17.1"
+          curl -fsSL --retry 3 -o /tmp/zig.tar.xz \
+            "https://ziglang.org/download/0.17.1/$name.tar.xz"
+          echo "$checksum  /tmp/zig.tar.xz" | sha256sum -c -
+          mkdir -p /opt/zig
+          tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
+          echo /opt/zig >>"$GITHUB_PATH"
+
+      - name: Install the built-in runtime
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        run: |
+          export XDG_DATA_HOME="$PWD/cache"
+          zig build --fetch=all
+          zig build e2e-runtime
+
+  smoke-matrix:
+    name: Distro smoke (${{ matrix.arch }} / ${{ matrix.image }})
+    needs: [smoke-matrix-plan, build, prepare-smoke]
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.smoke-matrix-plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dsh-adw-linux-${{ matrix.arch }}
+          path: /tmp/release-artifacts
+
+      - name: Stage package layout
+        run: |
+          set -eu
+          mkdir -p /pkg/deb /pkg/rpm
+          cp /tmp/release-artifacts/*.deb /pkg/deb/
+          cp /tmp/release-artifacts/*.rpm /pkg/rpm/
+
+      - name: Install zstd for the cache
+        run: |
+          case "${{ matrix.install }}" in
+            apt) apt-get update -qq && apt-get install -y -qq zstd ;;
+            dnf) dnf -y -q install zstd ;;
+          esac
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: smoke
+          key: >-
+            smoke-${{ matrix.arch }}-${{ hashFiles(
+              'uv.lock', 'scripts/ci/smoke-prepare.sh'
+            ) }}
+          fail-on-cache-miss: true
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: cache/dsh-adw/runtime
+          key: >-
+            runtime-${{ matrix.arch }}-${{ hashFiles(
+              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
+            ) }}
+          fail-on-cache-miss: true
+
+      - name: Install the package and run smoke tests
+        run: sh scripts/ci/smoke.sh "${{ matrix.install }}" /pkg
+        env:
+          SMOKE_PREPARED: ${{ github.workspace }}/smoke
+          RUNTIME_CACHE: ${{ github.workspace }}/cache/dsh-adw/runtime

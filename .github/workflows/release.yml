@@ -4,40 +4,26 @@ on:
   push:
     tags:
       - "[0-9]*"
-  # Manual runs build and test the archives without creating a release.
+  # Manual runs build and verify the archives without creating a release.
   workflow_dispatch:
 
 permissions:
-  contents: write
-
-env:
-  # Zig 0.17.1 archives, from the published sha256 digests.
-  ZIG_X86_64: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
-  ZIG_AARCH64: a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795
+  contents: read
+  packages: read
+  actions: read
 
 jobs:
-  build:
-    name: Build ${{ matrix.arch }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-26.04
-            arch: x86_64
-          - runner: ubuntu-26.04-arm
-            arch: aarch64
-    runs-on: ${{ matrix.runner }}
-    # Fedora 43 is the oldest release with the libadwaita 1.8 headers.
-    container: registry.fedoraproject.org/fedora:43
+  verify-origin:
+    name: Check version and Release gate status
+    runs-on: ubuntu-26.04
+    outputs:
+      run_source_gates: ${{ steps.origin.outputs.run_source_gates }}
     steps:
-      - name: Install build dependencies
-        run: >
-          dnf -y --setopt=install_weak_deps=False install
-          binutils blueprint-compiler cpio dpkg gettext git gtk4-devel just
-          libadwaita-devel libsoup3-devel pkgconf-pkg-config rpm-build tar
-          webkitgtk6.0-devel xz
       - uses: actions/checkout@v7
-      - name: Check the tag matches the manifest
+        with:
+          persist-credentials: false
+
+      - name: Validate tag matches build.zig.zon
         if: github.ref_type == 'tag'
         run: |
           set -eu
@@ -47,63 +33,66 @@ jobs:
             echo "::error::build.zig.zon says $version"
             exit 1
           fi
-      - name: Install Zig
+
+      - name: Check whether exact git tree already passed Release gate
+        id: origin
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
           set -eu
-          case "${{ matrix.arch }}" in
-            aarch64) checksum=$ZIG_AARCH64 ;;
-            *) checksum=$ZIG_X86_64 ;;
-          esac
-          name="zig-${{ matrix.arch }}-linux-0.17.1"
-          curl -fsSL --retry 3 -o /tmp/zig.tar.xz \
-            "https://ziglang.org/download/0.17.1/$name.tar.xz"
-          echo "$checksum  /tmp/zig.tar.xz" | sha256sum -c -
-          mkdir -p /opt/zig
-          tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
-          echo /opt/zig >> "$GITHUB_PATH"
-      - name: Test
-        run: zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
-      - name: Package
-        # The same command package-smoke.yml runs, so a release is built the way
-        # the pull request proved. Host runtime: this image has the tools.
-        # deb and rpm only: a pacman package cannot be installed without the
-        # pacman database, and Arch users build it from the clone.
-        run: just package::build deb rpm --runtime host
-      - name: Archive
-        run: |
-          set -eu
-          archive="dsh-adw-linux-${{ matrix.arch }}.tar.gz"
-          tar czf "$archive" -C zig-out .
-          # install.sh fetches this next to the archive, so it stays per file.
-          sha256sum "$archive" > "$archive.sha256"
-          # Copied to the root: the upload takes the deepest directory the
-          # listed paths share, and the release publishes every file flat.
-          # The names carry the architecture, so the two matrix jobs cannot
-          # collide when the release job merges their artifacts.
-          cp dist/deb/*.deb dist/rpm/*.rpm .
-          # Named per arch: both artifacts land in one directory.
-          sha256sum *.deb *.rpm > "SHA256SUMS-${{ matrix.arch }}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dsh-adw-linux-${{ matrix.arch }}
-          path: |
-            dsh-adw-linux-${{ matrix.arch }}.tar.gz*
-            *.deb
-            *.rpm
-            SHA256SUMS-${{ matrix.arch }}
-          if-no-files-found: error
+          # Manual dispatch always runs the full source gates too.
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "run_source_gates=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          head_tree=$(git rev-parse HEAD^{tree})
+          run_source_gates=true
+
+          # Match an unexpired verified-tree-<HEAD^{tree}> attestation produced
+          # by a successful same-repo `release-gate.yml` run on that exact tree.
+          run_ids=$(gh api "repos/$GH_REPO/actions/artifacts?name=verified-tree-$head_tree&per_page=100" \
+            --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' 2>/dev/null || true)
+
+          for run_id in $run_ids; do
+            ok=$(gh api "repos/$GH_REPO/actions/runs/$run_id" \
+              --jq 'if .path == ".github/workflows/release-gate.yml" and .conclusion == "success" and .head_repository.full_name == env.GH_REPO then "yes" else "no" end' \
+              2>/dev/null || echo no)
+            if [ "$ok" = "yes" ]; then
+              echo "Tree $head_tree already passed release-gate.yml (run $run_id); skipping redundant source gates."
+              run_source_gates=false
+              break
+            fi
+          done
+
+          echo "run_source_gates=$run_source_gates" >>"$GITHUB_OUTPUT"
+
+  verify:
+    name: Release verification
+    needs: verify-origin
+    uses: ./.github/workflows/release-verify.yml
+    with:
+      run_source_gates: ${{ needs.verify-origin.outputs.run_source_gates == 'true' }}
+      check_tag_version: ${{ github.ref_type == 'tag' }}
 
   release:
-    name: Publish
-    needs: build
-    # A manual dispatch has no tag, so it stops after building the archives.
+    name: Create Draft Release
+    needs: [verify-origin, verify]
+    # A manual dispatch has no tag, so it stops after verifying the archives.
     if: github.ref_type == 'tag'
+    permissions:
+      contents: write
+      actions: read
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: dsh-adw-linux-*
           merge-multiple: true
-      - name: Create the release
+
+      - name: Create draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -115,6 +104,6 @@ jobs:
             *-alpha* | *-beta* | *-rc*) prerelease=--prerelease ;;
             *) prerelease= ;;
           esac
-          gh release create "$GITHUB_REF_NAME" --generate-notes $prerelease \
+          gh release create "$GITHUB_REF_NAME" --draft --generate-notes $prerelease \
             dsh-adw-linux-*.tar.gz dsh-adw-linux-*.tar.gz.sha256 \
             *.deb *.rpm SHA256SUMS-*
