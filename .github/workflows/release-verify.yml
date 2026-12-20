@@ -111,7 +111,8 @@ jobs:
         run: |
           sh scripts/ci/ci-setup.sh ci-mutter
           sudo apt-get -o Dpkg::Options::=--force-unsafe-io -y \
-            --no-install-recommends install flatpak flatpak-builder weston
+            --no-install-recommends install \
+            debugedit elfutils flatpak flatpak-builder weston
           # Ubuntu 24.04+ restricts unprivileged userns via AppArmor, which
           # blocks bwrap inside flatpak-builder and flatpak run.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -399,7 +400,7 @@ jobs:
       - name: Prepare smoke Python environment
         if: steps.smoke-cache.outputs.cache-hit != 'true'
         run: |
-          dnf -y -q install uv
+          dnf -y -q install git-core uv
           sh scripts/ci/smoke-prepare.sh "$PWD/smoke"
 
       - name: Install build tools and Zig for runtime

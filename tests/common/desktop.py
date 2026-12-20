@@ -73,23 +73,31 @@ def press(desktop: Desktop, root: Node, name: str, key: int = 0xFF0D) -> None:
 def open_workspace(desktop: Desktop, root: Node) -> None:
     """Dismiss any first-run dsh onboarding prompts, then pick `workspace`."""
 
-    def ready() -> bool:
-        """Dismiss Preview Notice / Get started until Choose workspace appears."""
-        if desktop.find(root, "Choose workspace"):
-            return True
+    def dismiss_onboarding() -> bool:
+        """Close Preview Notice / Get started if either modal is visible."""
         if desktop.find(root, "Continue"):
             desktop.do_action(root, "Continue")
-        elif started := desktop.find(root, "Get started"):
-            for _, node, _, label in desktop.tree(started):
-                if label == "Close":
-                    desktop.get(node, "Action.DoAction", "i", 0)
-                    break
+            return True
+        if started := desktop.find(root, "Get started"):
+            desktop.do_action(started, "Close")
+            return True
         return False
+
+    def ready() -> bool:
+        """Dismiss Preview Notice / Get started until Choose workspace appears."""
+        if dismiss_onboarding():
+            return False
+        return desktop.find(root, "Choose workspace") is not None
 
     wait_for(ready, "Choose workspace", timeout=30)
     wait_for(lambda: desktop.do_action(root, "Choose workspace"), "Choose workspace")
     press(desktop, root, "workspace")
     press(desktop, root, "Open")
+    wait_for(
+        lambda: not dismiss_onboarding() and desktop.find(root, COMPOSER) is not None,
+        "workspace composer",
+        timeout=30,
+    )
 
 
 def transcript(desktop: Desktop, root: Node) -> Iterator[str]:
