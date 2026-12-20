@@ -6,6 +6,7 @@ import os
 import re
 import socket
 import subprocess
+import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 from time import sleep
@@ -108,27 +109,34 @@ def _client_chat_over_qr(
 ) -> None:
     """Launch an isolated client on `qr_url` and chat with the mock LLM."""
     target = AppTarget.current()
-    client_run = client_dir / "run"
-    client_run.mkdir(parents=True, exist_ok=True)
-    client_run.chmod(0o700)
-    # Symlink the compositor Wayland socket into client_run so both native and
-    # Flatpak (`--socket=wayland`) reach the shared compositor with private D-Bus.
-    wayland_link = client_run / DISPLAY
-    if not wayland_link.exists() and not wayland_link.is_symlink():
-        wayland_link.symlink_to(Path(os.environ["XDG_RUNTIME_DIR"]) / DISPLAY)
-    bus_addr = f"unix:path={client_run / 'bus'}"
-    client_env = ci_env(
-        client_dir,
-        extra_env={
-            "XDG_RUNTIME_DIR": str(client_run),
-            "DBUS_SESSION_BUS_ADDRESS": bus_addr,
-            "WAYLAND_DISPLAY": DISPLAY,
-        },
-    )
-    for secret in ("DEEPSEEK_BASE_URL", "DEEPSEEK_API_KEY", "DSH_TEST_LAN_HOST"):
-        client_env.pop(secret, None)
-
     with ExitStack() as stack:
+        # Keep XDG_RUNTIME_DIR short under /tmp: Flatpak's p11-kit helper binds
+        # `$XDG_RUNTIME_DIR/.flatpak-helper/pkcs11-flatpak-<pid>`, which would
+        # exceed Linux's 108-byte AF_UNIX sun_path limit inside pytest tmp_path.
+        client_run = Path(
+            stack.enter_context(
+                tempfile.TemporaryDirectory(
+                    prefix="dsh-qr-", dir="/tmp", ignore_cleanup_errors=True
+                )
+            )
+        )
+        client_run.chmod(0o700)
+        # Symlink the compositor Wayland socket into client_run so both native
+        # and Flatpak (`--socket=wayland`) reach the shared compositor with
+        # private D-Bus.
+        (client_run / DISPLAY).symlink_to(Path(os.environ["XDG_RUNTIME_DIR"]) / DISPLAY)
+        bus_addr = f"unix:path={client_run / 'bus'}"
+        client_env = ci_env(
+            client_dir,
+            extra_env={
+                "XDG_RUNTIME_DIR": str(client_run),
+                "DBUS_SESSION_BUS_ADDRESS": bus_addr,
+                "WAYLAND_DISPLAY": DISPLAY,
+            },
+        )
+        for secret in ("DEEPSEEK_BASE_URL", "DEEPSEEK_API_KEY", "DSH_TEST_LAN_HOST"):
+            client_env.pop(secret, None)
+
         spawn(
             stack,
             "qr_client_dbus",
