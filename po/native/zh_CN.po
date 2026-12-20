@@ -15,53 +15,53 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/connect/coordinator.zig:801
+#: src/connect/coordinator.zig:802
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr "这个 dsh web 需要 token。请复制带 ?token= 的完整链接再粘贴到这里。"
 
-#: src/connect/coordinator.zig:802
+#: src/connect/coordinator.zig:803
 msgid "That address is not a dsh web server."
 msgstr "该地址不是 dsh web 服务器。"
 
-#: src/connect/coordinator.zig:803
+#: src/connect/coordinator.zig:804
 msgid "That address could not be reached."
 msgstr "无法连接到该地址。"
 
-#: src/connect/coordinator.zig:804
+#: src/connect/coordinator.zig:805
 msgid "Built-in dsh is still in use. Try again after it stops."
 msgstr "内置 dsh 仍在使用中。请等它停止后重试。"
 
-#: src/connect/coordinator.zig:807
+#: src/connect/coordinator.zig:808
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:808 src/connect/init_page.zig:257
+#: src/connect/coordinator.zig:809 src/connect/init_page.zig:257
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
-#: src/connect/coordinator.zig:809
+#: src/connect/coordinator.zig:810
 msgid "The built-in runtime does not support this processor."
 msgstr "内置运行时暂不支持此处理器。"
 
-#: src/connect/coordinator.zig:810 src/share/dialog.zig:256
+#: src/connect/coordinator.zig:811 src/share/dialog.zig:256
 #: src/update/manager.zig:436
 msgid "No free port available to start."
 msgstr "没有找到空闲端口启动。"
 
-#: src/connect/coordinator.zig:811
+#: src/connect/coordinator.zig:812
 msgid "The dsh web server did not start."
 msgstr "dsh web 服务未能启动。"
 
-#: src/connect/coordinator.zig:812
+#: src/connect/coordinator.zig:813
 msgid "The built-in runtime could not be installed."
 msgstr "内置运行时安装失败。"
 
-#: src/connect/coordinator.zig:813
+#: src/connect/coordinator.zig:814
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "无法读取 ~/.dsh 中的凭据。"
 
-#: src/connect/coordinator.zig:814 src/share/dialog.zig:109
+#: src/connect/coordinator.zig:815 src/share/dialog.zig:109
 #: src/share/dialog.zig:260
 msgid "Not enough memory."
 msgstr "内存不足。"

@@ -482,16 +482,21 @@ pub const WebView = extern struct {
         C.as(self, gobject.Object).notify("banner-dismissed");
     }
 
+    /// Clears the banner dismissal flag and notifies listeners when it was set.
+    fn clearDismissed(self: *Self) void {
+        const data = private(self);
+        if (!data.banner_dismissed) return;
+        data.banner_dismissed = false;
+        C.as(self, gobject.Object).notify("banner-dismissed");
+    }
+
     /// A new binding must update the share target even if the banner stays hidden.
     fn setConnection(self: *Self, state: Connection) void {
         const data = private(self);
         const state_changed = data.connection != state;
         if (data.permissions) |controller| state.revokeScope(controller);
         data.connection = state;
-        if (state_changed and data.banner_dismissed) {
-            data.banner_dismissed = false;
-            C.as(self, gobject.Object).notify("banner-dismissed");
-        }
+        if (state_changed) self.clearDismissed();
         C.as(self, gobject.Object).notify("connection");
     }
 
@@ -804,10 +809,7 @@ pub const WebView = extern struct {
         const state = private(self);
         const load = Load.unpack(parameter.?);
         self.unbind();
-        if (state.banner_dismissed) {
-            state.banner_dismissed = false;
-            C.as(self, gobject.Object).notify("banner-dismissed");
-        }
+        self.clearDismissed();
         if (load.clean[0] == 0) {
             self.setConnection(.online);
             return webkit.webkit_web_view_load_uri(child, load.uri);

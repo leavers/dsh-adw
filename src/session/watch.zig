@@ -48,8 +48,10 @@ pub const Subscription = struct {
     idle: c_uint = 0,
     /// Last confirmed connectivity, also retained during a window transfer.
     state: State = .online,
-    /// True after a Flatpak credential-only recovery so probes continue without listener proof.
+    /// True after a credential-only recovery so probes continue without a live owned child.
     rebound: bool = false,
+    /// True while a credential-only recovery has not been disproved by a foreign response.
+    allow_anon_auth: bool = false,
     /// Registration order for tracking observers across callbacks.
     serial: u64,
 };
@@ -151,6 +153,9 @@ pub fn rejectAddress(uri: []const u8, source: ?coordinator.Source, limit: u64) v
     if (selected) |target| {
         if (rejected(target, uri, source, limit)) clearSelection(target);
     }
+    for (subscriptions.items) |sub| {
+        if (rejected(sub.target, uri, source, limit)) sub.allow_anon_auth = false;
+    }
     while (true) {
         for (subscriptions.items) |sub| {
             if (sub.target.revoked or !rejected(sub.target, uri, source, limit)) continue;
@@ -199,7 +204,7 @@ fn nextObservedState(sub: *Subscription, result: probe.Status) ?State {
     const recovering = sub.state == .offline or sub.state == .unresponsive;
     return switch (result) {
         .healthy => if (recovering and (sub.target.revoked or sub.target.listener.replaced())) null else .online,
-        .auth => if (sub.state == .online and !sub.target.revoked)
+        .auth => if (sub.state == .online and (!sub.target.revoked or sub.allow_anon_auth))
             .online
         else if (recovering)
             null
@@ -223,6 +228,7 @@ fn observed(data: *anyopaque, result: probe.Status, confirmed: bool, limit: u64)
             if (live.serial == id) break;
         } else return;
     }
+    if (result == .foreign) sub.allow_anon_auth = false;
     if (!confirmed) return;
     const state = nextObservedState(sub, result) orelse return sub.notify(sub.context, .verify, null);
     if (sub.state != state or state == .online) publish(sub, state, null);
@@ -234,7 +240,8 @@ pub fn rebind(sub: *Subscription, target: *const Target, state: State) void {
     sub.target.deinit();
     sub.target = copy;
     sub.state = state;
-    sub.rebound = state == .online and owned(sub.target) and coordinator.live(sub.target.source) == null;
+    sub.rebound = state == .online and sub.target.revoked and sub.target.listener.inode == 0;
+    sub.allow_anon_auth = sub.rebound;
 }
 
 /// Updates sharing availability before notifying the observer.
@@ -427,12 +434,22 @@ test "exited owned targets request verification on recovery while revoked online
         try std.testing.expectEqual(@as(u32, 0), cap.calls);
     }
 
-    // Credential-only rebind keeps monitoring even without a live owned child.
+    // Credential-only rebind keeps monitoring and tolerates anonymous 401 while staying revoked.
     var flatpak_target = try Target.init(.user, 1, uri);
     defer flatpak_target.deinit();
     flatpak_target.revoked = true;
     rebind(&sub, &flatpak_target, .online);
-    try std.testing.expect(sub.rebound);
+    try std.testing.expect(sub.rebound and sub.target.revoked);
+    cap = .{};
+    observed(&sub, .auth, true, 0);
+    try std.testing.expectEqual(State.online, cap.last.?);
+    // A foreign probe clears anonymous-401 tolerance while keeping monitoring active.
+    observed(&sub, .foreign, false, 0);
+    try std.testing.expect(sub.rebound and !sub.allow_anon_auth);
+    cap = .{};
+    observed(&sub, .auth, true, 0);
+    try std.testing.expectEqual(State.auth, cap.last.?);
+    rebind(&sub, &flatpak_target, .online);
     cap = .{};
     observed(&sub, .refused, true, 0);
     try std.testing.expectEqual(State.unresponsive, cap.last.?);

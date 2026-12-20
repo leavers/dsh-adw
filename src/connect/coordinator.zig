@@ -324,19 +324,17 @@ fn probeWithSession(uri: [:0]const u8, session: ?[]const u8, limits: probe.Limit
     };
 }
 
-/// Checks a Flatpak loopback target using the mode's credentials file.
-fn verifyFlatpakCredentials(source: Source, uri: [:0]const u8, required_home: ?[]const u8, limits: probe.Limits) Failure!Reverified {
-    if (source == .user or source == .builtin) {
-        const minted = if (source == .builtin) blk: {
-            const path = std.fmt.allocPrintSentinel(allocator, "{s}/.credentials.yaml", .{required_home.?}, 0) catch return error.NoCookie;
-            defer allocator.free(path);
-            break :blk try mintFromPath(uri, path);
-        } else try mintFromDefaultHome(uri);
-        defer minted.deinit(allocator);
-        const pair = std.fmt.allocPrintSentinel(allocator, "{s}={s}", .{ minted.name, minted.value }, 0) catch return error.OutOfMemory;
-        defer allocator.free(pair);
-        try probeWithSession(uri, pair, limits);
-    }
+/// Checks a Flatpak owned target using the mode's credentials file.
+fn verifyFlatpakCredentials(source: Source, uri: [:0]const u8, required_home: []const u8, limits: probe.Limits) Failure!Reverified {
+    const minted = if (source == .builtin) blk: {
+        const path = std.fmt.allocPrintSentinel(allocator, "{s}/.credentials.yaml", .{required_home}, 0) catch return error.NoCookie;
+        defer allocator.free(path);
+        break :blk try mintFromPath(uri, path);
+    } else try mintFromDefaultHome(uri);
+    defer minted.deinit(allocator);
+    const pair = std.fmt.allocPrintSentinel(allocator, "{s}={s}", .{ minted.name, minted.value }, 0) catch return error.OutOfMemory;
+    defer allocator.free(pair);
+    try probeWithSession(uri, pair, limits);
     return .{ .identity_ok = false };
 }
 
@@ -393,7 +391,10 @@ pub fn reverify(
         if (source == .user) user_dsh.freePath(h) else allocator.free(h);
     };
     const required_home: ?[]const u8 = owned_home orelse expected_home;
-    if (user_dsh.flatpak) return verifyFlatpakCredentials(source, uri, required_home, limits);
+    if (user_dsh.flatpak) {
+        if (source == .user or source == .builtin) return verifyFlatpakCredentials(source, uri, required_home.?, limits);
+        return .{ .identity_ok = false };
+    }
     return verifyHomeListener(source, uri, required_home, cancel);
 }
 
