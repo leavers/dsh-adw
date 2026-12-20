@@ -86,8 +86,7 @@ modules:
         ZIG_GLOBAL_CACHE_DIR: /run/build/dsh-adw/zig-cache-global
     build-commands:
       - install -d "$ZIG_GLOBAL_CACHE_DIR/p"
-      - cp gobject-*.tar.gz "$ZIG_GLOBAL_CACHE_DIR/p/"
-      - zig fetch zio-*.tar.gz
+      - cp gobject-*.tar.gz zio-*.tar.gz "$ZIG_GLOBAL_CACHE_DIR/p/"
       - |
         cd source
         zig build \
