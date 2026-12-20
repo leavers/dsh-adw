@@ -27,8 +27,12 @@ pub const Chrome = extern struct {
 
     /// Per-instance private state registered with GType.
     const Private = struct {
-        /// Persistent service status for the selected tab.
-        banner: ?*adw.Banner = null,
+        /// Current connection state mirrored from the selected tab.
+        connection_state: c_uint = 0,
+        /// Whether the selected tab's current banner state was dismissed.
+        banner_dismissed: bool = false,
+        /// Whether the banner is currently revealed.
+        banner_revealed: bool = false,
         /// Toolbar view laying out the header bar and the web view below it.
         toolbar: ?*adw.ToolbarView = null,
         /// Menu button showing the current zoom percentage; resets it.
@@ -63,7 +67,7 @@ pub const Chrome = extern struct {
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{ "toolbar", "banner" };
+    const template_children = [_][:0]const u8{"toolbar"};
 
     /// GObject properties exposed by `Chrome` for Blueprint bindings.
     pub const properties = struct {
@@ -73,6 +77,31 @@ pub const Chrome = extern struct {
             .maximum = @backingInt(Connection.remote),
             .default = 0,
             .accessor = gobject.ext.typedAccessor(Self, c_uint, .{ .setter = &setConnection }),
+        });
+        /// Whether the selected tab dismissed the banner for its current state.
+        pub const @"banner-dismissed" = gobject.ext.defineProperty("banner-dismissed", Self, bool, .{
+            .default = false,
+            .accessor = gobject.ext.typedAccessor(Self, bool, .{ .setter = &setBannerDismissed }),
+        });
+        /// Whether the banner revealer is open.
+        pub const @"banner-revealed" = gobject.ext.defineProperty("banner-revealed", Self, bool, .{
+            .default = false,
+            .accessor = gobject.ext.typedAccessor(Self, bool, .{ .getter = &getBannerRevealed }),
+        });
+        /// Status text bound to the banner label.
+        pub const @"banner-title" = gobject.ext.defineProperty("banner-title", Self, ?[:0]const u8, .{
+            .default = "Disconnected from dsh web",
+            .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getBannerTitle }),
+        });
+        /// Primary action text bound to the banner button.
+        pub const @"banner-button-label" = gobject.ext.defineProperty("banner-button-label", Self, ?[:0]const u8, .{
+            .default = "Reconnect",
+            .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getBannerButtonLabel }),
+        });
+        /// Whether the banner's primary action button accepts clicks.
+        pub const @"banner-button-sensitive" = gobject.ext.defineProperty("banner-button-sensitive", Self, bool, .{
+            .default = true,
+            .accessor = gobject.ext.typedAccessor(Self, bool, .{ .getter = &getBannerButtonSensitive }),
         });
         /// Whether the window is fullscreen.
         pub const fullscreened = C.boolProperty("fullscreened", "fullscreened");
@@ -112,12 +141,18 @@ pub const Chrome = extern struct {
             class.bindTemplateChildPrivate(name, .{});
         }
         class.bindTemplateCallback("on_reconnect", &onReconnect);
+        class.bindTemplateCallback("on_dismiss", &onDismiss);
         class.bindTemplateCallback("on_motion", &onMotion);
         class.bindTemplateCallback("on_enter", &onEnter);
         class.bindTemplateCallback("on_leave", &onLeave);
         class.bindTemplateCallback("on_popover_visible", &onPopoverVisible);
         gobject.ext.registerProperties(class, &.{
             properties.connection,
+            properties.@"banner-dismissed",
+            properties.@"banner-revealed",
+            properties.@"banner-title",
+            properties.@"banner-button-label",
+            properties.@"banner-button-sensitive",
             properties.@"tab-view",
             properties.@"zoom-percent",
             properties.@"zoom-label",
@@ -138,15 +173,51 @@ pub const Chrome = extern struct {
     }
 
     /// Routes the banner action through the current window and selected tab.
-    fn onReconnect(_: *adw.Banner, self: *Self) callconv(.c) void {
+    fn onReconnect(_: *gtk.Button, self: *Self) callconv(.c) void {
         _ = gtk.Widget.activateAction(self.widget(), "win.reconnect", null);
     }
 
-    /// Keep the banner visible in fullscreen and when the header normally hides.
+    /// Hides the banner for the selected tab without altering connection state.
+    fn onDismiss(_: *gtk.Button, self: *Self) callconv(.c) void {
+        _ = gtk.Widget.activateAction(self.widget(), "win.dismiss-banner", null);
+    }
+
+    /// Stores the selected tab's dismissal flag and updates banner visibility.
+    fn setBannerDismissed(self: *Self, dismissed: bool) void {
+        private(self).banner_dismissed = dismissed;
+        self.updateBanner();
+    }
+
+    /// Stores the selected tab's connection state and updates banner content.
     fn setConnection(self: *Self, raw: c_uint) void {
-        const banner = private(self).banner orelse return;
-        const state: Connection = @fromBackingInt(@intCast(raw));
-        const title = switch (state) {
+        private(self).connection_state = raw;
+        self.updateBanner();
+    }
+
+    /// Keep the banner visible in fullscreen and when the header normally hides.
+    fn updateBanner(self: *Self) void {
+        const data = private(self);
+        const state: Connection = @fromBackingInt(@intCast(data.connection_state));
+        const obj = C.as(self, gobject.Object);
+        obj.notify("banner-title");
+        obj.notify("banner-button-label");
+        obj.notify("banner-button-sensitive");
+        const reveal = state != .online and !data.banner_dismissed;
+        if (data.banner_revealed == reveal) return;
+        data.banner_revealed = reveal;
+        obj.notify("banner-revealed");
+        self.applyHeaderMode(data.header_hidden);
+    }
+
+    /// Returns whether the banner is currently shown.
+    fn getBannerRevealed(self: *Self) bool {
+        return private(self).banner_revealed;
+    }
+
+    /// Returns the localized status text for the current connection state.
+    fn getBannerTitle(self: *Self) ?[:0]const u8 {
+        const state: Connection = @fromBackingInt(@intCast(private(self).connection_state));
+        return switch (state) {
             .online, .offline => i18n._("Disconnected from dsh web"),
             .connecting, .authorizing => i18n._("Connecting to dsh web…"),
             .changed => i18n._("This address no longer serves dsh web"),
@@ -157,19 +228,23 @@ pub const Chrome = extern struct {
             .failed, .retry_failed => i18n._("Could not connect to dsh web"),
             .remote => i18n._("Could not load dsh web"),
         };
-        const button = switch (state) {
+    }
+
+    /// Returns the localized label for the banner's primary action button.
+    fn getBannerButtonLabel(self: *Self) ?[:0]const u8 {
+        const state: Connection = @fromBackingInt(@intCast(private(self).connection_state));
+        return switch (state) {
             .auth, .still_unresponsive, .changed => i18n._("Choose Connection"),
             .remote, .challenge => i18n._("Retry"),
             .replaced => i18n._("Reload"),
             else => i18n._("Reconnect"),
         };
-        adw.Banner.setTitle(banner, title);
-        adw.Banner.setButtonLabel(banner, button);
-        gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, banner), @intFromBool(state != .connecting and state != .authorizing));
-        const reveal = @intFromBool(state != .online);
-        if (adw.Banner.getRevealed(banner) == reveal) return;
-        adw.Banner.setRevealed(banner, reveal);
-        self.applyHeaderMode(private(self).header_hidden);
+    }
+
+    /// Disables the primary action while a connection attempt is already running.
+    fn getBannerButtonSensitive(self: *Self) bool {
+        const state: Connection = @fromBackingInt(@intCast(private(self).connection_state));
+        return state != .connecting and state != .authorizing;
     }
 
     /// Auto-hides the header in fullscreen, as Epiphany does.
@@ -191,7 +266,7 @@ pub const Chrome = extern struct {
     /// fullscreen, and by preference otherwise.
     fn autoHide(self: *Self) bool {
         const data = private(self);
-        if (data.banner) |banner| if (adw.Banner.getRevealed(banner) != 0) return false;
+        if (data.banner_revealed) return false;
         return data.header_hidden or data.fullscreened;
     }
 

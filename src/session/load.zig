@@ -29,6 +29,12 @@ pub fn bindingLimit() u64 {
     return last_binding;
 }
 
+/// Reserves a new monotonic handshake identity after a silent rebind.
+pub fn nextBinding() u64 {
+    last_binding += 1;
+    return last_binding;
+}
+
 /// A tab closed before the service changed must also require a fresh handshake.
 pub fn revoke(source: ?coordinator.Source, uri: []const u8, generation: ?u64, limit: u64) void {
     for (closed.items) |*saved| {
@@ -88,7 +94,7 @@ pub const Load = struct {
         defer if (minted) |header| allocator.free(header);
         const scope = if (link.scope) |value| try std.fmt.allocPrintSentinel(allocator, "{s}\n{s}\n{s}", .{ value.origin, value.key, value.label }, 0) else null;
         defer if (scope) |text| allocator.free(text);
-        const external = link.source == .manual or link.source == .attached;
+        const external = link.source == .manual or link.source == .attached or link.listener.inode != 0;
         last_binding += 1;
         return (Load{
             .uri = link.navigation().ptr,

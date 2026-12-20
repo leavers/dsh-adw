@@ -4,16 +4,13 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const auth = @import("../connect/cookie.zig");
 const coordinator = @import("../connect/coordinator.zig");
 const job = @import("../connect/job.zig");
-const probe = @import("../connect/probe.zig");
-const url = @import("../connect/url.zig");
 const watch = @import("../session/watch.zig");
-const permission_store = @import("permission_store.zig");
 const actions = @import("../actions.zig");
 const template = @import("../host/template.zig");
 const webkit = @import("webkit_abi");
+const connection = @import("../session/connection.zig");
 const context_menu = @import("context_menu.zig");
 const menu = @import("menu.zig");
 const zoom = @import("zoom.zig");
@@ -22,142 +19,15 @@ const web_fonts = @import("web_fonts.zig");
 const permissions = @import("permissions.zig");
 const allocator = std.heap.page_allocator;
 
-pub const Load = @import("../session/load.zig").Load;
-
-/// States exposed to the selected tab's connection banner.
-pub const Connection = enum(c_uint) {
-    /// No banner, also used for ordinary pages.
-    online,
-    /// Waiting for the connection worker, which may start a new generation.
-    connecting,
-    /// Waiting for WebKit to store a cookie for one specific generation.
-    authorizing,
-    /// A local service is unreachable or its process exited.
-    offline,
-    /// Another service occupies the address.
-    changed,
-    /// Credentials are required before loading.
-    auth,
-    /// A manual address challenged the anonymous monitor, not the WebKit session.
-    challenge,
-    /// A live owned child failed its liveness probes.
-    unresponsive,
-    /// A manual recheck failed too, so offer the chooser.
-    still_unresponsive,
-    /// A different generation is available for explicit reload.
-    replaced,
-    /// A connection or cookie operation failed.
-    failed,
-    /// A network retry failed. A subsequent healthy probe can dismiss it.
-    retry_failed,
-    /// WebKit failed to load the bound remote document.
-    remote,
-
-    /// A later anonymous success cannot rebind a revoked home.
-    fn revokeScope(self: Connection, controller: *permissions.Controller) void {
-        switch (self) {
-            .offline, .changed, .auth, .challenge, .replaced => controller.setScope("", "", ""),
-            else => {},
-        }
-    }
-
-    /// Both phases prevent another click until the attempt ends.
-    fn busy(self: Connection) bool {
-        return self == .connecting or self == .authorizing;
-    }
-};
-
-/// Adoption publishes a replacement before the requesting job returns its Link.
-fn observedConnection(previous: Connection, status: watch.State) Connection {
-    if (previous.busy() and status != .offline and status != .exited and status != .changed and
-        !(status == .replaced and previous == .authorizing)) return previous;
-    if (status == .online and (previous == .failed or previous == .auth or previous == .changed)) return previous;
-    if (status == .unresponsive and previous == .still_unresponsive) return previous;
-    return switch (status) {
-        .revoked => previous,
-        .online => .online,
-        .offline, .exited => .offline,
-        .changed => .changed,
-        .auth => .auth,
-        .unresponsive => .unresponsive,
-        .replaced, .updated => .replaced,
-    };
-}
-
-/// Use the monitor's loopback and service-path rules for remote failure handling.
-fn isLocal(uri: []const u8) bool {
-    const key = probe.normalize(allocator, uri) catch return false;
-    allocator.free(key);
-    return true;
-}
-
-/// Never navigate a restored tab or a pending cookie to a retired process.
-fn currentGeneration(target: *const coordinator.Target) bool {
-    if (target.source == .manual or target.source == .attached) return true;
-    const live = coordinator.live(target.source) orelse return false;
-    return live.generation == target.generation and std.mem.eql(u8, live.uri, target.uri);
-}
-
-/// Compares normalized origins, including the scheme and effective port.
-fn sameOrigin(clean: []const u8, uri: []const u8) bool {
-    const origin = (permission_store.normalizeOrigin(allocator, clean) catch null) orelse return false;
-    defer allocator.free(origin);
-    const actual = (permission_store.normalizeOrigin(allocator, uri) catch null) orelse return false;
-    defer allocator.free(actual);
-    return std.mem.eql(u8, origin, actual);
-}
-
-/// WebKit already limits load-failed to the main frame. Match the service path too.
-fn offersRetry(clean: []const u8, failing: []const u8, failure: *const glib.Error) bool {
-    if (failure.f_domain == webkit.webkit_policy_error_quark() or failure.f_domain == gio.TlsError.quark() or
-        failure.matches(webkit.webkit_network_error_quark(), webkit.network_cancelled) != 0 or
-        failure.matches(gio.ioErrorQuark(), @backingInt(gio.IOErrorEnum.cancelled)) != 0) return false;
-    if (!sameOrigin(clean, failing)) return false;
-    const target = std.Uri.parse(clean) catch return false;
-    const document = std.Uri.parse(failing) catch return false;
-    return std.mem.eql(u8, target.path.percent_encoded, document.path.percent_encoded);
-}
-
-/// Never copy a launch URL or a cookie into the closed-tab stack.
-fn snapshot(binding: ?*const coordinator.Target, uri: [:0]const u8, scope: ?[:0]const u8) ?*glib.Variant {
-    const target = binding orelse return (Load{ .uri = uri.ptr }).pack();
-    if (!sameOrigin(target.uri, uri)) return (Load{ .uri = uri.ptr }).pack();
-    const route = url.route(allocator, uri) catch return null;
-    defer allocator.free(route);
-    return (Load{
-        .uri = route.ptr,
-        .source = @backingInt(target.source),
-        .generation = target.generation,
-        .binding = target.binding,
-        .listener = target.listener,
-        .revoked = @intFromBool(target.revoked),
-        .clean = target.uri.ptr,
-        .scope = if (target.revoked) "" else switch (target.source) {
-            .manual, .attached => "",
-            .user, .builtin => if (currentGeneration(target)) scope orelse "" else "",
-        },
-    }).pack();
-}
-
-/// WebKit filters cookies by URI, but cookie domains do not distinguish ports.
-fn sessionPair(clean: [:0]const u8, list: ?*glib.List) !?[]u8 {
-    var node = list orelse return null;
-    const parsed = try url.parse(allocator, clean);
-    defer url.deinit(allocator, parsed);
-    const name = try auth.cookieName(allocator, parsed.authority);
-    defer allocator.free(name);
-    const uri = glib.Uri.parse(clean, .{ .encoded_path = true }, null) orelse return error.InvalidUrl;
-    defer uri.unref();
-    while (true) : (node = node.f_next orelse break) {
-        const cookie: *webkit.Cookie = @ptrCast(node.f_data.?);
-        if (!std.mem.eql(u8, name, std.mem.span(webkit.soup_cookie_get_name(cookie)))) continue;
-        if (!cookie.appliesTo(uri)) continue;
-        const value = std.mem.span(webkit.soup_cookie_get_value(cookie));
-        if (value.len == 0 or std.mem.indexOfAny(u8, value, ";\r\n") != null) continue;
-        return try std.fmt.allocPrint(allocator, "{s}={s}", .{ name, value });
-    }
-    return null;
-}
+pub const Load = connection.Load;
+pub const Connection = connection.Connection;
+const observedConnection = connection.observedConnection;
+const isLocal = connection.isLocal;
+const currentGeneration = connection.currentGeneration;
+const sameOrigin = connection.sameOrigin;
+const offersRetry = connection.offersRetry;
+const snapshot = connection.snapshot;
+const sessionPair = connection.sessionPair;
 
 /// Wrapper around `WebKitWebView` exposing navigation actions and title updates.
 pub const WebView = extern struct {
@@ -182,6 +52,12 @@ pub const WebView = extern struct {
         navigated: bool = false,
         /// Status mirrored by the selected tab’s banner.
         connection: Connection = .online,
+        /// Whether the user hid the banner for the current connection state.
+        banner_dismissed: bool = false,
+        /// True while a silent recovery check is in flight for this tab.
+        reverifying: bool = false,
+        /// Previously verified `DSH_HOME` path kept only to validate rebinding.
+        bound_home: ?[:0]u8 = null,
         /// Local status feed while the tab is attached.
         subscription: ?*watch.Subscription = null,
         /// Invalidates old attempts when a page moves or changes identity.
@@ -216,6 +92,10 @@ pub const WebView = extern struct {
         serial: u64,
         /// A second timeout offers a different connection.
         recheck: bool = false,
+        /// Binding snapshot captured before a background recovery check started.
+        binding_limit: u64 = 0,
+        /// Revocation state captured before a background recovery check started.
+        was_revoked: bool = false,
         /// Navigation and permission metadata awaiting a successful cookie write.
         load: ?*glib.Variant = null,
 
@@ -260,6 +140,11 @@ pub const WebView = extern struct {
             .default = 0,
             .accessor = gobject.ext.typedAccessor(Self, c_uint, .{ .getter = &getConnection }),
         });
+        /// Whether the banner is hidden for the current non-online state.
+        pub const @"banner-dismissed" = gobject.ext.defineProperty("banner-dismissed", Self, bool, .{
+            .default = false,
+            .accessor = gobject.ext.typedAccessor(Self, bool, .{ .getter = &getBannerDismissed }),
+        });
     };
 
     /// Registers the title signal and dispose hook.
@@ -271,6 +156,7 @@ pub const WebView = extern struct {
         gobject.ext.registerProperties(class, &.{
             properties.@"zoom-percent",
             properties.connection,
+            properties.@"banner-dismissed",
         });
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
@@ -404,6 +290,7 @@ pub const WebView = extern struct {
         const map = gobject.ext.as(gio.ActionMap, group);
         actions.add(Self, self, map, .{ .name = "snapshot", .callback = &onSnapshot, .parameter_type = "b" });
         actions.add(Self, self, map, .{ .name = "reconnect", .callback = &onReconnect });
+        actions.add(Self, self, map, .{ .name = "dismiss-banner", .callback = &onDismissBanner });
         actions.add(Self, self, map, .{ .name = "select", .callback = &onSelect });
         actions.add(Self, self, map, .{ .name = "attach", .callback = &onAttach });
         actions.add(Self, self, map, .{ .name = "detach", .callback = &onDetach });
@@ -581,11 +468,30 @@ pub const WebView = extern struct {
         return @backingInt(private(self).connection);
     }
 
+    /// Reports whether the user dismissed the banner for the current state.
+    fn getBannerDismissed(self: *Self) bool {
+        return private(self).banner_dismissed;
+    }
+
+    /// Hides the banner UI without changing connection state, permissions, or sharing.
+    fn onDismissBanner(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const state = private(self);
+        if (state.connection == .online or state.banner_dismissed) return;
+        state.banner_dismissed = true;
+        C.as(self, gobject.Object).notify("banner-dismissed");
+    }
+
     /// A new binding must update the share target even if the banner stays hidden.
     fn setConnection(self: *Self, state: Connection) void {
         const data = private(self);
+        const state_changed = data.connection != state;
         if (data.permissions) |controller| state.revokeScope(controller);
         data.connection = state;
+        if (state_changed and data.banner_dismissed) {
+            data.banner_dismissed = false;
+            C.as(self, gobject.Object).notify("banner-dismissed");
+        }
         C.as(self, gobject.Object).notify("connection");
     }
 
@@ -609,6 +515,7 @@ pub const WebView = extern struct {
     fn detach(self: *Self) void {
         const state = private(self);
         state.serial +%= 1;
+        state.reverifying = false;
         if (state.subscription) |sub| watch.unsubscribe(sub);
         state.subscription = null;
         if (state.connection.busy()) state.connection = .failed;
@@ -645,6 +552,8 @@ pub const WebView = extern struct {
         const state = private(self);
         if (state.target) |target| target.deinit();
         state.target = null;
+        if (state.bound_home) |home| allocator.free(home);
+        state.bound_home = null;
         if (state.permissions) |controller| controller.setScope("", "", "");
     }
 
@@ -654,6 +563,10 @@ pub const WebView = extern struct {
         const state = private(self);
         const target = state.target orelse return;
         if (status == .updated and target.source == .builtin) return self.loadVerified(replacement.?.*);
+        if (status == .verify) {
+            if (!state.navigated or state.connection.busy() or state.reverifying) return;
+            return self.startReverify();
+        }
         if (status == .online and !state.navigated) return;
         if (status == .revoked) {
             state.target.?.revoked = true;
@@ -669,6 +582,119 @@ pub const WebView = extern struct {
         if (state.connection == next) return;
         if (state.connection.busy()) state.serial +%= 1;
         self.setConnection(next);
+    }
+
+    /// Starts one silent recovery check using this tab's WebKit session cookie.
+    fn startReverify(self: *Self) void {
+        const state = private(self);
+        const target = state.target orelse return;
+        const child = self.childView() orelse return;
+        const pending = allocator.create(Pending) catch return;
+        pending.* = .{
+            .view = self,
+            .serial = state.serial,
+            .binding_limit = watch.bindingLimit(),
+            .was_revoked = target.revoked,
+        };
+        state.reverifying = true;
+        const session = webkit.webkit_web_view_get_network_session(child);
+        _ = C.as(self, gobject.Object).ref();
+        webkit.webkit_cookie_manager_get_cookies(webkit.webkit_network_session_get_cookie_manager(session), target.uri, null, &onReverifyCookies, pending);
+    }
+
+    /// Finishes an async WebKit cookie query and frees any returned error.
+    fn finishCookies(manager: ?*anyopaque, result: *anyopaque) !?*glib.List {
+        var failure: ?*glib.Error = null;
+        const list = webkit.webkit_cookie_manager_get_cookies_finish(@ptrCast(manager.?), result, &failure);
+        if (failure) |err| {
+            err.free();
+            if (list) |items| glib.List.freeFull(items, @ptrCast(&webkit.soup_cookie_free));
+            return error.CookieFetchFailed;
+        }
+        return list;
+    }
+
+    /// Hands the target's WebKit cookie pair to the background recovery worker.
+    fn onReverifyCookies(manager: ?*anyopaque, result: *anyopaque, data: ?*anyopaque) callconv(.c) void {
+        const pending: *Pending = @ptrCast(@alignCast(data.?));
+        const view = pending.view;
+        defer C.as(view, gobject.Object).unref();
+        const list = finishCookies(manager, result) catch {
+            if (pending.current()) |self| private(self).reverifying = false;
+            return allocator.destroy(pending);
+        };
+        defer if (list) |items| glib.List.freeFull(items, @ptrCast(&webkit.soup_cookie_free));
+        const self = pending.current() orelse return allocator.destroy(pending);
+        const state = private(self);
+        const target = state.target.?;
+        const request = target.clone() catch {
+            state.reverifying = false;
+            return allocator.destroy(pending);
+        };
+        const expected_home: ?[:0]u8 = if (state.bound_home) |home|
+            allocator.dupeSentinel(u8, home, 0) catch {
+                request.deinit();
+                state.reverifying = false;
+                return allocator.destroy(pending);
+            }
+        else
+            null;
+        const session = sessionPair(target.uri, list) catch {
+            request.deinit();
+            if (expected_home) |h| allocator.free(h);
+            state.reverifying = false;
+            return allocator.destroy(pending);
+        };
+        job.reverify(self.widget(), pending, request, expected_home, session, &onReverifyOutcome);
+    }
+
+    /// Silently rebinds on verified recovery without reloading the live document.
+    fn onReverifyOutcome(context: ?*anyopaque, outcome: *const job.ReverifyOutcome) callconv(.c) void {
+        const pending: *Pending = @ptrCast(@alignCast(context.?));
+        defer allocator.destroy(pending);
+        const self = pending.current() orelse return;
+        const state = private(self);
+        state.reverifying = false;
+        const target = &(state.target orelse return);
+        switch (outcome.*) {
+            .verified => |info| {
+                if (target.source == .builtin and watch.isSwitching()) return;
+                if (target.revoked != pending.was_revoked) return;
+                if (info.identity_ok) {
+                    if (info.listener.inode != 0) {
+                        const rebound_external = target.source == .attached or target.listener.inode != 0 or coordinator.live(target.source) == null;
+                        target.listener = info.listener;
+                        target.revoked = false;
+                        if (rebound_external) {
+                            const next_binding = @import("../session/load.zig").nextBinding();
+                            target.binding = next_binding;
+                            if (target.source == .attached or coordinator.live(target.source) == null) target.generation = next_binding;
+                        }
+                    } else if (target.source != .manual) {
+                        target.revoked = true;
+                    }
+                    if (info.scope) |scope| {
+                        if (state.permissions) |controller| controller.setScope(scope.origin, scope.key, scope.label);
+                    }
+                } else {
+                    target.revoked = true;
+                    if (state.permissions) |controller| controller.setScope("", "", "");
+                }
+                if (state.subscription) |sub| watch.rebind(sub, target, .online);
+                self.setConnection(.online);
+            },
+            .failed => |failure| switch (failure) {
+                error.NotDshWeb => {
+                    watch.revoke(target.*, pending.binding_limit);
+                    self.setConnection(.changed);
+                },
+                error.AuthenticationRequired, error.NoCookie => {
+                    if (state.subscription) |sub| sub.state = .auth;
+                    self.setConnection(if (target.source == .manual) .challenge else .auth);
+                },
+                else => {},
+            },
+        }
     }
 
     /// An anonymous challenge says nothing about a manual tab’s WebKit session.
@@ -689,6 +715,7 @@ pub const WebView = extern struct {
         const target = state.target orelse return;
         const pending = allocator.create(Pending) catch return self.setConnection(.failed);
         state.serial +%= 1;
+        state.reverifying = false;
         pending.* = .{ .view = self, .serial = state.serial, .recheck = state.connection == .unresponsive };
         self.setConnection(.connecting);
         if (target.source != .manual) return startRetry(pending, null);
@@ -702,14 +729,11 @@ pub const WebView = extern struct {
         const pending: *Pending = @ptrCast(@alignCast(data.?));
         const view = pending.view;
         defer C.as(view, gobject.Object).unref();
-        var failure: ?*glib.Error = null;
-        const list = webkit.webkit_cookie_manager_get_cookies_finish(@ptrCast(manager.?), result, &failure);
-        defer if (list) |items| glib.List.freeFull(items, @ptrCast(&webkit.soup_cookie_free));
-        if (failure) |err| {
-            err.free();
+        const list = finishCookies(manager, result) catch {
             if (pending.current()) |self| self.setConnection(.failed);
             return allocator.destroy(pending);
-        }
+        };
+        defer if (list) |items| glib.List.freeFull(items, @ptrCast(&webkit.soup_cookie_free));
         startRetry(pending, list);
     }
 
@@ -782,13 +806,19 @@ pub const WebView = extern struct {
     /// Binds only the permission scope supplied for the newly verified target.
     fn navigate(self: *Self, uri: [:0]const u8, scope: []const u8) void {
         const child = self.childView() orelse return;
-        if (private(self).permissions) |controller| {
+        const state = private(self);
+        if (state.bound_home) |home| allocator.free(home);
+        state.bound_home = null;
+        if (state.permissions) |controller| {
             var parts = std.mem.splitScalar(u8, scope, '\n');
             const origin = parts.next() orelse "";
             const key = parts.next() orelse "";
+            if (std.mem.startsWith(u8, key, "dsh-home:") and key.len > "dsh-home:".len) {
+                state.bound_home = allocator.dupeSentinel(u8, key["dsh-home:".len..], 0) catch null;
+            }
             controller.setScope(origin, key, parts.rest());
         }
-        private(self).navigated = true;
+        state.navigated = true;
         self.setConnection(.online);
         webkit.webkit_web_view_load_uri(child, uri);
     }
@@ -949,124 +979,3 @@ pub const WebView = extern struct {
         C.chainDispose(self);
     }
 };
-
-test "restoring a dsh tab keeps its target and route without replaying the launch token" {
-    const target = try coordinator.Target.init(.attached, 17, "https://example.org/dsh/");
-    defer target.deinit();
-    const saved = snapshot(&target, "https://EXAMPLE.org:443/dsh/page?token=secret&tab=2#id", "old home") orelse return error.MissingTab;
-    defer saved.unref();
-    const load = Load.unpack(saved);
-    try std.testing.expectEqualStrings("https://EXAMPLE.org/dsh/page?tab=2#id", std.mem.span(load.uri));
-    try std.testing.expectEqualStrings("https://example.org/dsh/", std.mem.span(load.clean));
-    try std.testing.expectEqualStrings("", std.mem.span(load.set_cookie));
-    try std.testing.expectEqualStrings("", std.mem.span(load.scope));
-    try std.testing.expectEqual(@as(u64, 17), load.generation);
-    try std.testing.expectEqual(@backingInt(coordinator.Source.attached), load.source);
-}
-
-test "unrelated navigation does not inherit the dsh target or permissions" {
-    const target = try coordinator.Target.init(.builtin, 12, "http://127.0.0.1:13080/");
-    defer target.deinit();
-    const saved = snapshot(&target, "http://127.0.0.1:13081/", "http://127.0.0.1:13080\nhome\nlabel").?;
-    defer saved.unref();
-    const load = Load.unpack(saved);
-    try std.testing.expectEqualStrings("", std.mem.span(load.clean));
-    try std.testing.expectEqualStrings("", std.mem.span(load.scope));
-}
-
-test "only a matching document network failure merits remote retry" {
-    const target = "https://example.org/dsh/";
-    const failure = glib.Error.newLiteral(webkit.webkit_network_error_quark(), 300, "transport");
-    defer failure.free();
-    try std.testing.expect(offersRetry(target, "https://example.org/dsh/?token=abc", failure));
-    try std.testing.expect(!offersRetry(target, "https://example.org/other", failure));
-    try std.testing.expect(!offersRetry(target, "https://example.org:444/dsh/", failure));
-    const cancelled = glib.Error.newLiteral(webkit.webkit_network_error_quark(), 302, "cancelled");
-    defer cancelled.free();
-    try std.testing.expect(!offersRetry(target, target, cancelled));
-    const policy = glib.Error.newLiteral(webkit.webkit_policy_error_quark(), 102, "interrupted");
-    defer policy.free();
-    try std.testing.expect(!offersRetry(target, target, policy));
-    const tls = glib.Error.newLiteral(gio.TlsError.quark(), 2, "bad certificate");
-    defer tls.free();
-    try std.testing.expect(!offersRetry(target, target, tls));
-}
-
-test "a changed service cancels pending work but a reconnect can adopt its replacement" {
-    try std.testing.expectEqual(Connection.changed, observedConnection(.authorizing, .changed));
-    try std.testing.expectEqual(Connection.changed, observedConnection(.connecting, .changed));
-    try std.testing.expectEqual(Connection.changed, observedConnection(.changed, .online));
-    try std.testing.expectEqual(Connection.offline, observedConnection(.authorizing, .exited));
-    try std.testing.expectEqual(Connection.replaced, observedConnection(.authorizing, .replaced));
-    try std.testing.expectEqual(Connection.connecting, observedConnection(.connecting, .replaced));
-    try std.testing.expectEqual(Connection.auth, observedConnection(.auth, .online));
-    try std.testing.expectEqual(Connection.online, observedConnection(.offline, .online));
-    try std.testing.expectEqual(Connection.online, observedConnection(.retry_failed, .online));
-    try std.testing.expectEqual(Connection.failed, observedConnection(.failed, .online));
-}
-
-test "external offline revokes home even during authorization and recovery cannot reinstate it" {
-    var controller: permissions.Controller = .{};
-    defer controller.setScope("", "", "");
-    controller.setScope("http://localhost:3080", "dsh-home:/old", "old");
-    try std.testing.expect(controller.scope_key != null);
-    const offline = observedConnection(.authorizing, .offline);
-    offline.revokeScope(&controller);
-    try std.testing.expect(controller.scope_key == null and controller.serializedScope() == null);
-    observedConnection(offline, .online).revokeScope(&controller);
-    try std.testing.expect(controller.scope_key == null);
-}
-
-test "a revoked binding without a listener stays revoked across a tab transfer and restore" {
-    var target = try coordinator.Target.init(.attached, 71, "http://localhost:3080/");
-    defer target.deinit();
-    target.revoked = true;
-    const moved = try target.clone();
-    defer moved.deinit();
-    const saved = snapshot(&moved, moved.uri, null).?;
-    defer saved.unref();
-    try std.testing.expect(Load.unpack(saved).revoked != 0);
-}
-
-test "manual and retired owned snapshots never carry home permissions" {
-    for ([_]coordinator.Source{ .manual, .user, .builtin }) |source| {
-        const target = try coordinator.Target.init(source, 71, "http://localhost:3080/");
-        defer target.deinit();
-        const saved = snapshot(&target, target.uri, "old home").?;
-        defer saved.unref();
-        try std.testing.expectEqualStrings("", std.mem.span(Load.unpack(saved).scope));
-    }
-}
-
-test "Cookie.forOrigin retains path and lifetime and enforces HTTPS even without server Secure" {
-    const target = "https://example.org/dsh/";
-    const cookie = try webkit.Cookie.forOrigin(target, "dsh-auth-x=test; Path=/dsh/; Max-Age=60");
-    defer webkit.soup_cookie_free(cookie);
-    const remaining = webkit.soup_cookie_get_expires(cookie).?.toUnix() - @divTrunc(glib.getRealTime(), 1_000_000);
-    try std.testing.expect(remaining > 0 and remaining <= 60);
-    for ([_][*:0]const u8{ "http://example.org/dsh/", "https://example.org/" }) |other| {
-        const uri = glib.Uri.parse(other, .{}, null).?;
-        defer uri.unref();
-        try std.testing.expectEqual(0, webkit.soup_cookie_applies_to_uri(cookie, uri));
-    }
-    try std.testing.expectEqual(0, webkit.soup_cookie_domain_matches(cookie, "sub.example.org"));
-    try std.testing.expectError(error.NoCookie, webkit.Cookie.forOrigin(target, "dsh-auth-x=test; Domain=other.org"));
-    try std.testing.expectError(error.NoCookie, webkit.Cookie.forOrigin(target, "dsh-auth-x=test; Path=/other"));
-    try std.testing.expectError(error.NoCookie, webkit.Cookie.forOrigin(target, "dsh-auth-x=test; Max-Age=0"));
-}
-
-test "sessionPair selects the exact authority and path and keeps a session cookie transient" {
-    const name = try auth.cookieName(allocator, "https://example.org");
-    defer allocator.free(name);
-    const header = try std.fmt.allocPrintSentinel(allocator, "{s}=valid; Path=/dsh/", .{name}, 0);
-    defer allocator.free(header);
-    const cookie = try webkit.Cookie.forOrigin("https://example.org/dsh/", header);
-    defer webkit.soup_cookie_free(cookie);
-    try std.testing.expect(webkit.soup_cookie_get_expires(cookie) == null);
-    var list: glib.List = .{ .f_data = cookie, .f_next = null, .f_prev = null };
-    const pair = (try sessionPair("https://EXAMPLE.org:443/dsh/", &list)).?;
-    defer allocator.free(pair);
-    try std.testing.expectEqualStrings(header[0 .. name.len + "=valid".len], pair);
-    try std.testing.expect(try sessionPair("https://example.org:444/dsh/", &list) == null);
-    try std.testing.expect(try sessionPair("https://example.org/other", &list) == null);
-}

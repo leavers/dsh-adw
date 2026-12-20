@@ -29,6 +29,8 @@ pub const State = enum {
     replaced,
     /// A built-in update triggered a restart. Bound tabs should reconnect.
     updated,
+    /// A previously offline or exited listener answers again and needs verification.
+    verify,
 };
 const Notify = *const fn (*anyopaque, State, ?*const coordinator.Link) void;
 
@@ -78,9 +80,9 @@ fn sameBinding(a: Target, b: Target) bool {
     return a.binding == b.binding and matches(a, b);
 }
 
-/// Returns whether the coordinator manages the server process.
+/// Returns whether the coordinator manages the server process without listener proof.
 fn owned(t: Target) bool {
-    return t.source == .user or t.source == .builtin;
+    return (t.source == .user or t.source == .builtin) and t.listener.inode == 0;
 }
 
 /// Checks for an exited or replaced child before monitoring its address.
@@ -181,10 +183,34 @@ fn notifyRevoked(source: coordinator.Source, generation: u64, limit: u64) void {
     }
 }
 
+/// Handles probes for an exited owned child until a replacement answers.
+fn observedExited(sub: *Subscription, result: probe.Status) void {
+    if (owned(sub.target) and coordinator.live(sub.target.source) != null) return;
+    if (sub.target.source == .builtin and switching) return;
+    if (result == .healthy or result == .auth) sub.notify(sub.context, .verify, null);
+}
+
+/// Maps a confirmed probe result to the next subscription state, or null when deferring to `verify`.
+fn nextObservedState(sub: *Subscription, result: probe.Status) ?State {
+    return switch (result) {
+        .healthy => .online,
+        .auth => if (sub.state == .online and !sub.target.revoked)
+            .online
+        else if (sub.state == .offline or sub.state == .unresponsive)
+            null
+        else
+            .auth,
+        .foreign => .changed,
+        .offline, .refused => if (owned(sub.target)) .unresponsive else .offline,
+    };
+}
+
 /// Ignores probes after the child retires or a different service answers.
 fn observed(data: *anyopaque, result: probe.Status, confirmed: bool, limit: u64) void {
     const sub: *Subscription = @ptrCast(@alignCast(data));
-    if (initial(sub.target) != .online or sub.state == .changed) return;
+    if (sub.state == .changed or sub.state == .replaced) return;
+    if (sub.state == .exited) return observedExited(sub, result);
+    if (initial(sub.target) != .online) return;
     if (!sub.target.revoked and sub.target.listener.replaced()) {
         const id = sub.serial;
         revoke(sub.target, limit);
@@ -193,13 +219,16 @@ fn observed(data: *anyopaque, result: probe.Status, confirmed: bool, limit: u64)
         } else return;
     }
     if (!confirmed) return;
-    const state: State = switch (result) {
-        .healthy => .online,
-        .auth => if (sub.state == .online and !sub.target.revoked) .online else .auth,
-        .foreign => .changed,
-        .offline, .refused => if (owned(sub.target)) .unresponsive else .offline,
-    };
+    const state = nextObservedState(sub, result) orelse return sub.notify(sub.context, .verify, null);
     if (sub.state != state or state == .online) publish(sub, state, null);
+}
+
+/// Replaces the monitored identity after re-verification while keeping probes active.
+pub fn rebind(sub: *Subscription, target: *const Target, state: State) void {
+    const copy = target.clone() catch return;
+    sub.target.deinit();
+    sub.target = copy;
+    sub.state = state;
 }
 
 /// Updates sharing availability before notifying the observer.
@@ -222,23 +251,40 @@ pub fn switchBuiltin(active: bool) void {
     switching = active;
 }
 
+/// Reports whether the built-in updater is replacing the managed child.
+pub fn isSwitching() bool {
+    return switching;
+}
+
+/// Publishes one child exit or replacement event for a matching subscription.
+fn notifyProcessChange(sub: *Subscription, source: coordinator.Source, started: bool, link: ?*const coordinator.Link) void {
+    if (started) {
+        if (sub.id) |id| monitor.unsubscribe(id);
+        sub.id = null;
+    }
+    const updated = started and switching and source == .builtin;
+    publish(sub, if (!started) .exited else if (updated) .updated else .replaced, if (updated) link else null);
+}
+
+/// Returns the next matching subscription registered before `limit`.
+fn nextAffected(source: coordinator.Source, generation: u64, started: bool, visited: u64, limit: u64) ?*Subscription {
+    for (subscriptions.items) |sub| {
+        if (sub.serial <= visited or sub.serial > limit or sub.target.source != source) continue;
+        if (started == (sub.target.generation == generation)) continue;
+        return sub;
+    }
+    return null;
+}
+
 /// Notifies affected observers in registration order, skipping any added by callbacks.
 pub fn processChanged(source: coordinator.Source, generation: u64, link: ?*const coordinator.Link) void {
     if (monitor.isStopped()) return;
     const started = link != null;
     const limit = serial;
     var visited: u64 = 0;
-    while (true) {
-        for (subscriptions.items) |sub| {
-            if (sub.serial <= visited or sub.serial > limit or sub.target.source != source) continue;
-            if (started == (sub.target.generation == generation)) continue;
-            visited = sub.serial;
-            if (sub.id) |id| monitor.unsubscribe(id);
-            sub.id = null;
-            const updated = started and switching and source == .builtin;
-            publish(sub, if (!started) .exited else if (updated) .updated else .replaced, if (updated) link else null);
-            break;
-        } else break;
+    while (nextAffected(source, generation, started, visited, limit)) |sub| {
+        visited = sub.serial;
+        notifyProcessChange(sub, source, started, link);
     }
 }
 
@@ -296,4 +342,68 @@ pub fn shutdown() void {
     }
     stopShare();
     select(null, false);
+}
+
+/// Captures the latest state delivered to a test subscription.
+const TestCapture = struct {
+    /// Last delivered state.
+    last: ?State = null,
+    /// Number of notifications received.
+    calls: u32 = 0,
+    /// Records a state transition delivered by `watch.observed`.
+    fn notify(ctx: *anyopaque, state: State, _: ?*const coordinator.Link) void {
+        const self: *@This() = @ptrCast(@alignCast(ctx));
+        self.last = state;
+        self.calls += 1;
+    }
+};
+
+test "exited owned targets request verification on recovery while revoked online auth still challenges" {
+    var cap: TestCapture = .{};
+    const uri = "http://127.0.0.1:13091/";
+    var user_target = try Target.init(.user, 1, uri);
+    defer user_target.deinit();
+    var sub = Subscription{ .target = try user_target.clone(), .context = &cap, .notify = TestCapture.notify, .serial = 1, .state = .exited };
+    defer sub.target.deinit();
+
+    observed(&sub, .refused, false, 0);
+    observed(&sub, .refused, true, 0);
+    try std.testing.expectEqual(@as(u32, 0), cap.calls);
+    observed(&sub, .healthy, true, 0);
+    try std.testing.expectEqual(State.verify, cap.last.?);
+    try std.testing.expectEqual(State.exited, sub.state);
+
+    // During a built-in update switch, do not request silent reverify.
+    sub.target.source = .builtin;
+    cap = .{};
+    switchBuiltin(true);
+    defer switchBuiltin(false);
+    observed(&sub, .healthy, true, 0);
+    try std.testing.expectEqual(@as(u32, 0), cap.calls);
+    switchBuiltin(false);
+    observed(&sub, .auth, true, 0);
+    try std.testing.expectEqual(State.verify, cap.last.?);
+
+    // Once rebound with listener proof, owned() becomes false so initial() returns online.
+    sub.target.listener = .{ .pid = 1, .fd = 3, .inode = 42 };
+    try std.testing.expect(!owned(sub.target));
+    try std.testing.expectEqual(State.online, initial(sub.target));
+
+    // Unconfirmed offline is ignored; confirmed offline auth triggers verification.
+    sub.target.source = .attached;
+    sub.target.listener = .{};
+    sub.state = .offline;
+    cap = .{};
+    observed(&sub, .auth, false, 0);
+    try std.testing.expectEqual(@as(u32, 0), cap.calls);
+    observed(&sub, .auth, true, 0);
+    try std.testing.expectEqual(State.verify, cap.last.?);
+    try std.testing.expectEqual(State.offline, sub.state);
+
+    // Online target revoked by foreign probe must challenge immediately on 401.
+    sub.state = .online;
+    sub.target.revoked = true;
+    cap = .{};
+    observed(&sub, .auth, true, 0);
+    try std.testing.expectEqual(State.auth, cap.last.?);
 }

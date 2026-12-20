@@ -291,6 +291,112 @@ pub fn holderCount() usize {
     return holders;
 }
 
+/// Result of re-verifying a listener after an outage or child exit.
+pub const Reverified = struct {
+    /// Verified kernel socket when process discovery confirmed a unique owner.
+    listener: user_dsh.Listener = .{},
+    /// Permission scope matching the verified listener and expected data directory.
+    scope: ?PermissionScope = null,
+    /// True when the listener identity matches the original binding's home (or manual URL).
+    identity_ok: bool = false,
+
+    /// Releases any allocated permission scope strings.
+    pub fn deinit(self: Reverified) void {
+        if (self.scope) |scope| scope.deinit();
+    }
+};
+
+/// Verifies HTTP health, retrying once with the tab's session cookie on 401.
+fn probeWithSession(uri: [:0]const u8, session: ?[]const u8, limits: probe.Limits) Failure!void {
+    return switch (probe.check(allocator, uri, null, limits)) {
+        .healthy => {},
+        .auth => blk: {
+            const cookie_pair = session orelse return error.AuthenticationRequired;
+            break :blk switch (probe.check(allocator, uri, cookie_pair, limits)) {
+                .healthy => {},
+                .auth => return error.AuthenticationRequired,
+                .foreign => return error.NotDshWeb,
+                .offline, .refused => return error.Offline,
+            };
+        },
+        .foreign => error.NotDshWeb,
+        .offline, .refused => error.Offline,
+    };
+}
+
+/// Checks a Flatpak loopback target using the mode's credentials file.
+fn verifyFlatpakCredentials(source: Source, uri: [:0]const u8, required_home: ?[]const u8, limits: probe.Limits) Failure!Reverified {
+    if (source == .user or source == .builtin) {
+        const minted = if (source == .builtin) blk: {
+            const path = std.fmt.allocPrintSentinel(allocator, "{s}/.credentials.yaml", .{required_home.?}, 0) catch return error.NoCookie;
+            defer allocator.free(path);
+            break :blk try mintFromPath(uri, path);
+        } else try mintFromDefaultHome(uri);
+        defer minted.deinit(allocator);
+        const pair = std.fmt.allocPrintSentinel(allocator, "{s}={s}", .{ minted.name, minted.value }, 0) catch return error.OutOfMemory;
+        defer allocator.free(pair);
+        try probeWithSession(uri, pair, limits);
+    }
+    return .{ .identity_ok = false };
+}
+
+/// Confirms the unique listening socket matches the expected `DSH_HOME`.
+fn verifyHomeListener(source: Source, uri: [:0]const u8, required_home: ?[]const u8, cancel: *gio.Cancellable) Failure!Reverified {
+    const endpoint = numericEndpoint(uri) orelse return .{ .identity_ok = false };
+    var listener: user_dsh.Listener = .{};
+    const resolved_home = (user_dsh.dshHomeForLoopback(allocator, endpoint, cancel, &listener) catch null) orelse return .{ .identity_ok = false };
+    defer allocator.free(resolved_home);
+    const expected = required_home orelse return .{ .identity_ok = false };
+    const clean_expected = std.mem.trimEnd(u8, expected, "/");
+    const clean_resolved = std.mem.trimEnd(u8, resolved_home, "/");
+    if (!std.mem.eql(u8, clean_resolved, clean_expected)) return error.NotDshWeb;
+    const scope = if (source == .builtin)
+        builtinScope(uri, clean_resolved)
+    else
+        makeHomeScope(uri, clean_resolved, if (user_dsh.isDefaultHome(clean_resolved)) "dsh" else clean_resolved);
+    return .{ .listener = listener, .scope = scope, .identity_ok = true };
+}
+
+/// Re-checks a tab's address and listener ownership without starting a process.
+pub fn reverify(
+    source: Source,
+    uri: [:0]const u8,
+    expected_home: ?[]const u8,
+    previous_listener: user_dsh.Listener,
+    session: ?[]const u8,
+    cancel: *gio.Cancellable,
+) Failure!Reverified {
+    if (cancel.isCancelled() != 0) return error.Offline;
+    const limits: probe.Limits = .{ .cancel = cancel };
+    try probeWithSession(uri, session, limits);
+    if (cancel.isCancelled() != 0) return error.Offline;
+    if (source == .manual) return .{ .identity_ok = true };
+    if (source == .attached and previous_listener.inode != 0 and !previous_listener.replaced()) {
+        const scope = if (expected_home) |home|
+            makeHomeScope(uri, home, if (user_dsh.isDefaultHome(home)) "dsh" else home)
+        else
+            null;
+        return .{ .listener = previous_listener, .scope = scope, .identity_ok = true };
+    }
+    const owned_home: ?[:0]u8 = switch (source) {
+        .user => user_dsh.defaultHomePath(),
+        .builtin => blk: {
+            const paths = builtin_dsh.runtime(allocator) catch return error.InstallFailed;
+            allocator.free(paths.node);
+            allocator.free(paths.dsh);
+            break :blk paths.home;
+        },
+        .attached => null,
+        .manual => unreachable,
+    };
+    defer if (owned_home) |h| {
+        if (source == .user) user_dsh.freePath(h) else allocator.free(h);
+    };
+    const required_home: ?[]const u8 = owned_home orelse expected_home;
+    if (user_dsh.flatpak) return verifyFlatpakCredentials(source, uri, required_home, limits);
+    return verifyHomeListener(source, uri, required_home, cancel);
+}
+
 /// Only the first request uses the typed URL. WebKit receives the token-free route
 /// and the server's complete Set-Cookie header instead of the launch token.
 pub fn manual(raw: []const u8, cancel: *gio.Cancellable) Failure!Link {
@@ -832,4 +938,52 @@ test "discovery binds and rejects the same normalized probe address" {
     try std.testing.expectEqualStrings(key, link.clean.?);
     try std.testing.expectEqualStrings(key, link.uri);
     try std.testing.expectEqualStrings(key, rejected.?);
+}
+
+/// Active loopback HTTP fixture returned by `startTestServer`.
+const TestServer = struct {
+    /// Listening loopback server socket.
+    listener: std.Io.net.Server,
+    /// Background exchange runner future.
+    fixture: std.Io.Future(@typeInfo(@TypeOf(probe.Exchange.serve)).@"fn".return_type.?),
+    /// Cancellation token passed to coordinator calls.
+    cancel: *gio.Cancellable,
+    /// Formatted loopback root URI.
+    uri: [:0]u8,
+};
+
+/// Serves scripted loopback exchanges while returning the URI and cancellable.
+fn startTestServer(exchanges: []const probe.Exchange, uri_buf: *[32]u8) !TestServer {
+    const io = std.testing.io;
+    const address: std.Io.net.IpAddress = .{ .ip4 = .loopback(0) };
+    var listener = try address.listen(io, .{});
+    const fixture = try io.concurrent(probe.Exchange.serve, .{ &listener, exchanges });
+    const cancel = gio.Cancellable.new();
+    const uri = try std.fmt.bufPrintSentinel(uri_buf, "http://{f}/", .{listener.socket.address}, 0);
+    return .{ .listener = listener, .fixture = fixture, .cancel = cancel, .uri = uri };
+}
+
+test "reverify checks session cookies and rejects foreign replies without spawning" {
+    const io = std.testing.io;
+    var buf: [32]u8 = undefined;
+    var fixture_server = try startTestServer(&.{
+        .{ .request = "GET / HTTP/1.1", .response = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nDeepSeek Harness" },
+        .{ .request = "GET / HTTP/1.1", .response = "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\ndsh web authentication required" },
+        .{ .request = "GET / HTTP/1.1", .response = "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\ndsh web authentication required" },
+        .{ .request = "GET / HTTP/1.1", .header = "Cookie: dsh-auth-x=ok\r\n", .response = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nDeepSeek Harness" },
+        .{ .request = "GET / HTTP/1.1", .response = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nOther App" },
+    }, &buf);
+    defer fixture_server.listener.deinit(io);
+    defer fixture_server.fixture.cancel(io) catch {};
+    defer fixture_server.cancel.unref();
+
+    const open = try reverify(.manual, fixture_server.uri, null, .{}, null, fixture_server.cancel);
+    defer open.deinit();
+    try std.testing.expect(open.identity_ok and open.scope == null);
+    try std.testing.expectError(error.AuthenticationRequired, reverify(.manual, fixture_server.uri, null, .{}, null, fixture_server.cancel));
+    const authed = try reverify(.manual, fixture_server.uri, null, .{}, "dsh-auth-x=ok", fixture_server.cancel);
+    defer authed.deinit();
+    try std.testing.expect(authed.identity_ok);
+    try std.testing.expectError(error.NotDshWeb, reverify(.attached, fixture_server.uri, null, .{}, null, fixture_server.cancel));
+    try fixture_server.fixture.await(io);
 }
