@@ -10,6 +10,7 @@ from common.a11y import APP_OBJ, wait_for
 from common.desktop import Desktop, launch_app
 from common.dsh_runtime import resolve_host_runtime
 from common.marks import compositor, requires
+from common.target import AppTarget
 
 from .helpers import ci_env, gsettings, joined_transcript
 
@@ -77,6 +78,10 @@ def reconnect(desktop: Desktop, home: Path, parent: int) -> None:
 
 @compositor("mutter")
 @requires("a11y")
+@pytest.mark.skipif(
+    AppTarget.current().is_flatpak,
+    reason="host user-dsh CLI is structurally hidden inside the Flatpak sandbox",
+)
 def test_user_dsh_reconnect(
     desktop: Desktop, tmp_path: Path, request: pytest.FixtureRequest
 ) -> None:

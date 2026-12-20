@@ -6,6 +6,7 @@ import os
 import re
 import socket
 import subprocess
+import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 from time import sleep
@@ -15,10 +16,10 @@ from common.compositors import DISPLAY
 from common.desktop import Desktop, Node, launch_app, press
 from common.marks import compositor, requires
 from common.mock_llm import MockLlmServer
+from common.target import AppTarget
 from jeepney.io.blocking import DBusConnection, open_dbus_connection
 
 from .helpers import (
-    app_prefix,
     ci_env,
     find_composer,
     focus_and_send_prompt,
@@ -107,24 +108,35 @@ def _client_chat_over_qr(
     desktop: Desktop, client_dir: Path, qr_url: str, mock: MockLlmServer
 ) -> None:
     """Launch an isolated client on `qr_url` and chat with the mock LLM."""
-    client_run = client_dir / "run"
-    client_run.mkdir(parents=True, exist_ok=True)
-    client_run.chmod(0o700)
-    bus_addr = f"unix:path={client_run / 'bus'}"
-    client_env = ci_env(
-        client_dir,
-        extra_env={
-            "XDG_RUNTIME_DIR": str(client_run),
-            "DBUS_SESSION_BUS_ADDRESS": bus_addr,
-            # Point directly at the compositor's Wayland socket while keeping D-Bus
-            # isolated from the host app.
-            "WAYLAND_DISPLAY": str(Path(os.environ["XDG_RUNTIME_DIR"]) / DISPLAY),
-        },
-    )
-    for secret in ("DEEPSEEK_BASE_URL", "DEEPSEEK_API_KEY", "DSH_TEST_LAN_HOST"):
-        client_env.pop(secret, None)
-
+    target = AppTarget.current()
     with ExitStack() as stack:
+        # Keep XDG_RUNTIME_DIR short under /tmp: Flatpak's p11-kit helper binds
+        # `$XDG_RUNTIME_DIR/.flatpak-helper/pkcs11-flatpak-<pid>`, which would
+        # exceed Linux's 108-byte AF_UNIX sun_path limit inside pytest tmp_path.
+        client_run = Path(
+            stack.enter_context(
+                tempfile.TemporaryDirectory(
+                    prefix="dsh-qr-", dir="/tmp", ignore_cleanup_errors=True
+                )
+            )
+        )
+        client_run.chmod(0o700)
+        # Symlink the compositor Wayland socket into client_run so both native
+        # and Flatpak (`--socket=wayland`) reach the shared compositor with
+        # private D-Bus.
+        (client_run / DISPLAY).symlink_to(Path(os.environ["XDG_RUNTIME_DIR"]) / DISPLAY)
+        bus_addr = f"unix:path={client_run / 'bus'}"
+        client_env = ci_env(
+            client_dir,
+            extra_env={
+                "XDG_RUNTIME_DIR": str(client_run),
+                "DBUS_SESSION_BUS_ADDRESS": bus_addr,
+                "WAYLAND_DISPLAY": DISPLAY,
+            },
+        )
+        for secret in ("DEEPSEEK_BASE_URL", "DEEPSEEK_API_KEY", "DSH_TEST_LAN_HOST"):
+            client_env.pop(secret, None)
+
         spawn(
             stack,
             "qr_client_dbus",
@@ -138,9 +150,10 @@ def _client_chat_over_qr(
         client_proc, _ = spawn(
             stack,
             "qr_client",
-            [app_prefix() / "bin/dsh-adw", qr_url],
+            target.command(qr_url, env=client_env),
             client_env,
         )
+        stack.callback(target.stop_instance, client_proc, client_env)
         client_root = wait_for(lambda: find_app(a11y), "client dsh-adw AT-SPI")
 
         def client_active() -> bool:

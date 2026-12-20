@@ -23,7 +23,7 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 ├── flatpak/              # manifest, npm lock, and generated offline npm sources;
 │                         # see flatpak/AGENTS.md
 ├── .github/
-│   └── workflows/        # release on a version tag, PR checks, package smoke test, packaging image
+│   └── workflows/        # PR checks, package smoke, E2E image, release gate, and tag release
 ├── po/
 │   └── native/           # gettext template and Chinese catalog
 ├── scripts/
@@ -68,8 +68,9 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
   Adwaita or GTK symbols without raising the floor in `README.md` and
   `.github/workflows/package-smoke.yml`.
 - Release archives are built in the Fedora container from
-  `.github/workflows/release.yml`, never on the release runner host, so the
-  binary keeps the glibc floor it reports.
+  `.github/workflows/release-verify.yml` (called by `release-gate.yml` and
+  `release.yml`), never on the release runner host, so the binary keeps the
+  glibc floor it reports.
 - Release builds pin `-Dcpu=baseline` and `-Doptimize=ReleaseSafe`: the runner
   CPU would otherwise leak AVX-512 into the binary, and a Debug build is not
   for users.
@@ -83,9 +84,15 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
   `DSH_ADW_PREFIX`, so they must stay in step with the install paths, and
   they never touch dconf: the settings are the user's.
 - A release tag must match `.version` in `build.zig.zon`, and both change in
-  the same commit. The release workflow fails when they disagree. A tag with
-  `-alpha`, `-beta`, or `-rc` in it publishes a pre-release that does not
-  become `latest`; any other tag, including `-post1`, becomes the latest.
+  the same commit. `release-gate.yml` triggers the full verification pipeline
+  (GNOME Shell E2E, Flatpak build + tests, ReleaseSafe `x86_64`/`aarch64`
+  packages, `install.sh` tests, and distro smoke matrix) on PRs that bump
+  `.version` or carry the `release` label. `release.yml` re-verifies the tag
+  artifacts (skipping E2E/Flatpak only when the exact git tree already passed
+  them on the merged PR) and creates a **Draft** GitHub Release for manual
+  publication. A tag with `-alpha`, `-beta`, or `-rc` publishes a pre-release
+  that does not become `latest`; any other tag, including `-post1`, becomes
+  the latest.
 - Do not edit `README.md` without the user's permission; it is user-facing.
 - The Flatpak image has its own rules: read [flatpak/AGENTS.md](flatpak/AGENTS.md) before changing the manifest, its npm sources, or any code that branches on `-Dflatpak=true`.
 - Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed. The exception is a manual usability check: `just app::run ubuntu` (or `fedora`) opens one window from a throwaway container on the host compositor; see `just app::run --help` for container isolation details.

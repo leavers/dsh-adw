@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 from typing import override
 
 from common import dsh_runtime
+from common.target import FLATPAK_INSTALL_ENV, flatpak_install_dir
 
 from .base import BaseSandbox
 
@@ -52,16 +53,27 @@ class DirectSandbox(BaseSandbox):
             "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS": "1",
             **dsh_runtime.host_zig_env(cache),
         }
-        if existing_prefix := os.environ.get("E2E_PREFIX"):
+        target = os.environ.get("DSH_ADW_TARGET", "").strip()
+        if target in ("", "prefix") and (
+            existing_prefix := os.environ.get("E2E_PREFIX")
+        ):
             env["E2E_PREFIX"] = existing_prefix
+        if target == "flatpak":
+            flatpak_dir = flatpak_install_dir()
+            env[FLATPAK_INSTALL_ENV] = str(flatpak_dir)
+            env["FLATPAK_USER_DIR"] = str(flatpak_dir)
         for key in (
-            "DSH_ADW_E2E_CACHE",
+            "DSH_ADW_TARGET",
+            "DSH_ADW_ARCHIVE_DIR",
+            "DSH_ADW_ARCHIVE_VERSION",
             "ZIG_LOCAL_CACHE_DIR",
             "ZIG_GLOBAL_CACHE_DIR",
             "ZIG_LOCAL_PKG_DIR",
         ):
             if key in os.environ:
                 env[key] = os.environ[key]
+        if raw_cache := os.environ.get("DSH_ADW_E2E_CACHE"):
+            env["DSH_ADW_E2E_CACHE"] = str(Path(raw_cache).expanduser())
 
         session_py = str(dsh_runtime.ROOT / "tests/common/session.py")
         with TemporaryDirectory(

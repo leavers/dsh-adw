@@ -19,32 +19,39 @@ from common.dsh_runtime import build_app, prepare_runtime  # noqa: E402
 def test(args: list[str]) -> None:
     """Run pytest on a private session bus and fresh HOME/XDG directories."""
     home = Path(mkdtemp(prefix="e2e.", dir=os.environ.get("E2E_STATE", "/tmp")))
-    existing_prefix = os.environ.get("E2E_PREFIX")
-    if existing_prefix and (Path(existing_prefix) / "bin/dsh-adw").is_file():
-        prefix = Path(existing_prefix)
-    else:
-        prefix = build_app(home / "app")
+    target = os.environ.get("DSH_ADW_TARGET", "prefix").strip() or "prefix"
+    prefix: Path | None = None
+    if target == "prefix":
+        existing_prefix = os.environ.get("E2E_PREFIX")
+        if existing_prefix and (Path(existing_prefix) / "bin/dsh-adw").is_file():
+            prefix = Path(existing_prefix)
+        else:
+            prefix = build_app(home / "app")
     run = home / "run"
     run.mkdir(mode=0o700)
     # Fresh profiles would let the Shell welcome dialog capture test input.
     settings = home / "config/glib-2.0/settings/keyfile"
     settings.parent.mkdir(parents=True)
     settings.write_text("[org/gnome/shell]\nwelcome-dialog-last-shown-version='40.0'\n")
-    os.environ.update(
-        DSH_ADW_E2E_SESSION="1",
-        E2E_PREFIX=str(prefix),
-        DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={run / 'system-bus'}",
-        HOME=str(home),
-        XDG_RUNTIME_DIR=str(home / "run"),
-        XDG_CONFIG_HOME=str(home / "config"),
-        XDG_DATA_HOME=str(home / "data"),
-        XDG_CACHE_HOME=str(home / "cache"),
-        GDK_BACKEND="wayland",
-        GSETTINGS_BACKEND="keyfile",
-        GTK_A11Y="atspi",
-        ATSPI_DBUS_IMPLEMENTATION="dbus-daemon",
-        GIO_USE_NETWORK_MONITOR="base",
-    )
+    env_updates = {
+        "DSH_ADW_E2E_SESSION": "1",
+        "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={run / 'system-bus'}",
+        "HOME": str(home),
+        "XDG_RUNTIME_DIR": str(home / "run"),
+        "XDG_CONFIG_HOME": str(home / "config"),
+        "XDG_DATA_HOME": str(home / "data"),
+        "XDG_CACHE_HOME": str(home / "cache"),
+        "GDK_BACKEND": "wayland",
+        "GSETTINGS_BACKEND": "keyfile",
+        "GTK_A11Y": "atspi",
+        "ATSPI_DBUS_IMPLEMENTATION": "dbus-daemon",
+        "GIO_USE_NETWORK_MONITOR": "base",
+    }
+    if prefix is not None:
+        env_updates["E2E_PREFIX"] = str(prefix)
+    else:
+        os.environ.pop("E2E_PREFIX", None)
+    os.environ.update(env_updates)
     bus = "dbus-run-session"
     os.execvp(
         bus,

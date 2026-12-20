@@ -39,6 +39,9 @@ Requires: glib-networking
 Requires: ca-certificates
 # The node tarball is .tar.xz, unpacked with tar -xJf.
 Requires: xz
+# Official aarch64 Node.js binaries link libatomic.so.1, which Fedora does not
+# pull in through the GTK/WebKit stack when weak dependencies are disabled.
+Requires: libatomic
 Requires: hicolor-icon-theme
 Requires: desktop-file-utils
 # strip and brp-strip would rewrite the binary that was just built, and the

@@ -86,7 +86,7 @@ modules:
         ZIG_GLOBAL_CACHE_DIR: /run/build/dsh-adw/zig-cache-global
     build-commands:
       - install -d "$ZIG_GLOBAL_CACHE_DIR/p"
-      - cp gobject-*.tar.gz "$ZIG_GLOBAL_CACHE_DIR/p/"
+      - cp gobject-*.tar.gz zio-*.tar.gz "$ZIG_GLOBAL_CACHE_DIR/p/"
       - |
         cd source
         zig build \
@@ -104,8 +104,8 @@ modules:
           - zig-out
           - zig-pkg
           - flatpak
-      # zig fetch cannot stay offline, so hand it the cached tarball instead:
-      # the file name is the hash `build.zig.zon` names.
+      # zig fetch cannot reach the network during a Flatpak build, so hand it
+      # the cached tarballs instead: the file names match `build.zig.zon`.
       - type: file
         url: "https://github.com/ghostty-org/zig-gobject/releases/download/\
           0.11.0-zig-0.17.0-2026-10-02-38-1/ghostty-gobject-0.11.0-zig-\
@@ -113,3 +113,9 @@ modules:
         sha256: 9e25b13b759c506aca8c09640146c904499b53cda181db120d2f93bfd2209afc
         dest-filename: >-
           gobject-0.3.2-Skun7LuIogBbEh-6WrLeEzMaRCnOMB3eOf__RaPYSMCZ.tar.gz
+      - type: file
+        url: >-
+          https://github.com/lalinsky/zio/archive/c0a6b5877c9bbc71d2d2c0b3374ce7fa61a4ec12.tar.gz
+        sha256: 7400cf46598434fc38e1508a4afde8898ad7f41e008238be43dfad371da12b43
+        dest-filename: >-
+          zio-0.20.1-xHbVVI0wLwDgE2dXWDCWH0UfCQYEhnBYHs1Td12oAGeR.tar.gz

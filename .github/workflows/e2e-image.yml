@@ -1,0 +1,76 @@
+name: E2E image
+
+# Full GNOME Shell 50 E2E image (Fedora 44 + Zig 0.17.1 + Python 3.15 venv +
+# Mutter/Weston/zbar). Rebuilt natively for amd64 and arm64 only when the
+# container inputs change, or on demand, then published as a multi-arch manifest.
+#
+# Restrict automatic pushes to `main` so unreviewed branches cannot overwrite
+# or race on the shared `:fedora44` tag consumed by `Release gate`.
+on:
+  push:
+    branches: [main]
+    paths:
+      - tests/common/sandbox/Dockerfile
+      - pyproject.toml
+      - uv.lock
+      - scripts/ci/cn-mirror.sh
+      - .github/workflows/e2e-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: e2e-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build fedora44 (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            arch: amd64
+          - runner: ubuntu-26.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build and push arch image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+          image="ghcr.io/$owner/dsh-adw-e2e:fedora44-$ARCH"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker build -f tests/common/sandbox/Dockerfile -t "$image" .
+          docker push "$image" || { sleep 5; docker push "$image"; }
+
+  manifest:
+    name: Publish fedora44 manifest
+    needs: build
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Create and push multi-arch manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -eu
+          owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+          base="ghcr.io/$owner/dsh-adw-e2e:fedora44"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker buildx imagetools create -t "$base" \
+            "$base-amd64" \
+            "$base-arm64"

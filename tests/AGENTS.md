@@ -9,15 +9,16 @@
   - `sandbox/`: `podman` (default), `bwrap`, and `direct` (used by PR CI and unnested host runs).
   - `marks.py`: `@compositor(...)`, `@sandbox(...)`, and `@requires(...)` decorators (`CLI > decorator > podman + gnome-shell`).
   - `app_state.py` for relaunching with saved preferences and checking settings across domains.
-  - `a11y.py`, `desktop.py`, `dsh_runtime.py`, `mock_llm.py`, and `session.py`.
+  - `a11y.py`, `desktop.py`, `dsh_runtime.py`, `mock_llm.py`, `session.py`, and `target.py` (`AppTarget`: `prefix`, `installed`, `flatpak` via `DSH_ADW_TARGET`).
 
 ## 2. Fast PR CI Suite (`tests/ci/`)
 
-- Run `just test::ci` (`--sandbox direct` locally if nested namespaces are unavailable).
+- Run `just test::ci` (`--sandbox direct` locally if nested namespaces are unavailable). Set `DSH_ADW_TARGET=installed` or `flatpak` to run the same suite against a system package or installed Flatpak instead of `zig-out/`.
 - `test_cli.py`, `test_connect.py`, `test_prefs.py`, and `test_tray.py` target `@compositor("weston")` and drive GTK/WebKit via AT-SPI and `org.gtk.Actions`.
-- `test_user_dsh.py` runs the cached real CLI as a user command under a temporary HOME, kills the app's child, then uses the original tab to open a workspace created during the outage. Its dedicated Mutter step has a one-minute limit after cache preparation and app installation. Direct mode needs a clean runner because the app discovers an existing default `dsh web` before launching the command. Use `--sandbox bwrap` on a workstation with a running service.
+- `test_user_dsh.py` runs the cached real CLI as a user command under a temporary HOME, kills the app's child, then uses the original tab to open a workspace created during the outage. Its dedicated Mutter step has a one-minute limit after cache preparation and app installation. Direct mode needs a clean runner because the app discovers an existing default `dsh web` before launching the command. Use `--sandbox bwrap` on a workstation with a running service. Skipped under `DSH_ADW_TARGET=flatpak` (no host CLI in sandbox).
 - `test_chat.py` and `test_qr_share.py` target `@compositor("mutter")` (`@requires("a11y", "input")` / `"capture"`) and drive built-in `dsh` against `MockLlmServer` (`DEEPSEEK_BASE_URL` / `DEEPSEEK_API_KEY`).
-- `package/` holds the installed-package smoke tests (`test_install.py` and `test_session.py`), excluded from default `just test::ci` runs and invoked inside each distribution container by `scripts/ci/smoke.sh` (`--confcutdir` skips `tests/conftest.py` so tests run against system-installed binaries and schemas).
+- `package/` holds installed-package smoke tests (`test_install.py` and `test_session.py`, invoked inside each distribution container by `scripts/ci/smoke.sh` with `--confcutdir`) plus `test_install_script.py` (verifies `scripts/install.sh` `tree`/`xdg` install, `--uninstall`, and `--purge` against a release archive directory). Excluded from default `just test::ci` runs.
+- `flatpak/` holds Flatpak-specific verification (`test_flatpak.py`: bundled runtime versions, offline `builtin-dsh` startup, and sandboxed `~/.dsh` `user-dsh` integration). Excluded from default `just test::ci` runs.
 
 ## 3. GNOME E2E (`tests/e2e/`)
 

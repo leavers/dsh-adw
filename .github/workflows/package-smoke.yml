@@ -1,9 +1,11 @@
 name: Package smoke
 
 on:
-  # Only PRs: a branch without one does not need the minutes, and the push to
-  # main repeats what the merged PR already proved.
   pull_request:
+  # Every merge to main runs the full package matrix even when a PR skipped it
+  # because it did not touch packaging or runtime boundaries.
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -13,14 +15,56 @@ permissions:
   packages: read
 
 jobs:
+  changes:
+    name: Detect packaging changes
+    runs-on: ubuntu-26.04
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+      images: ${{ steps.matrix.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PRs check out the merge commit (HEAD^1 = base, HEAD^2 = head).
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check packaging and runtime paths
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -eu
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "run=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify -q HEAD^2 >/dev/null; then
+            echo "run=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          run=false
+          if git diff --name-only HEAD^1 HEAD | grep -Eq '^((build\.zig(\.zon)?|pyproject\.toml|uv\.lock|scripts/install\.sh|scripts/just/package\.just|src/connect/builtin_dsh\.zig|\.github/workflows/package-smoke\.yml)$|(data|po|scripts/ci|scripts/just/package|tests/ci/package|tests/common)/)'; then
+            run=true
+          fi
+          echo "run=$run" >>"$GITHUB_OUTPUT"
+
+      # A matrix entry per image, read from the file a local run uses too, so
+      # the two lists cannot drift. Each line is already one entry.
+      - name: Read the image list
+        id: matrix
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          printf 'images={"include":[%s]}\n' \
+            "$(paste -sd, scripts/ci/smoke-images.jsonl)" >>"$GITHUB_OUTPUT"
+
   package:
     name: Build and inspect the packages
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     # The image carries Zig, dpkg, and rpmbuild: scripts/ci/fedora.Dockerfile,
     # rebuilt by ci-image.yml.
     runs-on: ubuntu-26.04
     container: ghcr.io/leavers/dsh-adw-packaging:fedora43
-    outputs:
-      images: ${{ steps.matrix.outputs.images }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,20 +97,13 @@ jobs:
           path: dist/rpm
           if-no-files-found: error
 
-      # A matrix entry per image, read from the file a local run uses too, so
-      # the two lists cannot drift. Each line is already one entry.
-      - name: Read the image list
-        id: matrix
-        run: |
-          printf 'images={"include":[%s]}\n' \
-            "$(paste -sd, scripts/ci/smoke-images.jsonl)" >>"$GITHUB_OUTPUT"
-
   # The interpreter, the test dependencies, and the built-in runtime are the
-  # same for every image, so they are prepared once and restored by each smoke
-  # job instead of downloaded four times.
+  # same for every image, so they are prepared in parallel with `package` and
+  # restored from cache on warm runs instead of rebuilt every time.
   prepare:
     name: Prepare the shared caches
-    needs: package
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-26.04
     container: ghcr.io/leavers/dsh-adw-packaging:fedora43
     steps:
@@ -74,10 +111,38 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Cache smoke environment
+        id: smoke-cache
+        uses: actions/cache@v6
+        with:
+          path: smoke
+          # Must match the smoke job's restore key, script included.
+          key: >-
+            smoke-x86_64-${{ hashFiles(
+              'uv.lock', 'scripts/ci/smoke-prepare.sh'
+            ) }}
+
+      - name: Cache built-in runtime
+        id: runtime-cache
+        uses: actions/cache@v6
+        with:
+          path: cache/dsh-adw/runtime
+          # Same files as the smoke job's restore key, builtin_dsh.zig included.
+          key: >-
+            runtime-x86_64-${{ hashFiles(
+              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
+            ) }}
+
       - name: Install uv
+        if: steps.smoke-cache.outputs.cache-hit != 'true'
         run: dnf -y -q install uv
 
+      - name: Prepare the test environment
+        if: steps.smoke-cache.outputs.cache-hit != 'true'
+        run: sh scripts/ci/smoke-prepare.sh "$PWD/smoke"
+
       - name: Cache Zig
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -86,41 +151,23 @@ jobs:
           key: zig-${{ hashFiles('build.zig', 'build.zig.zon') }}
           restore-keys: zig-
 
-      - name: Prepare the test environment
-        run: sh scripts/ci/smoke-prepare.sh "$PWD/smoke"
-
       - name: Install the built-in runtime
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: |
           export XDG_DATA_HOME="$PWD/cache"
           zig build --fetch=all
           zig build e2e-runtime
 
-      - uses: actions/cache/save@v6
-        with:
-          path: smoke
-          # Must match the smoke job's restore key, script included.
-          key: >-
-            smoke-${{ hashFiles(
-              'uv.lock', 'scripts/ci/smoke-prepare.sh'
-            ) }}
-      - uses: actions/cache/save@v6
-        with:
-          path: cache/dsh-adw/runtime
-          # Same files as the smoke job's restore key, builtin_dsh.zig included.
-          key: >-
-            runtime-${{ hashFiles(
-              'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
-            ) }}
-
   smoke:
     name: Install and start the package
-    needs: [package, prepare]
+    needs: [changes, package, prepare]
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-26.04
     container: ${{ matrix.image }}
     # One image failing must not hide the others: the matrix is the point.
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.package.outputs.images) }}
+      matrix: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -150,14 +197,14 @@ jobs:
           path: smoke
           # The prepare script is what fills this, so it belongs in the key: a
           # changed script with an unchanged key would test the old environment.
-          key: smoke-${{ hashFiles('uv.lock', 'scripts/ci/smoke-prepare.sh') }}
+          key: smoke-x86_64-${{ hashFiles('uv.lock', 'scripts/ci/smoke-prepare.sh') }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@v6
         with:
           path: cache/dsh-adw/runtime
           # builtin_dsh.zig holds the node and dsh versions the runtime is.
           key: >-
-            runtime-${{ hashFiles(
+            runtime-x86_64-${{ hashFiles(
               'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
             ) }}
           fail-on-cache-miss: true
@@ -171,20 +218,31 @@ jobs:
           RUNTIME_CACHE: ${{ github.workspace }}/cache/dsh-adw/runtime
 
   # One context to require: the matrix names change with smoke-images.jsonl, so
-  # requiring those six directly would strand a pull request on the first
-  # image edit. This fails unless every job above succeeded.
+  # requiring those directly would strand a pull request on the first image edit.
+  # Passes when PR changes skip package smoke, and fails if any active job fails.
   all:
     name: All packages
-    needs: [package, prepare, smoke]
+    needs: [changes, package, prepare, smoke]
     if: always()
     runs-on: ubuntu-26.04
     env:
+      CHANGES: ${{ needs.changes.result }}
+      RUN_SMOKE: ${{ needs.changes.outputs.run }}
       PACKAGE: ${{ needs.package.result }}
       PREPARE: ${{ needs.prepare.result }}
       SMOKE: ${{ needs.smoke.result }}
     steps:
-      - name: Fail unless every job succeeded
+      - name: Verify package smoke status
         run: |
+          set -eu
+          if [ "$CHANGES" != "success" ]; then
+            echo "change detection failed: $CHANGES" >&2
+            exit 1
+          fi
+          if [ "$RUN_SMOKE" != "true" ]; then
+            echo "No packaging or runtime files changed; PR package smoke skipped."
+            exit 0
+          fi
           case "$PACKAGE $PREPARE $SMOKE" in
             *failure* | *cancelled* | *skipped*)
               echo "not every job succeeded: $PACKAGE $PREPARE $SMOKE" >&2

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import partial
@@ -19,15 +17,14 @@ from common.a11y import (
     wait_for,
     walk_tree,
 )
-from common.compositors import BaseCompositor
 from common.desktop import COMPOSER, Desktop, Node, call, transcript
-from common.dsh_runtime import resolve_host_runtime
+from common.target import AppTarget
 from jeepney.io.blocking import DBusConnection
 
 
 def app_prefix() -> Path:
     """Return the built application prefix installed for this test run."""
-    return Path(os.environ["E2E_PREFIX"])
+    return AppTarget.current().binary_path().parent.parent
 
 
 def ci_env(
@@ -37,23 +34,14 @@ def ci_env(
     need_runtime: bool = False,
 ) -> dict[str, str]:
     """Build an isolated `dsh-adw` environment backed by a temporary home."""
-    runtime = resolve_host_runtime() if need_runtime else None
-    env = BaseCompositor.private_environment(tmp_path, app_prefix(), runtime=runtime)
-    if extra_env:
-        env.update(extra_env)
-    return env
+    return AppTarget.current().prepare_env(
+        tmp_path, need_runtime=need_runtime, extra=extra_env
+    )
 
 
 def gsettings(env: dict[str, str], *args: str) -> str:
     """Run `gsettings` against the isolated keyfile store in `env`."""
-    result = subprocess.run(
-        ["gsettings", *args],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return result.stdout.strip()
+    return AppTarget.current().gsettings(env, *args)
 
 
 def tree_texts(desktop: Desktop, root: Node) -> list[str]:
