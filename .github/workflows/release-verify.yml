@@ -19,14 +19,59 @@ permissions:
   packages: read
 
 jobs:
-  e2e:
-    name: GNOME Shell E2E
+  e2e-plan:
+    name: Plan GNOME Shell E2E
     if: inputs.run_source_gates
     runs-on: ubuntu-26.04
-    container: ghcr.io/leavers/dsh-adw-e2e:fedora44
-    timeout-minutes: 30
+    outputs:
+      rebuild: ${{ steps.plan.outputs.rebuild }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify shard coverage and detect container input changes
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -eu
+          uncovered=$(find tests/e2e -type f -name 'test_*.py' \
+            | grep -Ev '^tests/e2e/(session|tabs|webview|window)/' || true)
+          if [ -n "$uncovered" ]; then
+            echo "::error::tests/e2e files not covered by any E2E shard:"
+            echo "$uncovered"
+            exit 1
+          fi
+          rebuild=false
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if ! git rev-parse --verify -q HEAD^2 >/dev/null; then
+              echo "Cannot determine PR merge parent; rebuilding E2E image to fail closed."
+              rebuild=true
+            elif git diff --name-only HEAD^1 HEAD \
+              | grep -Eq '^(tests/common/sandbox/Dockerfile|pyproject\.toml|uv\.lock|scripts/ci/cn-mirror\.sh)$'; then
+              rebuild=true
+            fi
+          fi
+          echo "rebuild=$rebuild" >>"$GITHUB_OUTPUT"
+
+  e2e:
+    name: GNOME Shell E2E (${{ matrix.shard }})
+    needs: e2e-plan
+    if: inputs.run_source_gates
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: session
+            paths: tests/e2e/session
+          - shard: ui
+            paths: tests/e2e/tabs tests/e2e/webview tests/e2e/window
     env:
-      DSH_ADW_E2E_CACHE: /root/.cache/dsh-adw/e2e
+      REBUILD_IMAGE: ${{ needs.e2e-plan.outputs.rebuild }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,28 +83,68 @@ jobs:
           slug=$(uname -m)-$(sed -n 's/^model name[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo | head -1 | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-//;s/-$//')
           echo "slug=$slug" >>"$GITHUB_OUTPUT"
 
+      - name: Prepare host cache directory
+        run: mkdir -p "$RUNNER_TEMP/e2e-cache"
+
       - name: Cache E2E runtime and Zig dependencies
         uses: actions/cache@v6
         with:
-          path: /root/.cache/dsh-adw/e2e
+          path: ${{ runner.temp }}/e2e-cache
           key: >-
-            e2e-fedora44-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
+            e2e-v2-fedora44-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
               'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
             ) }}
-          restore-keys: e2e-fedora44-${{ steps.cpu.outputs.slug }}-
+          restore-keys: e2e-v2-fedora44-${{ steps.cpu.outputs.slug }}-
 
-      - name: Prepare E2E runtime and Zig packages
-        run: /opt/e2e-venv/bin/python -m pytest --e2e-prepare --sandbox direct
+      - name: Select or build E2E container image
+        id: image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -eu
+          if [ "$REBUILD_IMAGE" = "true" ]; then
+            image="dsh-adw-e2e:pr"
+            echo "Building ephemeral E2E image from PR inputs (no GHCR push)."
+            docker build -f tests/common/sandbox/Dockerfile -t "$image" .
+          else
+            owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+            image="ghcr.io/$owner/dsh-adw-e2e:fedora44"
+            echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+            docker pull "$image"
+          fi
+          echo "name=$image" >>"$GITHUB_OUTPUT"
 
-      - name: Run full GNOME Shell E2E suite
-        run: /opt/e2e-venv/bin/python -m pytest tests/e2e --sandbox direct
+      - name: Run GNOME Shell E2E shard (${{ matrix.shard }})
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          PATHS: ${{ matrix.paths }}
+        run: |
+          set -eu
+          docker run --rm \
+            --shm-size=1g \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -v "$RUNNER_TEMP/e2e-cache:/root/.cache/dsh-adw/e2e" \
+            -w /work \
+            -e DSH_ADW_E2E_CACHE=/root/.cache/dsh-adw/e2e \
+            -e PYTEST_PATHS="$PATHS" \
+            "$IMAGE" \
+            sh -ec '
+              /opt/e2e-venv/bin/python -m pytest --e2e-prepare --sandbox direct
+              /opt/e2e-venv/bin/python -m pytest $PYTEST_PATHS --sandbox direct
+            '
+
+      - name: Fix ownership of container-written cache and logs
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/e2e-cache" || true
 
       - name: Upload E2E diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: release-e2e-diagnostics
-          path: /root/.cache/dsh-adw/e2e/host-x86_64/logs.*
+          name: release-e2e-diagnostics-${{ matrix.shard }}
+          path: ${{ runner.temp }}/e2e-cache/host-x86_64/logs.*
           if-no-files-found: ignore
 
   flatpak:

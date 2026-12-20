@@ -22,7 +22,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: e2e-image
+  group: e2e-image-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -42,7 +42,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build and push arch image
+      - name: Build arch image
+        env:
+          OWNER: ${{ github.repository_owner }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
+          image="ghcr.io/$owner/dsh-adw-e2e:fedora44-$ARCH"
+          docker build -f tests/common/sandbox/Dockerfile -t "$image" .
+
+      # Only `main` may push or advance the shared `:fedora44` tag; a manual
+      # workflow_dispatch on another branch stays a build-only check.
+      - name: Push arch image
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
@@ -53,12 +66,12 @@ jobs:
           owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
           image="ghcr.io/$owner/dsh-adw-e2e:fedora44-$ARCH"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          docker build -f tests/common/sandbox/Dockerfile -t "$image" .
           docker push "$image" || { sleep 5; docker push "$image"; }
 
   manifest:
     name: Publish fedora44 manifest
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     steps:
       - name: Create and push multi-arch manifest

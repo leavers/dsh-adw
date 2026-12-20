@@ -69,8 +69,12 @@ jobs:
       DETECT: ${{ needs.detect.result }}
       RUN_GATE: ${{ needs.detect.outputs.run }}
       VERIFY: ${{ needs.verify.result }}
+      EVENT_NAME: ${{ github.event_name }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Verify release gate status
+        id: status
         run: |
           set -eu
           if [ "$DETECT" != "success" ]; then
@@ -79,28 +83,30 @@ jobs:
           fi
           if [ "$RUN_GATE" != "true" ]; then
             echo "Not a release PR; Release gate skipped."
+            echo "attest=false" >>"$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "$VERIFY" != "success" ]; then
             echo "release verification did not succeed: $VERIFY" >&2
             exit 1
           fi
+          # Positive fail-closed check: only same-repo PRs or manual dispatches
+          # may upload verified-tree attestations.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || { [ "$EVENT_NAME" = "pull_request" ] && [ "$HEAD_REPO" = "$GH_REPO" ]; }; then
+            echo "attest=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "attest=false" >>"$GITHUB_OUTPUT"
+          fi
 
       - name: Checkout to compute verified tree SHA
-        if: >-
-          needs.detect.outputs.run == 'true' &&
-          needs.verify.result == 'success' &&
-          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: steps.status.outputs.attest == 'true'
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Record verified git tree SHA
         id: tree
-        if: >-
-          needs.detect.outputs.run == 'true' &&
-          needs.verify.result == 'success' &&
-          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: steps.status.outputs.attest == 'true'
         run: |
           set -eu
           tree_sha=$(git rev-parse HEAD^{tree})
@@ -108,10 +114,7 @@ jobs:
           echo "sha=$tree_sha" >>"$GITHUB_OUTPUT"
 
       - name: Upload verified tree attestation
-        if: >-
-          needs.detect.outputs.run == 'true' &&
-          needs.verify.result == 'success' &&
-          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: steps.status.outputs.attest == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: verified-tree-${{ steps.tree.outputs.sha }}
