@@ -34,6 +34,16 @@ pub const State = enum {
 };
 const Notify = *const fn (*anyopaque, State, ?*const coordinator.Link) void;
 
+/// Tracks monitoring and anonymous-401 handling after credential-only recovery.
+const Recovery = enum {
+    /// Normal subscription with full process or listener ownership.
+    none,
+    /// Recovered by credentials without listener proof; tolerates anonymous 401 while keeping `revoked`.
+    credential_only,
+    /// Credential-only recovery disproved by a foreign response or revocation; still monitored, challenges on 401.
+    disproved,
+};
+
 /// One observer bound to a specific target until `unsubscribe`.
 pub const Subscription = struct {
     /// Owned copy of the original connection identity.
@@ -48,10 +58,8 @@ pub const Subscription = struct {
     idle: c_uint = 0,
     /// Last confirmed connectivity, also retained during a window transfer.
     state: State = .online,
-    /// True after a credential-only recovery so probes continue without a live owned child.
-    rebound: bool = false,
-    /// True while a credential-only recovery has not been disproved by a foreign response.
-    allow_anon_auth: bool = false,
+    /// Recovery mode for targets rebound without kernel listener proof.
+    recovery: Recovery = .none,
     /// Registration order for tracking observers across callbacks.
     serial: u64,
 };
@@ -144,8 +152,20 @@ fn clearSelection(target: Target) void {
 
 /// Snapshot before verification starts, so its result cannot retire a later handshake.
 pub const bindingLimit = history.bindingLimit;
-/// Allocates a monotonic binding identity separate from coordinator child generations.
-pub const nextBinding = history.nextBinding;
+
+/// Drops anonymous-401 tolerance for a credential-only recovery while keeping monitoring active.
+fn disprove(sub: *Subscription) void {
+    if (sub.recovery == .credential_only) sub.recovery = .disproved;
+}
+
+/// Returns the next unrevoked subscription matching `uri`, `source`, and `limit`.
+fn nextRejected(uri: []const u8, source: ?coordinator.Source, limit: u64) ?*Subscription {
+    for (subscriptions.items) |sub| {
+        if (sub.target.revoked or !rejected(sub.target, uri, source, limit)) continue;
+        return sub;
+    }
+    return null;
+}
 
 /// A shared probe covers every source at the address. Discovery only verifies attachments.
 pub fn rejectAddress(uri: []const u8, source: ?coordinator.Source, limit: u64) void {
@@ -154,14 +174,10 @@ pub fn rejectAddress(uri: []const u8, source: ?coordinator.Source, limit: u64) v
         if (rejected(target, uri, source, limit)) clearSelection(target);
     }
     for (subscriptions.items) |sub| {
-        if (rejected(sub.target, uri, source, limit)) sub.allow_anon_auth = false;
+        if (rejected(sub.target, uri, source, limit)) disprove(sub);
     }
-    while (true) {
-        for (subscriptions.items) |sub| {
-            if (sub.target.revoked or !rejected(sub.target, uri, source, limit)) continue;
-            notifyRevoked(sub.target.source, sub.target.generation, limit);
-            break;
-        } else break;
+    while (nextRejected(uri, source, limit)) |sub| {
+        notifyRevoked(sub.target.source, sub.target.generation, limit);
     }
 }
 
@@ -179,16 +195,26 @@ pub fn revoke(target: Target, limit: u64) void {
     notifyRevoked(target.source, target.generation, limit);
 }
 
+/// Returns the next unrevoked peer matching `source`, `generation`, and `limit`.
+fn nextRevocable(source: coordinator.Source, generation: u64, limit: u64) ?*Subscription {
+    for (subscriptions.items) |peer| {
+        if (peer.target.revoked or peer.target.binding > limit) continue;
+        if (peer.target.source != source or peer.target.generation != generation) continue;
+        return peer;
+    }
+    return null;
+}
+
 /// Callbacks may destroy the reporting subscription, including the relay.
 fn notifyRevoked(source: coordinator.Source, generation: u64, limit: u64) void {
-    while (true) {
-        for (subscriptions.items) |peer| {
-            if (peer.target.revoked or peer.target.binding > limit) continue;
-            if (peer.target.source != source or peer.target.generation != generation) continue;
-            peer.target.revoked = true;
-            peer.notify(peer.context, .revoked, null);
-            break;
-        } else break;
+    for (subscriptions.items) |peer| {
+        if (peer.target.binding > limit) continue;
+        if (peer.target.source != source or peer.target.generation != generation) continue;
+        disprove(peer);
+    }
+    while (nextRevocable(source, generation, limit)) |peer| {
+        peer.target.revoked = true;
+        peer.notify(peer.context, .revoked, null);
     }
 }
 
@@ -204,7 +230,7 @@ fn nextObservedState(sub: *Subscription, result: probe.Status) ?State {
     const recovering = sub.state == .offline or sub.state == .unresponsive;
     return switch (result) {
         .healthy => if (recovering and (sub.target.revoked or sub.target.listener.replaced())) null else .online,
-        .auth => if (sub.state == .online and (!sub.target.revoked or sub.allow_anon_auth))
+        .auth => if (sub.state == .online and (!sub.target.revoked or sub.recovery == .credential_only))
             .online
         else if (recovering)
             null
@@ -220,7 +246,7 @@ fn observed(data: *anyopaque, result: probe.Status, confirmed: bool, limit: u64)
     const sub: *Subscription = @ptrCast(@alignCast(data));
     if (sub.state == .changed or sub.state == .replaced) return;
     if (sub.state == .exited) return observedExited(sub, result);
-    if (!sub.rebound and initial(sub.target) != .online) return;
+    if (sub.recovery == .none and initial(sub.target) != .online) return;
     if (!sub.target.revoked and sub.target.listener.replaced()) {
         const id = sub.serial;
         revoke(sub.target, limit);
@@ -228,34 +254,65 @@ fn observed(data: *anyopaque, result: probe.Status, confirmed: bool, limit: u64)
             if (live.serial == id) break;
         } else return;
     }
-    if (result == .foreign) sub.allow_anon_auth = false;
+    if (result == .foreign) disprove(sub);
     if (!confirmed) return;
     const state = nextObservedState(sub, result) orelse return sub.notify(sub.context, .verify, null);
     if (sub.state != state or state == .online) publish(sub, state, null);
 }
 
+/// Silently seeds an attached offline tab without emitting a reentrant callback.
+pub fn seedOffline(sub: *Subscription) void {
+    if (sub.id != null and sub.state != .exited) sub.state = .offline;
+}
+
+/// Reports whether a background recovery result may still update this subscription.
+pub fn acceptsVerifyResult(sub: *const Subscription) bool {
+    return sub.state != .replaced and sub.state != .changed and sub.state != .auth;
+}
+
+/// Updates subscription state and clears sharing eligibility without calling `notify`.
+pub fn markState(sub: *Subscription, state: State) void {
+    sub.state = state;
+    if (state != .online and !sub.target.revoked) clearAvailability(sub);
+}
+
 /// Replaces the monitored identity after re-verification while keeping probes active.
-pub fn rebind(sub: *Subscription, target: *const Target, state: State) void {
-    const copy = target.clone() catch return;
+pub fn rebind(sub: *Subscription, target: *Target, state: State, allocate_binding: bool) void {
+    const saved_binding = target.binding;
+    const saved_generation = target.generation;
+    if (allocate_binding) {
+        const next_binding = history.nextBinding();
+        target.binding = next_binding;
+        if (target.source == .attached) target.generation = next_binding;
+    }
+    const copy = target.clone() catch {
+        target.binding = saved_binding;
+        target.generation = saved_generation;
+        return;
+    };
     sub.target.deinit();
     sub.target = copy;
     sub.state = state;
-    sub.rebound = state == .online and sub.target.revoked and sub.target.listener.inode == 0;
-    sub.allow_anon_auth = sub.rebound;
+    sub.recovery = if (state == .online and sub.target.revoked and sub.target.listener.inode == 0)
+        .credential_only
+    else
+        .none;
+}
+
+/// Clears selection and stops any active share tied to a failing subscription.
+fn clearAvailability(sub: *Subscription) void {
+    if (selected) |current| {
+        if (sameBinding(current, sub.target)) clearSelection(sub.target);
+    }
+    // A relay started after the first failure has not seen both samples.
+    if (shared) |share| {
+        if (share != sub and sameBinding(share.target, sub.target)) stopShare();
+    }
 }
 
 /// Updates sharing availability before notifying the observer.
 fn publish(sub: *Subscription, state: State, link: ?*const coordinator.Link) void {
-    sub.state = state;
-    if (state != .online and !sub.target.revoked) {
-        if (selected) |current| {
-            if (sameBinding(current, sub.target)) clearSelection(sub.target);
-        }
-        // A relay started after the first failure has not seen both samples.
-        if (shared) |share| {
-            if (share != sub and sameBinding(share.target, sub.target)) stopShare();
-        }
-    }
+    markState(sub, state);
     sub.notify(sub.context, state, link);
 }
 
@@ -438,18 +495,27 @@ test "exited owned targets request verification on recovery while revoked online
     var flatpak_target = try Target.init(.user, 1, uri);
     defer flatpak_target.deinit();
     flatpak_target.revoked = true;
-    rebind(&sub, &flatpak_target, .online);
-    try std.testing.expect(sub.rebound and sub.target.revoked);
+    rebind(&sub, &flatpak_target, .online, false);
+    try std.testing.expect(sub.recovery == .credential_only and sub.target.revoked);
     cap = .{};
     observed(&sub, .auth, true, 0);
     try std.testing.expectEqual(State.online, cap.last.?);
     // A foreign probe clears anonymous-401 tolerance while keeping monitoring active.
     observed(&sub, .foreign, false, 0);
-    try std.testing.expect(sub.rebound and !sub.allow_anon_auth);
+    try std.testing.expectEqual(Recovery.disproved, sub.recovery);
     cap = .{};
     observed(&sub, .auth, true, 0);
     try std.testing.expectEqual(State.auth, cap.last.?);
-    rebind(&sub, &flatpak_target, .online);
+    // Explicit revoke() must also disprove an already-revoked credential-only subscription.
+    rebind(&sub, &flatpak_target, .online, false);
+    try subscriptions.append(allocator, &sub);
+    defer _ = subscriptions.pop();
+    revoke(sub.target, sub.target.binding);
+    try std.testing.expectEqual(Recovery.disproved, sub.recovery);
+    cap = .{};
+    observed(&sub, .auth, true, 0);
+    try std.testing.expectEqual(State.auth, cap.last.?);
+    rebind(&sub, &flatpak_target, .online, false);
     cap = .{};
     observed(&sub, .refused, true, 0);
     try std.testing.expectEqual(State.unresponsive, cap.last.?);

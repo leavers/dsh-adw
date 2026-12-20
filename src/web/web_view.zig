@@ -541,10 +541,8 @@ pub const WebView = extern struct {
         self.subscribe();
         const state = private(self);
         if (state.subscription) |sub| {
-            if (sub.id != null and sub.state != .exited and
-                (state.connection == .offline or state.connection == .retry_failed or state.connection == .challenge))
-            {
-                sub.state = .offline;
+            if (state.connection == .offline or state.connection == .retry_failed or state.connection == .challenge) {
+                watch.seedOffline(sub);
             }
         }
     }
@@ -677,22 +675,18 @@ pub const WebView = extern struct {
         const target = &(state.target orelse return);
         if (state.connection != .offline and state.connection != .unresponsive) return;
         const sub = state.subscription orelse return;
-        if (sub.state == .replaced or sub.state == .changed or sub.state == .auth) return;
+        if (!watch.acceptsVerifyResult(sub)) return;
         if (target.source == .builtin and watch.isSwitching()) return;
         switch (outcome.*) {
             .verified => |info| {
                 if (target.revoked != pending.was_revoked) return;
+                var allocate_binding = false;
                 if (info.identity_ok) {
                     if (info.listener.inode != 0) {
                         if (info.listener.replaced()) return;
-                        const rebound_external = target.source == .attached or target.listener.inode != 0 or coordinator.live(target.source) == null;
+                        allocate_binding = target.source == .attached or target.listener.inode != 0 or coordinator.live(target.source) == null;
                         target.listener = info.listener;
                         target.revoked = false;
-                        if (rebound_external) {
-                            const next_binding = watch.nextBinding();
-                            target.binding = next_binding;
-                            if (target.source == .attached) target.generation = next_binding;
-                        }
                     } else if (target.source != .manual) {
                         target.revoked = true;
                     }
@@ -703,17 +697,17 @@ pub const WebView = extern struct {
                     target.revoked = true;
                     if (state.permissions) |controller| controller.setScope("", "", "");
                 }
-                watch.rebind(sub, target, .online);
+                watch.rebind(sub, target, .online, allocate_binding);
                 self.setConnection(.online);
             },
             .failed => |failure| switch (failure) {
                 error.NotDshWeb => {
-                    sub.state = .changed;
+                    watch.markState(sub, .changed);
                     watch.revoke(target.*, pending.binding_limit);
                     self.setConnection(.changed);
                 },
                 error.AuthenticationRequired, error.NoCookie => {
-                    sub.state = .auth;
+                    watch.markState(sub, .auth);
                     self.setConnection(if (target.source == .manual) .challenge else .auth);
                 },
                 else => {},
