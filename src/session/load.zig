@@ -94,7 +94,7 @@ pub const Load = struct {
         defer if (minted) |header| allocator.free(header);
         const scope = if (link.scope) |value| try std.fmt.allocPrintSentinel(allocator, "{s}\n{s}\n{s}", .{ value.origin, value.key, value.label }, 0) else null;
         defer if (scope) |text| allocator.free(text);
-        const external = link.source == .manual or link.source == .attached or link.listener.inode != 0;
+        const external = link.source == .manual or link.source == .attached;
         last_binding += 1;
         return (Load{
             .uri = link.navigation().ptr,

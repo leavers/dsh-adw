@@ -342,11 +342,11 @@ fn verifyFlatpakCredentials(source: Source, uri: [:0]const u8, required_home: ?[
 
 /// Confirms the unique listening socket matches the expected `DSH_HOME`.
 fn verifyHomeListener(source: Source, uri: [:0]const u8, required_home: ?[]const u8, cancel: *gio.Cancellable) Failure!Reverified {
-    const endpoint = numericEndpoint(uri) orelse return .{ .identity_ok = false };
-    var listener: user_dsh.Listener = .{};
-    const resolved_home = (user_dsh.dshHomeForLoopback(allocator, endpoint, cancel, &listener) catch null) orelse return .{ .identity_ok = false };
-    defer allocator.free(resolved_home);
     const expected = required_home orelse return .{ .identity_ok = false };
+    const endpoint = numericEndpoint(uri) orelse return error.Offline;
+    var listener: user_dsh.Listener = .{};
+    const resolved_home = (user_dsh.dshHomeForLoopback(allocator, endpoint, cancel, &listener) catch null) orelse return error.Offline;
+    defer allocator.free(resolved_home);
     const clean_expected = std.mem.trimEnd(u8, expected, "/");
     const clean_resolved = std.mem.trimEnd(u8, resolved_home, "/");
     if (!std.mem.eql(u8, clean_resolved, clean_expected)) return error.NotDshWeb;

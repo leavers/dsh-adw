@@ -283,12 +283,13 @@ pub const Window = extern struct {
         const view = if (visible) self.webView() else null;
         const state: c_uint = if (view) |tab| viewProperty(tab, "connection", c_uint) else 0;
         const dismissed: bool = if (view) |tab| viewProperty(tab, "banner-dismissed", bool) else false;
-        var dismissed_value = gobject.ext.Value.newFrom(dismissed);
-        defer dismissed_value.unset();
-        gobject.Object.setProperty(gobject.ext.as(gobject.Object, self.chrome()), "banner-dismissed", &dismissed_value);
+        const chrome_obj = gobject.ext.as(gobject.Object, self.chrome());
         var value = gobject.ext.Value.newFrom(state);
         defer value.unset();
-        gobject.Object.setProperty(gobject.ext.as(gobject.Object, self.chrome()), "connection", &value);
+        gobject.Object.setProperty(chrome_obj, "connection", &value);
+        var dismissed_value = gobject.ext.Value.newFrom(dismissed);
+        defer dismissed_value.unset();
+        gobject.Object.setProperty(chrome_obj, "banner-dismissed", &dismissed_value);
         if (gtk.Window.isActive(self.native()) == 0) return;
         if (view) |tab| {
             _ = gtk.Widget.activateAction(tab.widget(), "view.select", null);

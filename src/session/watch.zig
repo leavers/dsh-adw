@@ -48,6 +48,8 @@ pub const Subscription = struct {
     idle: c_uint = 0,
     /// Last confirmed connectivity, also retained during a window transfer.
     state: State = .online,
+    /// True after a Flatpak credential-only recovery so probes continue without listener proof.
+    rebound: bool = false,
     /// Registration order for tracking observers across callbacks.
     serial: u64,
 };
@@ -140,6 +142,8 @@ fn clearSelection(target: Target) void {
 
 /// Snapshot before verification starts, so its result cannot retire a later handshake.
 pub const bindingLimit = history.bindingLimit;
+/// Allocates a monotonic binding identity separate from coordinator child generations.
+pub const nextBinding = history.nextBinding;
 
 /// A shared probe covers every source at the address. Discovery only verifies attachments.
 pub fn rejectAddress(uri: []const u8, source: ?coordinator.Source, limit: u64) void {
@@ -192,11 +196,12 @@ fn observedExited(sub: *Subscription, result: probe.Status) void {
 
 /// Maps a confirmed probe result to the next subscription state, or null when deferring to `verify`.
 fn nextObservedState(sub: *Subscription, result: probe.Status) ?State {
+    const recovering = sub.state == .offline or sub.state == .unresponsive;
     return switch (result) {
-        .healthy => .online,
+        .healthy => if (recovering and (sub.target.revoked or sub.target.listener.replaced())) null else .online,
         .auth => if (sub.state == .online and !sub.target.revoked)
             .online
-        else if (sub.state == .offline or sub.state == .unresponsive)
+        else if (recovering)
             null
         else
             .auth,
@@ -210,7 +215,7 @@ fn observed(data: *anyopaque, result: probe.Status, confirmed: bool, limit: u64)
     const sub: *Subscription = @ptrCast(@alignCast(data));
     if (sub.state == .changed or sub.state == .replaced) return;
     if (sub.state == .exited) return observedExited(sub, result);
-    if (initial(sub.target) != .online) return;
+    if (!sub.rebound and initial(sub.target) != .online) return;
     if (!sub.target.revoked and sub.target.listener.replaced()) {
         const id = sub.serial;
         revoke(sub.target, limit);
@@ -229,6 +234,7 @@ pub fn rebind(sub: *Subscription, target: *const Target, state: State) void {
     sub.target.deinit();
     sub.target = copy;
     sub.state = state;
+    sub.rebound = state == .online and owned(sub.target) and coordinator.live(sub.target.source) == null;
 }
 
 /// Updates sharing availability before notifying the observer.
@@ -406,4 +412,28 @@ test "exited owned targets request verification on recovery while revoked online
     cap = .{};
     observed(&sub, .auth, true, 0);
     try std.testing.expectEqual(State.auth, cap.last.?);
+
+    // A revoked offline target must reverify even on anonymous 200.
+    sub.state = .offline;
+    cap = .{};
+    observed(&sub, .healthy, true, 0);
+    try std.testing.expectEqual(State.verify, cap.last.?);
+
+    // Terminal states ignore further probes.
+    for ([_]State{ .changed, .replaced }) |terminal| {
+        sub.state = terminal;
+        cap = .{};
+        observed(&sub, .healthy, true, 0);
+        try std.testing.expectEqual(@as(u32, 0), cap.calls);
+    }
+
+    // Credential-only rebind keeps monitoring even without a live owned child.
+    var flatpak_target = try Target.init(.user, 1, uri);
+    defer flatpak_target.deinit();
+    flatpak_target.revoked = true;
+    rebind(&sub, &flatpak_target, .online);
+    try std.testing.expect(sub.rebound);
+    cap = .{};
+    observed(&sub, .refused, true, 0);
+    try std.testing.expectEqual(State.unresponsive, cap.last.?);
 }

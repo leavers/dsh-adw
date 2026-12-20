@@ -518,7 +518,10 @@ pub const WebView = extern struct {
         state.reverifying = false;
         if (state.subscription) |sub| watch.unsubscribe(sub);
         state.subscription = null;
-        if (state.connection.busy()) state.connection = .failed;
+        if (state.connection.busy()) {
+            state.connection = .failed;
+            state.banner_dismissed = false;
+        }
     }
 
     /// Keeps the binding across a transfer, but stops listening until reattached.
@@ -533,7 +536,11 @@ pub const WebView = extern struct {
         self.subscribe();
         const state = private(self);
         if (state.subscription) |sub| {
-            if (state.connection == .offline or state.connection == .retry_failed or state.connection == .challenge) sub.state = .offline;
+            if (sub.id != null and sub.state != .exited and
+                (state.connection == .offline or state.connection == .retry_failed or state.connection == .challenge))
+            {
+                sub.state = .offline;
+            }
         }
     }
 
@@ -570,6 +577,10 @@ pub const WebView = extern struct {
         if (status == .online and !state.navigated) return;
         if (status == .revoked) {
             state.target.?.revoked = true;
+            if (state.reverifying) {
+                state.serial +%= 1;
+                state.reverifying = false;
+            }
             if (state.permissions) |controller| controller.setScope("", "", "");
             if (state.connection == .authorizing) {
                 state.serial +%= 1;
@@ -580,7 +591,10 @@ pub const WebView = extern struct {
         const observed = observedConnection(state.connection, status);
         const next: Connection = if (observed == .auth and target.source == .manual and state.connection != .auth) .challenge else observed;
         if (state.connection == next) return;
-        if (state.connection.busy()) state.serial +%= 1;
+        if (state.connection.busy() or state.reverifying) {
+            state.serial +%= 1;
+            state.reverifying = false;
+        }
         self.setConnection(next);
     }
 
@@ -656,19 +670,23 @@ pub const WebView = extern struct {
         const state = private(self);
         state.reverifying = false;
         const target = &(state.target orelse return);
+        if (state.connection != .offline and state.connection != .unresponsive) return;
+        const sub = state.subscription orelse return;
+        if (sub.state == .replaced or sub.state == .changed or sub.state == .auth) return;
+        if (target.source == .builtin and watch.isSwitching()) return;
         switch (outcome.*) {
             .verified => |info| {
-                if (target.source == .builtin and watch.isSwitching()) return;
                 if (target.revoked != pending.was_revoked) return;
                 if (info.identity_ok) {
                     if (info.listener.inode != 0) {
+                        if (info.listener.replaced()) return;
                         const rebound_external = target.source == .attached or target.listener.inode != 0 or coordinator.live(target.source) == null;
                         target.listener = info.listener;
                         target.revoked = false;
                         if (rebound_external) {
-                            const next_binding = @import("../session/load.zig").nextBinding();
+                            const next_binding = watch.nextBinding();
                             target.binding = next_binding;
-                            if (target.source == .attached or coordinator.live(target.source) == null) target.generation = next_binding;
+                            if (target.source == .attached) target.generation = next_binding;
                         }
                     } else if (target.source != .manual) {
                         target.revoked = true;
@@ -680,16 +698,17 @@ pub const WebView = extern struct {
                     target.revoked = true;
                     if (state.permissions) |controller| controller.setScope("", "", "");
                 }
-                if (state.subscription) |sub| watch.rebind(sub, target, .online);
+                watch.rebind(sub, target, .online);
                 self.setConnection(.online);
             },
             .failed => |failure| switch (failure) {
                 error.NotDshWeb => {
+                    sub.state = .changed;
                     watch.revoke(target.*, pending.binding_limit);
                     self.setConnection(.changed);
                 },
                 error.AuthenticationRequired, error.NoCookie => {
-                    if (state.subscription) |sub| sub.state = .auth;
+                    sub.state = .auth;
                     self.setConnection(if (target.source == .manual) .challenge else .auth);
                 },
                 else => {},
@@ -785,6 +804,10 @@ pub const WebView = extern struct {
         const state = private(self);
         const load = Load.unpack(parameter.?);
         self.unbind();
+        if (state.banner_dismissed) {
+            state.banner_dismissed = false;
+            C.as(self, gobject.Object).notify("banner-dismissed");
+        }
         if (load.clean[0] == 0) {
             self.setConnection(.online);
             return webkit.webkit_web_view_load_uri(child, load.uri);

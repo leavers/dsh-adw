@@ -409,7 +409,7 @@ msgstr "Release candidates may be less stable."
 msgid "Update Status"
 msgstr "Update Status"
 
-#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:238
+#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:242
 msgid "Retry"
 msgstr "Retry"
 
@@ -636,51 +636,51 @@ msgstr "npm could not install the update."
 msgid "Could not verify the update. The current version is unchanged."
 msgstr "Could not verify the update. The current version is unchanged."
 
-#: src/web/chrome.zig:221
+#: src/web/chrome.zig:225
 msgid "Disconnected from dsh web"
 msgstr "Disconnected from dsh web"
 
-#: src/web/chrome.zig:222
+#: src/web/chrome.zig:226
 msgid "Connecting to dsh web…"
 msgstr "Connecting to dsh web…"
 
-#: src/web/chrome.zig:223
+#: src/web/chrome.zig:227
 msgid "This address no longer serves dsh web"
 msgstr "This address no longer serves dsh web"
 
-#: src/web/chrome.zig:224
+#: src/web/chrome.zig:228
 msgid "Sign in to dsh web again"
 msgstr "Sign in to dsh web again"
 
-#: src/web/chrome.zig:225
+#: src/web/chrome.zig:229
 msgid "dsh web is not responding"
 msgstr "dsh web is not responding"
 
-#: src/web/chrome.zig:226
+#: src/web/chrome.zig:230
 msgid "dsh web is still not responding"
 msgstr "dsh web is still not responding"
 
-#: src/web/chrome.zig:227
+#: src/web/chrome.zig:231
 msgid "dsh web has restarted"
 msgstr "dsh web has restarted"
 
-#: src/web/chrome.zig:228
+#: src/web/chrome.zig:232
 msgid "Could not connect to dsh web"
 msgstr "Could not connect to dsh web"
 
-#: src/web/chrome.zig:229
+#: src/web/chrome.zig:233
 msgid "Could not load dsh web"
 msgstr "Could not load dsh web"
 
-#: src/web/chrome.zig:237
+#: src/web/chrome.zig:241
 msgid "Choose Connection"
 msgstr "Choose Connection"
 
-#: src/web/chrome.zig:239 src/web/shortcuts_dialog.zig:38
+#: src/web/chrome.zig:243 src/web/shortcuts_dialog.zig:38
 msgid "Reload"
 msgstr "Reload"
 
-#: src/web/chrome.zig:240
+#: src/web/chrome.zig:244
 msgid "Reconnect"
 msgstr "Reconnect"
 
@@ -820,11 +820,11 @@ msgstr "View"
 msgid "Enter a valid URL"
 msgstr "Enter a valid URL"
 
-#: src/window.zig:560
+#: src/window.zig:561
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "DeepSeek Harness wrapped with libadwaita."
 
-#: src/window.zig:567
+#: src/window.zig:568
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 

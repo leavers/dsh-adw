@@ -184,24 +184,28 @@ pub const Chrome = extern struct {
 
     /// Stores the selected tab's dismissal flag and updates banner visibility.
     fn setBannerDismissed(self: *Self, dismissed: bool) void {
+        if (private(self).banner_dismissed == dismissed) return;
         private(self).banner_dismissed = dismissed;
-        self.updateBanner();
+        self.updateBanner(false);
     }
 
     /// Stores the selected tab's connection state and updates banner content.
     fn setConnection(self: *Self, raw: c_uint) void {
+        const changed = private(self).connection_state != raw;
         private(self).connection_state = raw;
-        self.updateBanner();
+        self.updateBanner(changed);
     }
 
     /// Keep the banner visible in fullscreen and when the header normally hides.
-    fn updateBanner(self: *Self) void {
+    fn updateBanner(self: *Self, state_changed: bool) void {
         const data = private(self);
         const state: Connection = @fromBackingInt(@intCast(data.connection_state));
         const obj = C.as(self, gobject.Object);
-        obj.notify("banner-title");
-        obj.notify("banner-button-label");
-        obj.notify("banner-button-sensitive");
+        if (state_changed) {
+            obj.notify("banner-title");
+            obj.notify("banner-button-label");
+            obj.notify("banner-button-sensitive");
+        }
         const reveal = state != .online and !data.banner_dismissed;
         if (data.banner_revealed == reveal) return;
         data.banner_revealed = reveal;
