@@ -24,7 +24,7 @@ Architecture: $(deb_arch)
 Maintainer: Leavers <leavers@users.noreply.github.com>
 Installed-Size: $(du -sk --exclude=DEBIAN "$work" | cut -f1)
 Depends: libgtk-4-1, libadwaita-1-0 (>= 1.8), libwebkitgtk-6.0-4,
- libsoup-3.0-0, glib-networking, ca-certificates, xz-utils,
+ libsoup-3.0-0, glib-networking, ca-certificates, xz-utils, libatomic1,
  hicolor-icon-theme, desktop-file-utils
 Description: DeepSeek Harness wrapped with libadwaita
 EOF
