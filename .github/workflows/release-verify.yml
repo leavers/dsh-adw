@@ -18,11 +18,6 @@ permissions:
   contents: read
   packages: read
 
-env:
-  # Zig 0.17.1 archives, from the published sha256 digests.
-  ZIG_X86_64: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
-  ZIG_AARCH64: a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795
-
 jobs:
   e2e:
     name: GNOME Shell E2E
@@ -236,19 +231,7 @@ jobs:
           restore-keys: zig-release-${{ matrix.arch }}-
 
       - name: Install Zig
-        run: |
-          set -eu
-          case "${{ matrix.arch }}" in
-            aarch64) checksum=$ZIG_AARCH64 ;;
-            *) checksum=$ZIG_X86_64 ;;
-          esac
-          name="zig-${{ matrix.arch }}-linux-0.17.1"
-          curl -fsSL --retry 3 -o /tmp/zig.tar.xz \
-            "https://ziglang.org/download/0.17.1/$name.tar.xz"
-          echo "$checksum  /tmp/zig.tar.xz" | sha256sum -c -
-          mkdir -p /opt/zig
-          tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
-          echo /opt/zig >>"$GITHUB_PATH"
+        run: sh scripts/ci/install-zig.sh "${{ matrix.arch }}"
 
       - name: Test (ReleaseSafe)
         run: zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
@@ -411,17 +394,7 @@ jobs:
             blueprint-compiler gettext glib-networking gtk4-devel \
             libadwaita-devel libatomic libsoup3-devel pkgconf-pkg-config tar \
             webkitgtk6.0-devel xz
-          case "${{ matrix.arch }}" in
-            aarch64) checksum=$ZIG_AARCH64 ;;
-            *) checksum=$ZIG_X86_64 ;;
-          esac
-          name="zig-${{ matrix.arch }}-linux-0.17.1"
-          curl -fsSL --retry 3 -o /tmp/zig.tar.xz \
-            "https://ziglang.org/download/0.17.1/$name.tar.xz"
-          echo "$checksum  /tmp/zig.tar.xz" | sha256sum -c -
-          mkdir -p /opt/zig
-          tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1
-          echo /opt/zig >>"$GITHUB_PATH"
+          sh scripts/ci/install-zig.sh "${{ matrix.arch }}"
 
       - name: Install the built-in runtime
         if: steps.runtime-cache.outputs.cache-hit != 'true'

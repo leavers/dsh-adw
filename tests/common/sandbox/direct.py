@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 from typing import override
 
 from common import dsh_runtime
+from common.target import FLATPAK_INSTALL_ENV, flatpak_install_dir
 
 from .base import BaseSandbox
 
@@ -58,15 +59,8 @@ class DirectSandbox(BaseSandbox):
         ):
             env["E2E_PREFIX"] = existing_prefix
         if target == "flatpak":
-            if explicit := os.environ.get("DSH_ADW_FLATPAK_INSTALL_DIR"):
-                flatpak_dir = Path(explicit).expanduser()
-            elif user_dir := os.environ.get("FLATPAK_USER_DIR"):
-                flatpak_dir = Path(user_dir).expanduser()
-            elif xdg_data := os.environ.get("XDG_DATA_HOME"):
-                flatpak_dir = Path(xdg_data).expanduser() / "flatpak"
-            else:
-                flatpak_dir = Path.home() / ".local/share/flatpak"
-            env["DSH_ADW_FLATPAK_INSTALL_DIR"] = str(flatpak_dir)
+            flatpak_dir = flatpak_install_dir()
+            env[FLATPAK_INSTALL_ENV] = str(flatpak_dir)
             env["FLATPAK_USER_DIR"] = str(flatpak_dir)
         for key in (
             "DSH_ADW_TARGET",

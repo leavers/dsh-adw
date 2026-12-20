@@ -89,7 +89,7 @@ in_container() {
   tests=$tests_root/ci/package
   PYTHONPATH=$prepared/pyfiles:$tests_root dbus-run-session -- \
     "$prepared/python/current/bin/python3" -m pytest \
-    "$tests/test_install.py" "$tests/test_session.py" \
+    "$tests" --ignore="$tests/test_install_script.py" \
     --confcutdir="$tests" -q -p no:cacheprovider
 }
 
