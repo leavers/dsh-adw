@@ -9,12 +9,12 @@ COPY scripts/ci/cn-mirror.sh /tmp/cn-mirror.sh
 RUN DSH_ADW_CN_MIRROR="$CN_MIRROR" sh /tmp/cn-mirror.sh apply \
     && dnf -y --setopt=install_weak_deps=False install \
         at-spi2-core blueprint-compiler bubblewrap ca-certificates curl dbus-daemon \
-        dbus-tools dejavu-sans-fonts findutils gettext glib-networking glib2-devel \
-        glibc-langpack-en gnome-shell gstreamer1 gstreamer1-plugins-base \
-        gstreamer1-plugins-good gtk4-devel gzip libadwaita-devel libatomic \
-        libsoup3-devel mesa-dri-drivers mutter-devkit pipewire pipewire-gstreamer \
-        pkgconf-pkg-config python3.15 tar uv webkitgtk6.0-devel weston wireplumber \
-        xz zbar zstd \
+        dbus-tools dejavu-sans-fonts findutils gettext git-core glib-networking \
+        glib2-devel glibc-langpack-en gnome-shell gstreamer1 \
+        gstreamer1-plugins-base gstreamer1-plugins-good gtk4-devel gzip \
+        libadwaita-devel libatomic libsoup3-devel mesa-dri-drivers \
+        mutter-devkit pipewire pipewire-gstreamer pkgconf-pkg-config python3.15 \
+        tar uv webkitgtk6.0-devel weston wireplumber xz zbar zstd \
     && sh /tmp/cn-mirror.sh restore \
     && dnf clean all
 
