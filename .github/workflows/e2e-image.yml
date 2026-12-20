@@ -53,7 +53,7 @@ jobs:
           image="ghcr.io/$owner/dsh-adw-e2e:fedora44-$ARCH"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           docker build -f tests/common/sandbox/Dockerfile -t "$image" .
-          docker push "$image"
+          docker push "$image" || { sleep 5; docker push "$image"; }
 
   manifest:
     name: Publish fedora44 manifest
@@ -70,7 +70,6 @@ jobs:
           owner=$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')
           base="ghcr.io/$owner/dsh-adw-e2e:fedora44"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          docker manifest create --amend "$base" \
+          docker buildx imagetools create -t "$base" \
             "$base-amd64" \
             "$base-arm64"
-          docker manifest push "$base"
