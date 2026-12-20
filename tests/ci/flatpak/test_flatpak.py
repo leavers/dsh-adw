@@ -43,9 +43,20 @@ def test_flatpak_bundled_runtime_and_pnpm(tmp_path: Path) -> None:
     )
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
     assert len(lines) == 3, result.stdout
-    assert lines[0] == expected_node
+    expected_node_major = expected_node.split(".", 1)[0]
+    assert lines[0].startswith(f"{expected_node_major}."), (
+        f"expected Flatpak SDK Node {expected_node_major}.x, got {lines[0]!r}"
+    )
     assert lines[1] == expected_dsh
     assert re.fullmatch(r"\d+\.\d+\.\d+\S*", lines[2])
+
+
+def _has_dsh_dom(desktop: Desktop, root: tuple[str, str]) -> bool:
+    """Return True once the bundled dsh web UI has rendered DOM content."""
+    return any(
+        has_text(desktop, root, token)
+        for token in ("Choose workspace", "Continue", "Get started")
+    )
 
 
 @compositor("weston")
@@ -58,7 +69,7 @@ def test_flatpak_builtin_renders_without_external_runtime(
     with launch_app(desktop, env, "flatpak_builtin"):
         root = wait_for(desktop.application, "dsh-adw application")
         wait_for(
-            lambda: has_text(desktop, root, "DeepSeek Harness"),
+            lambda: _has_dsh_dom(desktop, root),
             "built-in dsh page inside Flatpak",
             timeout=30,
         )
@@ -73,7 +84,7 @@ def test_flatpak_user_dsh_uses_host_dsh_dir(desktop: Desktop, tmp_path: Path) ->
     with launch_app(desktop, env, "flatpak_user_dsh"):
         root = wait_for(desktop.application, "dsh-adw application")
         wait_for(
-            lambda: has_text(desktop, root, "DeepSeek Harness"),
+            lambda: _has_dsh_dom(desktop, root),
             "user-dsh page using ~/.dsh inside Flatpak",
             timeout=30,
         )

@@ -95,7 +95,11 @@ class AppTarget:
         cmd = [
             "flatpak",
             "run",
-            "--talk-name=org.a11y.Bus",
+            # Disabling WebKit's sub-sandbox runs WebKitWebProcess inside the
+            # main Flatpak sandbox, where xdg-dbus-proxy only grants talk (not
+            # own) for `<app-id>.Sandboxed.*` on /run/flatpak/at-spi-bus unless
+            # `--a11y-own-name` is passed.
+            f"--a11y-own-name={self.app_id}.Sandboxed.*",
             "--env=GTK_A11Y=atspi",
             "--env=GSETTINGS_BACKEND=keyfile",
             "--env=WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1",
