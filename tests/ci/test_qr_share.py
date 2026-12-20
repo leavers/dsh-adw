@@ -10,7 +10,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from time import sleep
 
-from common.a11y import A11Y_BUS, call, get_a11y, spawn, wait_for, walk_tree
+from common.a11y import connect_a11y, find_app, get_a11y, spawn, wait_for, walk_tree
 from common.compositors import DISPLAY
 from common.desktop import Desktop, Node, launch_app, press
 from common.marks import compositor, requires
@@ -25,7 +25,6 @@ from .helpers import (
     gsettings,
     joined_transcript,
     open_builtin_workspace,
-    wait_dsh_app,
 )
 
 pytestmark = [compositor("mutter"), requires("a11y", "input", "capture")]
@@ -134,10 +133,7 @@ def _client_chat_over_qr(
         )
         wait_for(lambda: (client_run / "bus").is_socket(), "client session dbus")
         session = stack.enter_context(open_dbus_connection(bus_addr))
-        (a11y_addr,) = wait_for(
-            lambda: call(session, A11Y_BUS, "GetAddress"), "client a11y bus"
-        )
-        a11y = stack.enter_context(open_dbus_connection(a11y_addr))
+        a11y = stack.enter_context(connect_a11y(session))
 
         client_proc, _ = spawn(
             stack,
@@ -145,7 +141,7 @@ def _client_chat_over_qr(
             [app_prefix() / "bin/dsh-adw", qr_url],
             client_env,
         )
-        client_root = wait_for(lambda: wait_dsh_app(a11y), "client dsh-adw AT-SPI")
+        client_root = wait_for(lambda: find_app(a11y), "client dsh-adw AT-SPI")
 
         def client_active() -> bool:
             assert client_proc.poll() is None, "client dsh-adw exited unexpectedly"

@@ -59,7 +59,7 @@ jobs:
         id: matrix
         run: |
           printf 'images={"include":[%s]}\n' \
-            "$(paste -sd, scripts/ci/smoke/images.jsonl)" >>"$GITHUB_OUTPUT"
+            "$(paste -sd, scripts/ci/smoke-images.jsonl)" >>"$GITHUB_OUTPUT"
 
   # The interpreter, the test dependencies, and the built-in runtime are the
   # same for every image, so they are prepared once and restored by each smoke
@@ -170,7 +170,7 @@ jobs:
           SMOKE_PREPARED: ${{ github.workspace }}/smoke
           RUNTIME_CACHE: ${{ github.workspace }}/cache/dsh-adw/runtime
 
-  # One context to require: the matrix names change with images.jsonl, so
+  # One context to require: the matrix names change with smoke-images.jsonl, so
   # requiring those six directly would strand a pull request on the first
   # image edit. This fails unless every job above succeeded.
   all:

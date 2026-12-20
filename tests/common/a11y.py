@@ -13,7 +13,7 @@ from time import monotonic, sleep
 from typing import IO, Any
 
 from jeepney import DBusAddress, new_method_call
-from jeepney.io.blocking import DBusConnection
+from jeepney.io.blocking import DBusConnection, open_dbus_connection
 from jeepney.wrappers import DBusErrorResponse, unwrap_msg
 
 Endpoint = tuple[str, str, str]
@@ -118,6 +118,42 @@ def accessible_name(access: DBusConnection, node: Node) -> str:
     """Read the accessible `Name` property of `node`."""
     (value,) = call(access, (*node, PROPERTIES), "Get", "ss", ACCESSIBLE, "Name")
     return str(value[1])
+
+
+def connect_a11y(session: DBusConnection, *, timeout: float = 25) -> DBusConnection:
+    """Wait for the session's accessibility bus and return an open connection."""
+    (address,) = wait_for(
+        lambda: call(session, A11Y_BUS, "GetAddress"),
+        "the accessibility bus",
+        timeout=timeout,
+    )
+    return open_dbus_connection(address)
+
+
+def find_app(access: DBusConnection, title: str = "dsh-adw") -> Node | None:
+    """Return the registered application node named `title`, if present."""
+    return next(
+        (
+            node
+            for node in get_a11y(access, ROOT, "Accessible.GetChildren")
+            if accessible_name(access, node) == title
+        ),
+        None,
+    )
+
+
+def find_node(
+    access: DBusConnection, root: Node, name: str, role: str | None = None
+) -> Node | None:
+    """Find an accessible node under `root` by exact name and optional role."""
+    return next(
+        (
+            node
+            for _, node, kind, label in walk_tree(access, root)
+            if label == name and (role is None or kind == role)
+        ),
+        None,
+    )
 
 
 def walk_tree(

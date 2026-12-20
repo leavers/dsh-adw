@@ -17,6 +17,7 @@
 - `test_cli.py`, `test_connect.py`, `test_prefs.py`, and `test_tray.py` target `@compositor("weston")` and drive GTK/WebKit via AT-SPI and `org.gtk.Actions`.
 - `test_user_dsh.py` runs the cached real CLI as a user command under a temporary HOME, kills the app's child, then uses the original tab to open a workspace created during the outage. Its dedicated Mutter step has a one-minute limit after cache preparation and app installation. Direct mode needs a clean runner because the app discovers an existing default `dsh web` before launching the command. Use `--sandbox bwrap` on a workstation with a running service.
 - `test_chat.py` and `test_qr_share.py` target `@compositor("mutter")` (`@requires("a11y", "input")` / `"capture"`) and drive built-in `dsh` against `MockLlmServer` (`DEEPSEEK_BASE_URL` / `DEEPSEEK_API_KEY`).
+- `package/` holds the installed-package smoke tests (`test_install.py` and `test_session.py`), excluded from default `just test::ci` runs and invoked inside each distribution container by `scripts/ci/smoke.sh` (`--confcutdir` skips `tests/conftest.py` so tests run against system-installed binaries and schemas).
 
 ## 3. GNOME E2E (`tests/e2e/`)
 

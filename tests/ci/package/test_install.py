@@ -1,5 +1,7 @@
 """Check that the installed package put its files where the app expects them."""
 
+from __future__ import annotations
+
 from pathlib import Path
 from subprocess import run
 
@@ -9,13 +11,13 @@ SCHEMA = "io.github.leavers.dsh-adw"
 SHARE = Path("/usr/share")
 
 
-def test_binary_reports_a_version():
+def test_binary_reports_a_version() -> None:
     """The packaged binary runs and knows its own version."""
     result = run(["dsh-adw", "--version"], capture_output=True, text=True, check=True)
     assert result.stdout.startswith("dsh-adw "), result.stdout
 
 
-def test_desktop_entry_and_schema_are_installed():
+def test_desktop_entry_and_schema_are_installed() -> None:
     """The launcher and the settings schema reach the system directories."""
     assert (SHARE / f"applications/{SCHEMA}.desktop").is_file()
     assert (SHARE / f"metainfo/{SCHEMA}.metainfo.xml").is_file()
@@ -26,7 +28,7 @@ def test_desktop_entry_and_schema_are_installed():
     assert "default-mode" in listings.stdout
 
 
-def test_schema_cache_holds_our_schema():
+def test_schema_cache_holds_our_schema() -> None:
     """The package omits gschemas.compiled, so the distribution must rebuild it.
 
     Shipping our own copy would overwrite the system cache with a file holding
@@ -39,7 +41,7 @@ def test_schema_cache_holds_our_schema():
         assert SCHEMA.encode() in compiled.read_bytes()
 
 
-def test_icons_and_translations_are_present():
+def test_icons_and_translations_are_present() -> None:
     """The icon theme and both catalogs land under share.
 
     Ubuntu's base image excludes ``*.mo`` through dpkg's path-exclude, so the

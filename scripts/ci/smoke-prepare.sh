@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prepares the interpreter and the test dependencies scripts/ci/smoke needs, into
+# Prepares the interpreter and the test dependencies tests/ci/package needs, into
 # one directory that CI caches and every distribution mounts at /opt/smoke. The
 # images themselves install nothing but the package.
 #
