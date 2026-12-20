@@ -27,16 +27,16 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 ├── po/
 │   └── native/           # gettext template and Chinese catalog
 ├── scripts/
-│   ├── ci/               # everything CI: packaging, the smoke suite, the checks
+│   ├── ci/               # everything CI: packaging, the smoke runner, the checks
 │   │   ├── build-deb.sh      # write the .deb out of an install tree
 │   │   ├── build-rpm.sh      # write the .rpm out of an install tree
 │   │   ├── build-pacman.sh   # write the .pkg.tar.zst out of an install tree
 │   │   ├── ci-setup.sh       # install what one PR check needs on the runner
 │   │   ├── common.sh         # version and architecture mapping shared by the three
 │   │   ├── fedora.Dockerfile # the toolchain image the packaging check runs in
-│   │   ├── smoke/            # pytest suite: the installed app renders its web page
+│   │   ├── smoke-images.jsonl # distribution images for package smoke runs
 │   │   ├── smoke-prepare.sh  # interpreter and test dependencies for the suite
-│   │   └── smoke.sh          # install each package on its distribution, run the suite
+│   │   └── smoke.sh          # install each package on its distribution, run tests/ci/package
 │   ├── just/             # modular justfile definitions and helper scripts (see scripts/just/AGENTS.md)
 │   ├── i18n.sh           # extract and check native catalogs
 │   └── install.sh        # install, uninstall, or purge a release archive under ~/.local

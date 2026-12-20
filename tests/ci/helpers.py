@@ -14,8 +14,6 @@ from time import sleep
 
 from common.a11y import (
     ACCESS,
-    ROOT,
-    accessible_name,
     do_action,
     get_a11y,
     wait_for,
@@ -141,32 +139,6 @@ def find_tray_item(desktop: Desktop) -> tuple[str, str, str] | None:
             continue
         return name, "/StatusNotifierItem", item_iface
     return None
-
-
-def find_node_on(
-    access: DBusConnection, root: Node, name: str, role: str | None = None
-) -> Node | None:
-    """Find an accessible node under `root` on an arbitrary AT-SPI bus."""
-    return next(
-        (
-            node
-            for _, node, kind, label in walk_tree(access, root)
-            if label == name and (role is None or kind == role)
-        ),
-        None,
-    )
-
-
-def wait_dsh_app(access: DBusConnection) -> Node | None:
-    """Return the `dsh-adw` application node on `access`, if registered."""
-    return next(
-        (
-            node
-            for node in get_a11y(access, ROOT, "Accessible.GetChildren")
-            if accessible_name(access, node) == "dsh-adw"
-        ),
-        None,
-    )
 
 
 def joined_transcript(access: DBusConnection, root: Node) -> str:

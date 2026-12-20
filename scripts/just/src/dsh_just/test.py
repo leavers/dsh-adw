@@ -91,7 +91,7 @@ def _run_ci(argv: list[str]) -> int:
         if not arg.startswith("-")
         and ("/" in arg or "::" in arg or arg.endswith(".py"))
     ]
-    targets = [] if explicit_targets else ["tests/ci"]
+    targets = [] if explicit_targets else ["tests/ci", "--ignore=tests/ci/package"]
     parallel: list[str] = []
     if not _has_xdist_flag(forwarded) and (
         not explicit_targets or len(explicit_targets) > 1

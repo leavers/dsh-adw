@@ -1,20 +1,20 @@
 #!/bin/sh
-# Installs a package on its own distribution, then runs scripts/ci/smoke under it.
+# Installs a package on its own distribution, then runs tests/ci/package under it.
 # Slow by nature: `just package::smoke`, never a pre-push check.
 #
 # Two modes. With arguments it assumes it already runs inside that image and
 # installs there, which is how package-smoke.yml uses it: one matrix job per
 # distribution, no nested containers. With no argument it drives podman over
-# every entry of scripts/ci/smoke/images.jsonl.
+# every entry of scripts/ci/smoke-images.jsonl.
 #
-# The assertions live in scripts/ci/smoke, so CI and a local run check the same
+# The assertions live in tests/ci/package, so CI and a local run check the same
 # things: the files the package installed, and that the app renders its WebKit
 # page on a headless compositor.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 # Trailing slash dropped: in the driver mode this script is mounted at
-# /smoke.sh, so '//smoke' would be built and pytest cannot relativise it.
+# /smoke.sh, so '//' paths would be built and pytest cannot relativise them.
 here=${here%/}
 # Where smoke-prepare.sh put the interpreter and the test dependencies.
 prepared=${SMOKE_PREPARED:-/opt/smoke}
@@ -83,12 +83,13 @@ in_container() {
 
   # Every test gets its own session buses, including the accessibility one.
   # -m pytest, never bin/pytest: that shebang names a path on the caller's host.
-  # cd/pwd, not string glue: this script is at /smoke.sh in the driver mode, so
-  # "$here/smoke" would be //smoke and pytest could not relativise it.
-  tests=$(cd "$here/smoke" && pwd)
-  PYTHONPATH=$prepared/pyfiles dbus-run-session -- \
+  # --confcutdir keeps pytest from loading tests/conftest.py (which dispatches
+  # sandboxes and expects a source-tree build).
+  tests_root=${SMOKE_TESTS_ROOT:-$(cd "$here/../../tests" && pwd)}
+  tests=$tests_root/ci/package
+  PYTHONPATH=$prepared/pyfiles:$tests_root dbus-run-session -- \
     "$prepared/python/current/bin/python3" -m pytest "$tests" \
-    -q -p no:cacheprovider
+    --confcutdir="$tests" -q -p no:cacheprovider
 }
 
 if [ $# -gt 0 ]; then
@@ -98,7 +99,8 @@ fi
 
 dist=${DIST:-dist}
 runtime=${RUNTIME:-podman}
-images=$here/smoke/images.jsonl
+repo=$(cd "$here/../.." && pwd)
+images=$here/smoke-images.jsonl
 
 [ -d "$dist" ] || {
   echo "no packages in $dist; run 'just package::build' first" >&2
@@ -137,10 +139,11 @@ fi
 set -- run --rm \
   -v "$here/smoke.sh:/smoke.sh:ro" \
   -v "$here/cn-mirror.sh:/cn-mirror.sh:ro" \
-  -v "$here/smoke:/smoke:ro" \
+  -v "$repo/tests:/tests:ro" \
   -v "$dist:/pkg:ro" \
   -v "$prepared:/opt/smoke:ro" \
   -v "$runtime_cache:/runtime-cache:ro" \
+  -e SMOKE_TESTS_ROOT=/tests \
   -e RUNTIME_CACHE=/runtime-cache \
   -e "DSH_ADW_CN_MIRROR=${DSH_ADW_CN_MIRROR:-}"
 

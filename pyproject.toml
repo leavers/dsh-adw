@@ -24,7 +24,7 @@ markers = [
 
 [tool.ruff]
 line-length = 88
-include = ["tests/**/*.py", "scripts/ci/smoke/*.py"]
+include = ["tests/**/*.py"]
 
 [tool.ruff.lint]
 select = ["I", "F", "E", "ANN001", "ANN002", "ANN003"]

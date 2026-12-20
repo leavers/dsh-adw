@@ -63,7 +63,6 @@ def ruff_cmds(subcommand: str, *extra: str) -> list[list[str]]:
             subcommand,
             *extra,
             "tests",
-            "scripts/ci/smoke",
         ],
         [
             "uv",

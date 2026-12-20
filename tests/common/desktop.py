@@ -16,7 +16,6 @@ from jeepney.io.blocking import open_dbus_connection
 from jeepney.wrappers import DBusErrorResponse
 
 from .a11y import (
-    A11Y_BUS,
     ACCESS,
     ACCESSIBLE,
     DBUS_BUS,
@@ -27,7 +26,10 @@ from .a11y import (
     accessible_name,
     activate_gtk_action,
     call,
+    connect_a11y,
     do_action,
+    find_app,
+    find_node,
     get_a11y,
     log_tail,
     redact,
@@ -128,11 +130,7 @@ class Desktop:
             )
             self.point(*self.eval("[global.stage.width / 2, global.stage.height / 2]"))
 
-        (address,) = wait_for(
-            lambda: call(self.session, A11Y_BUS, "GetAddress"),
-            "the accessibility bus",
-        )
-        self.access = stack.enter_context(open_dbus_connection(address))
+        self.access = stack.enter_context(connect_a11y(self.session))
 
     def _wait_for_gnome_shell(self, started: StartedCompositor) -> None:
         """Wait for GNOME Shell DisplayConfig and surface Devkit errors early."""
@@ -350,14 +348,7 @@ class Desktop:
 
     def application(self) -> Node | None:
         """Find `dsh-adw` among the registered applications."""
-        return next(
-            (
-                node
-                for node in self.get(ROOT, "Accessible.GetChildren")
-                if self.name(node) == "dsh-adw"
-            ),
-            None,
-        )
+        return find_app(self.access)
 
     def count(
         self, root: Node, name: str | None = None, role: str | None = None
@@ -371,14 +362,7 @@ class Desktop:
 
     def find(self, root: Node, name: str, role: str | None = None) -> Node | None:
         """Find an element by its exact accessible name and optional role."""
-        return next(
-            (
-                node
-                for _, node, kind, label in self.tree(root)
-                if label == name and (role is None or kind == role)
-            ),
-            None,
-        )
+        return find_node(self.access, root, name, role)
 
     def do_action(self, root: Node, label: str) -> bool:
         """Invoke `Action.DoAction(0)` on an interactive widget named `label`."""

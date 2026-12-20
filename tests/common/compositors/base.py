@@ -47,14 +47,15 @@ class BaseCompositor(ABC):
     @staticmethod
     def private_environment(
         tmp_path: Path,
-        prefix: Path,
+        prefix: Path | None = None,
         runtime: Path | None = None,
         extra: Mapping[str, str] | None = None,
     ) -> dict[str, str]:
         """Build an isolated XDG environment for `dsh-adw` without WAYLAND_DISPLAY."""
         data = tmp_path / "data" / "dsh-adw"
         data.mkdir(parents=True, exist_ok=True)
-        (tmp_path / "workspace").mkdir(exist_ok=True)
+        if prefix is not None:
+            (tmp_path / "workspace").mkdir(exist_ok=True)
         if runtime is not None and not (data / "runtime").exists():
             (data / "runtime").symlink_to(runtime, target_is_directory=True)
         # Leave WAYLAND_DISPLAY/DISPLAY unset so GTK uses wayland-0 and dsh
@@ -68,11 +69,12 @@ class BaseCompositor(ABC):
                 "XDG_DATA_HOME": str(data.parent),
                 "XDG_CONFIG_HOME": str(tmp_path / "config"),
                 "XDG_CACHE_HOME": str(tmp_path / "cache"),
-                "GSETTINGS_SCHEMA_DIR": str(prefix / "share/glib-2.0/schemas"),
                 "GSETTINGS_BACKEND": "keyfile",
                 "GIO_USE_NETWORK_MONITOR": "base",
             }
         )
+        if prefix is not None:
+            env["GSETTINGS_SCHEMA_DIR"] = str(prefix / "share/glib-2.0/schemas")
         if extra:
             env.update(extra)
         return env
