@@ -4,10 +4,11 @@ name: E2E image
 # Mutter/Weston/zbar). Rebuilt natively for amd64 and arm64 only when the
 # container inputs change, or on demand, then published as a multi-arch manifest.
 #
-# Every branch, not just main: the image has to exist before a pull request can
-# use it, and workflow_dispatch is unavailable until the workflow is on main.
+# Restrict automatic pushes to `main` so unreviewed branches cannot overwrite
+# or race on the shared `:fedora44` tag consumed by `Release gate`.
 on:
   push:
+    branches: [main]
     paths:
       - tests/common/sandbox/Dockerfile
       - pyproject.toml
@@ -21,8 +22,8 @@ permissions:
   packages: write
 
 concurrency:
-  group: e2e-image-${{ github.ref }}
-  cancel-in-progress: true
+  group: e2e-image
+  cancel-in-progress: false
 
 jobs:
   build:

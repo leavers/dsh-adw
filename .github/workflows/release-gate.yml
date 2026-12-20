@@ -87,14 +87,20 @@ jobs:
           fi
 
       - name: Checkout to compute verified tree SHA
-        if: needs.detect.outputs.run == 'true' && needs.verify.result == 'success'
+        if: >-
+          needs.detect.outputs.run == 'true' &&
+          needs.verify.result == 'success' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Record verified git tree SHA
         id: tree
-        if: needs.detect.outputs.run == 'true' && needs.verify.result == 'success'
+        if: >-
+          needs.detect.outputs.run == 'true' &&
+          needs.verify.result == 'success' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           set -eu
           tree_sha=$(git rev-parse HEAD^{tree})
@@ -102,7 +108,10 @@ jobs:
           echo "sha=$tree_sha" >>"$GITHUB_OUTPUT"
 
       - name: Upload verified tree attestation
-        if: needs.detect.outputs.run == 'true' && needs.verify.result == 'success'
+        if: >-
+          needs.detect.outputs.run == 'true' &&
+          needs.verify.result == 'success' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@v7
         with:
           name: verified-tree-${{ steps.tree.outputs.sha }}

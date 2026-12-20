@@ -409,7 +409,7 @@ jobs:
           set -eu
           dnf -y -q --setopt=install_weak_deps=False install \
             blueprint-compiler gettext glib-networking gtk4-devel \
-            libadwaita-devel libsoup3-devel pkgconf-pkg-config tar \
+            libadwaita-devel libatomic libsoup3-devel pkgconf-pkg-config tar \
             webkitgtk6.0-devel xz
           case "${{ matrix.arch }}" in
             aarch64) checksum=$ZIG_AARCH64 ;;
@@ -460,6 +460,10 @@ jobs:
           case "${{ matrix.install }}" in
             apt) apt-get update -qq && apt-get install -y -qq zstd ;;
             dnf) dnf -y -q install zstd ;;
+            *)
+              echo "Unsupported installer: ${{ matrix.install }}" >&2
+              exit 1
+              ;;
           esac
 
       - uses: actions/cache/restore@v6
