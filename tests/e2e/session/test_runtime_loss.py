@@ -543,3 +543,41 @@ def test_reconnect_only_reloads_requesting_window(
     assert desktop.count(root, role="tab") == 2
     assert desktop.count(root, first.title, "window") == 1
     assert app.poll() is None
+
+
+@pytest.mark.parametrize("runtime", ["user-dsh"], indirect=True)
+def test_user_dsh_silent_recovery_on_same_port(
+    desktop: Desktop, runtime: Runtime, app: Popen[bytes]
+):
+    """A same-home restarted listener with a valid cookie dismisses the banner."""
+    first = wait_for(runtime.launches, "the first dsh launch")[0]
+    root = loaded(desktop, first)
+    assert runtime.stop(first)
+    reconnect_button(desktop, root, 5)
+    assert desktop.find(root, "Dismiss", "button")
+    with runtime.external(auth=True, port=first.port):
+        wait_for(
+            lambda: not desktop.find(root, "Reconnect", "button"),
+            "banner auto-dismiss after verified same-port restart",
+            10,
+        )
+        assert desktop.find(root, first.title, "tab")
+    assert app.poll() is None
+
+
+@pytest.mark.parametrize("runtime", ["user-dsh"], indirect=True)
+def test_dismiss_banner_keeps_outage_state_and_reshows_on_change(
+    desktop: Desktop, runtime: Runtime, offline: Node
+):
+    """Dismiss hides the banner without restoring sharing or hiding warnings."""
+    reconnect_button(desktop, offline)
+    dismiss = wait_for(lambda: desktop.find(offline, "Dismiss", "button"), "dismiss")
+    assert desktop.get(dismiss, "Action.DoAction", "i", 0)
+    wait_for(lambda: not desktop.find(offline, "Dismiss", "button"), "banner hidden")
+    expect_share_denied(desktop, offline)
+    with runtime.external(foreign=True):
+        wait_for(
+            lambda: desktop.find(offline, "This address no longer serves dsh web"),
+            "banner reshows on state change",
+            15,
+        )

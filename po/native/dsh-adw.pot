@@ -251,7 +251,7 @@ msgstr ""
 msgid "Zoom In"
 msgstr ""
 
-#: src/ui/chrome.blp:233
+#: src/ui/chrome.blp:230
 msgid "Dismiss"
 msgstr ""
 

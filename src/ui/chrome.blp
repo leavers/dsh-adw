@@ -187,54 +187,50 @@ template $dsh-adw-chrome: Adw.Bin {
     }
 
     [top]
-    Gtk.Revealer {
-      transition-type: slide_down;
-      reveal-child: bind template.banner-revealed;
+    Gtk.CenterBox {
+      visible: bind template.banner-revealed;
+      accessible-role: group;
 
-      child: Gtk.CenterBox {
-        accessible-role: group;
+      styles [
+        "connection-banner",
+      ]
+
+      accessibility {
+        labelled-by: banner_label;
+      }
+
+      [center]
+      Gtk.Label banner_label {
+        label: bind template.banner-title;
+        ellipsize: end;
+        margin-start: 12;
+        margin-end: 12;
 
         styles [
-          "connection-banner",
+          "heading",
         ]
+      }
 
-        accessibility {
-          labelled-by: banner_label;
-        }
+      [end]
+      Gtk.Box {
+        spacing: 6;
+        valign: center;
 
-        [center]
-        Gtk.Label banner_label {
-          label: bind template.banner-title;
-          ellipsize: end;
-          margin-start: 12;
-          margin-end: 12;
+        Gtk.Button {
+          label: bind template.banner-button-label;
+          sensitive: bind template.banner-button-sensitive;
+          clicked => $on_reconnect();
 
           styles [
-            "heading",
+            "suggested-action",
           ]
         }
 
-        [end]
-        Gtk.Box {
-          spacing: 6;
-          valign: center;
-
-          Gtk.Button {
-            label: bind template.banner-button-label;
-            sensitive: bind template.banner-button-sensitive;
-            clicked => $on_reconnect();
-
-            styles [
-              "suggested-action",
-            ]
-          }
-
-          Gtk.Button {
-            label: _("Dismiss");
-            clicked => $on_dismiss();
-          }
+        Gtk.Button {
+          label: _("Dismiss");
+          clicked => $on_dismiss();
         }
-      };
+      }
     }
   };
 }

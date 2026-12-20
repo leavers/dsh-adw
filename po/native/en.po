@@ -253,7 +253,7 @@ msgstr "Reset Zoom"
 msgid "Zoom In"
 msgstr "Zoom In"
 
-#: src/ui/chrome.blp:233
+#: src/ui/chrome.blp:230
 msgid "Dismiss"
 msgstr "Dismiss"
 

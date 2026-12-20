@@ -127,22 +127,22 @@ class Runtime:
             os.close(fd)
 
     @contextmanager
-    def external(self, *, foreign: bool = False, auth: bool = False):
-        """Start a separately owned listener on the default port."""
+    def external(self, *, foreign: bool = False, auth: bool = False, port: int = 3080):
+        """Start a separately owned listener on the requested port."""
         from common.a11y import wait_for
 
         program = self.dsh
         if foreign:
             program = self.home / "unrelated"
             program.symlink_to(self.dsh)
-        args = [program, "web", "--port", "3080"]
+        args = [program, "web", "--port", str(port)]
         if auth:
             args.append("--auth")
         with Popen(
             args, env=os.environ | {"HOME": str(self.home)}, stdout=DEVNULL
         ) as process:
             try:
-                instance = Launch(process.pid, 3080)
+                instance = Launch(process.pid, port)
                 wait_for(lambda: instance in self.launches(), "external listener")
                 yield process
             finally:

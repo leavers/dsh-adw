@@ -252,7 +252,7 @@ msgstr "重置缩放"
 msgid "Zoom In"
 msgstr "放大"
 
-#: src/ui/chrome.blp:233
+#: src/ui/chrome.blp:230
 msgid "Dismiss"
 msgstr "忽略"
 
