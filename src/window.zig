@@ -156,6 +156,7 @@ pub const Window = extern struct {
     fn registerActions(self: *Self) void {
         const map = gobject.ext.as(gio.ActionMap, self);
         actions.add(Self, self, map, .{ .name = "reconnect", .callback = &onBrowserAction("reconnect") });
+        actions.add(Self, self, map, .{ .name = "dismiss-banner", .callback = &onBrowserAction("dismiss-banner") });
         actions.add(Self, self, map, .{ .name = "reload", .callback = &onBrowserAction("reload") });
         actions.add(Self, self, map, .{ .name = "reload-bypass-cache", .callback = &onBrowserAction("reload-bypass-cache") });
         actions.add(Self, self, map, .{ .name = "zoom-in", .callback = &onBrowserAction("zoom-in") });
@@ -281,9 +282,14 @@ pub const Window = extern struct {
         const visible = adw.ViewStack.getVisibleChild(stack_view) == adw.ViewStack.getChildByName(stack_view, "webview");
         const view = if (visible) self.webView() else null;
         const state: c_uint = if (view) |tab| viewProperty(tab, "connection", c_uint) else 0;
+        const dismissed: bool = if (view) |tab| viewProperty(tab, "banner-dismissed", bool) else false;
+        const chrome_obj = gobject.ext.as(gobject.Object, self.chrome());
         var value = gobject.ext.Value.newFrom(state);
         defer value.unset();
-        gobject.Object.setProperty(gobject.ext.as(gobject.Object, self.chrome()), "connection", &value);
+        gobject.Object.setProperty(chrome_obj, "connection", &value);
+        var dismissed_value = gobject.ext.Value.newFrom(dismissed);
+        defer dismissed_value.unset();
+        gobject.Object.setProperty(chrome_obj, "banner-dismissed", &dismissed_value);
         if (gtk.Window.isActive(self.native()) == 0) return;
         if (view) |tab| {
             _ = gtk.Widget.activateAction(tab.widget(), "view.select", null);
@@ -442,6 +448,7 @@ pub const Window = extern struct {
         _ = WebView.signals.snapshot_ready.connect(web_view, *Self, &onSnapshot, data, .{});
         _ = WebView.signals.authentication_required.connect(web_view, *Self, &onAuthentication, data, .{});
         _ = gobject.signalConnectData(object, "notify::connection", @ptrCast(&onConnection), data, null, .{});
+        _ = gobject.signalConnectData(object, "notify::banner-dismissed", @ptrCast(&onConnection), data, null, .{});
         _ = gtk.Widget.activateAction(web_view.widget(), "view.attach", null);
         data.syncConnection();
         _ = gobject.signalConnectData(object, "notify::zoom-percent", @ptrCast(&onZoomPercent), data, null, .{});

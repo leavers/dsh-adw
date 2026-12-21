@@ -145,6 +145,121 @@ fn builtinPort() ?u16 {
     return user_dsh.portOf(target.uri);
 }
 
+/// Outcome of a background recovery check for an existing tab.
+pub const ReverifyOutcome = union(enum) {
+    /// Server responded cleanly (with optional verified listener and scope).
+    verified: coordinator.Reverified,
+    /// Check failed; only `NotDshWeb` and `AuthenticationRequired` are terminal.
+    failed: coordinator.Failure,
+};
+
+/// Receives the recovery check outcome on the GTK main loop.
+pub const ReverifyCallback = *const fn (?*anyopaque, *const ReverifyOutcome) callconv(.c) void;
+
+/// Worker state for a single background recovery check.
+const ReverifyWork = struct {
+    /// Ref-held widget keeping the receiver alive until main-loop delivery.
+    widget: *gtk.Widget,
+    /// Caller-owned opaque pointer passed to `callback`.
+    context: ?*anyopaque,
+    /// Main-loop completion callback.
+    callback: ReverifyCallback,
+    /// Owned copy of the tab's service identity.
+    target: coordinator.Target,
+    /// Optional previously verified `DSH_HOME` path for `.attached` tabs.
+    expected_home: ?[:0]u8,
+    /// Optional strictly matched WebKit cookie pair for this target.
+    session: ?[]u8,
+    /// Shutdown signal shared with all connection workers.
+    cancel: *gio.Cancellable,
+    /// Coordinator epoch captured before dispatch.
+    epoch: u64,
+    /// Result populated by the worker thread.
+    outcome: ReverifyOutcome = .{ .failed = error.Offline },
+};
+
+/// Runs a non-disruptive recovery check on a worker thread without spawning servers.
+pub fn reverify(
+    widget: *gtk.Widget,
+    context: ?*anyopaque,
+    target: coordinator.Target,
+    expected_home: ?[:0]u8,
+    session: ?[]u8,
+    callback: ReverifyCallback,
+) void {
+    const cancel = acquireCancellation() orelse {
+        target.deinit();
+        if (expected_home) |h| allocator.free(h);
+        if (session) |s| allocator.free(s);
+        callback(context, &.{ .failed = error.Offline });
+        return;
+    };
+    const work = allocator.create(ReverifyWork) catch {
+        cancel.unref();
+        target.deinit();
+        if (expected_home) |h| allocator.free(h);
+        if (session) |s| allocator.free(s);
+        callback(context, &.{ .failed = error.OutOfMemory });
+        return;
+    };
+    work.* = .{
+        .widget = widget,
+        .context = context,
+        .callback = callback,
+        .target = target,
+        .expected_home = expected_home,
+        .session = session,
+        .cancel = cancel,
+        .epoch = coordinator.epoch,
+    };
+    _ = gobject.Object.ref(@ptrCast(@alignCast(widget)));
+    if (gio.Application.getDefault()) |app| gio.Application.hold(app);
+    const thread = std.Thread.spawn(.{}, runReverify, .{work}) catch {
+        callback(context, &.{ .failed = error.SpawnFailed });
+        releaseReverify(work);
+        return;
+    };
+    thread.detach();
+}
+
+/// Executes the blocking verification check off the GTK main loop.
+fn runReverify(work: *ReverifyWork) void {
+    const res = coordinator.reverify(
+        work.target.source,
+        work.target.uri,
+        if (work.expected_home) |h| h else null,
+        work.target.listener,
+        work.session,
+        work.cancel,
+    );
+    work.outcome = if (res) |verified| .{ .verified = verified } else |err| .{ .failed = err };
+    _ = glib.idleAddOnce(&deliverReverify, work);
+}
+
+/// Delivers the verification result on the main loop and releases resources.
+fn deliverReverify(data: ?*anyopaque) callconv(.c) void {
+    const work: *ReverifyWork = @ptrCast(@alignCast(data.?));
+    const result = work.outcome;
+    defer if (result == .verified) result.verified.deinit();
+    if (!stopped and work.epoch == coordinator.epoch) {
+        work.callback(work.context, &result);
+    } else {
+        work.callback(work.context, &.{ .failed = error.Offline });
+    }
+    releaseReverify(work);
+}
+
+/// Releases all owned buffers and references held by a recovery check.
+fn releaseReverify(work: *ReverifyWork) void {
+    work.cancel.unref();
+    work.target.deinit();
+    if (work.expected_home) |h| allocator.free(h);
+    if (work.session) |s| allocator.free(s);
+    if (gio.Application.getDefault()) |app| gio.Application.release(app);
+    gobject.Object.unref(@ptrCast(@alignCast(work.widget)));
+    allocator.destroy(work);
+}
+
 /// Takes ownership of `request`; startup failures are reported synchronously.
 pub fn start(
     widget: *gtk.Widget,

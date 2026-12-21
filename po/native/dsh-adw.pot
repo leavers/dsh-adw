@@ -16,53 +16,53 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:695
+#: src/connect/coordinator.zig:802
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 
-#: src/connect/coordinator.zig:696
+#: src/connect/coordinator.zig:803
 msgid "That address is not a dsh web server."
 msgstr ""
 
-#: src/connect/coordinator.zig:697
+#: src/connect/coordinator.zig:804
 msgid "That address could not be reached."
 msgstr ""
 
-#: src/connect/coordinator.zig:698
+#: src/connect/coordinator.zig:805
 msgid "Built-in dsh is still in use. Try again after it stops."
 msgstr ""
 
-#: src/connect/coordinator.zig:701
+#: src/connect/coordinator.zig:808
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:702 src/connect/init_page.zig:257
+#: src/connect/coordinator.zig:809 src/connect/init_page.zig:257
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:703
+#: src/connect/coordinator.zig:810
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:704 src/share/dialog.zig:256
+#: src/connect/coordinator.zig:811 src/share/dialog.zig:256
 #: src/update/manager.zig:436
 msgid "No free port available to start."
 msgstr ""
 
-#: src/connect/coordinator.zig:705
+#: src/connect/coordinator.zig:812
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:706
+#: src/connect/coordinator.zig:813
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:707
+#: src/connect/coordinator.zig:814
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:708 src/share/dialog.zig:109
+#: src/connect/coordinator.zig:815 src/share/dialog.zig:109
 #: src/share/dialog.zig:260
 msgid "Not enough memory."
 msgstr ""
@@ -251,12 +251,8 @@ msgstr ""
 msgid "Zoom In"
 msgstr ""
 
-#: src/ui/chrome.blp:191 src/web/chrome.zig:150
-msgid "Disconnected from dsh web"
-msgstr ""
-
-#: src/ui/chrome.blp:192 src/web/chrome.zig:164
-msgid "Reconnect"
+#: src/ui/chrome.blp:230
+msgid "Dismiss"
 msgstr ""
 
 #: src/ui/header-bar.blp:39 src/ui/header-bar.blp:57
@@ -407,7 +403,7 @@ msgstr ""
 msgid "Update Status"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:162
+#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:242
 msgid "Retry"
 msgstr ""
 
@@ -631,44 +627,52 @@ msgstr ""
 msgid "Could not verify the update. The current version is unchanged."
 msgstr ""
 
-#: src/web/chrome.zig:151
+#: src/web/chrome.zig:225
+msgid "Disconnected from dsh web"
+msgstr ""
+
+#: src/web/chrome.zig:226
 msgid "Connecting to dsh web…"
 msgstr ""
 
-#: src/web/chrome.zig:152
+#: src/web/chrome.zig:227
 msgid "This address no longer serves dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:153
+#: src/web/chrome.zig:228
 msgid "Sign in to dsh web again"
 msgstr ""
 
-#: src/web/chrome.zig:154
+#: src/web/chrome.zig:229
 msgid "dsh web is not responding"
 msgstr ""
 
-#: src/web/chrome.zig:155
+#: src/web/chrome.zig:230
 msgid "dsh web is still not responding"
 msgstr ""
 
-#: src/web/chrome.zig:156
+#: src/web/chrome.zig:231
 msgid "dsh web has restarted"
 msgstr ""
 
-#: src/web/chrome.zig:157
+#: src/web/chrome.zig:232
 msgid "Could not connect to dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:158
+#: src/web/chrome.zig:233
 msgid "Could not load dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:161
+#: src/web/chrome.zig:241
 msgid "Choose Connection"
 msgstr ""
 
-#: src/web/chrome.zig:163 src/web/shortcuts_dialog.zig:38
+#: src/web/chrome.zig:243 src/web/shortcuts_dialog.zig:38
 msgid "Reload"
+msgstr ""
+
+#: src/web/chrome.zig:244
+msgid "Reconnect"
 msgstr ""
 
 #: src/web/context_menu.zig:14
@@ -807,10 +811,10 @@ msgstr ""
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:554
+#: src/window.zig:561
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:561
+#: src/window.zig:568
 msgid "Zig GObject bindings"
 msgstr ""

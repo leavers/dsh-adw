@@ -15,54 +15,54 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/connect/coordinator.zig:695
+#: src/connect/coordinator.zig:802
 msgid ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 msgstr ""
 "This dsh web needs a token. Copy the URL with ?token= and paste it here."
 
-#: src/connect/coordinator.zig:696
+#: src/connect/coordinator.zig:803
 msgid "That address is not a dsh web server."
 msgstr "That address is not a dsh web server."
 
-#: src/connect/coordinator.zig:697
+#: src/connect/coordinator.zig:804
 msgid "That address could not be reached."
 msgstr "That address could not be reached."
 
-#: src/connect/coordinator.zig:698
+#: src/connect/coordinator.zig:805
 msgid "Built-in dsh is still in use. Try again after it stops."
 msgstr "Built-in dsh is still in use. Try again after it stops."
 
-#: src/connect/coordinator.zig:701
+#: src/connect/coordinator.zig:808
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
-#: src/connect/coordinator.zig:702 src/connect/init_page.zig:257
+#: src/connect/coordinator.zig:809 src/connect/init_page.zig:257
 msgid "There is no ~/.dsh directory yet."
 msgstr "There is no ~/.dsh directory yet."
 
-#: src/connect/coordinator.zig:703
+#: src/connect/coordinator.zig:810
 msgid "The built-in runtime does not support this processor."
 msgstr "The built-in runtime does not support this processor."
 
-#: src/connect/coordinator.zig:704 src/share/dialog.zig:256
+#: src/connect/coordinator.zig:811 src/share/dialog.zig:256
 #: src/update/manager.zig:436
 msgid "No free port available to start."
 msgstr "No free port available to start."
 
-#: src/connect/coordinator.zig:705
+#: src/connect/coordinator.zig:812
 msgid "The dsh web server did not start."
 msgstr "The dsh web server did not start."
 
-#: src/connect/coordinator.zig:706
+#: src/connect/coordinator.zig:813
 msgid "The built-in runtime could not be installed."
 msgstr "The built-in runtime could not be installed."
 
-#: src/connect/coordinator.zig:707
+#: src/connect/coordinator.zig:814
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "The credentials in ~/.dsh could not be read."
 
-#: src/connect/coordinator.zig:708 src/share/dialog.zig:109
+#: src/connect/coordinator.zig:815 src/share/dialog.zig:109
 #: src/share/dialog.zig:260
 msgid "Not enough memory."
 msgstr "Not enough memory."
@@ -253,13 +253,9 @@ msgstr "Reset Zoom"
 msgid "Zoom In"
 msgstr "Zoom In"
 
-#: src/ui/chrome.blp:191 src/web/chrome.zig:150
-msgid "Disconnected from dsh web"
-msgstr "Disconnected from dsh web"
-
-#: src/ui/chrome.blp:192 src/web/chrome.zig:164
-msgid "Reconnect"
-msgstr "Reconnect"
+#: src/ui/chrome.blp:230
+msgid "Dismiss"
+msgstr "Dismiss"
 
 #: src/ui/header-bar.blp:39 src/ui/header-bar.blp:57
 msgid "Exit Fullscreen"
@@ -413,7 +409,7 @@ msgstr "Release candidates may be less stable."
 msgid "Update Status"
 msgstr "Update Status"
 
-#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:162
+#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:242
 msgid "Retry"
 msgstr "Retry"
 
@@ -640,45 +636,53 @@ msgstr "npm could not install the update."
 msgid "Could not verify the update. The current version is unchanged."
 msgstr "Could not verify the update. The current version is unchanged."
 
-#: src/web/chrome.zig:151
+#: src/web/chrome.zig:225
+msgid "Disconnected from dsh web"
+msgstr "Disconnected from dsh web"
+
+#: src/web/chrome.zig:226
 msgid "Connecting to dsh web…"
 msgstr "Connecting to dsh web…"
 
-#: src/web/chrome.zig:152
+#: src/web/chrome.zig:227
 msgid "This address no longer serves dsh web"
 msgstr "This address no longer serves dsh web"
 
-#: src/web/chrome.zig:153
+#: src/web/chrome.zig:228
 msgid "Sign in to dsh web again"
 msgstr "Sign in to dsh web again"
 
-#: src/web/chrome.zig:154
+#: src/web/chrome.zig:229
 msgid "dsh web is not responding"
 msgstr "dsh web is not responding"
 
-#: src/web/chrome.zig:155
+#: src/web/chrome.zig:230
 msgid "dsh web is still not responding"
 msgstr "dsh web is still not responding"
 
-#: src/web/chrome.zig:156
+#: src/web/chrome.zig:231
 msgid "dsh web has restarted"
 msgstr "dsh web has restarted"
 
-#: src/web/chrome.zig:157
+#: src/web/chrome.zig:232
 msgid "Could not connect to dsh web"
 msgstr "Could not connect to dsh web"
 
-#: src/web/chrome.zig:158
+#: src/web/chrome.zig:233
 msgid "Could not load dsh web"
 msgstr "Could not load dsh web"
 
-#: src/web/chrome.zig:161
+#: src/web/chrome.zig:241
 msgid "Choose Connection"
 msgstr "Choose Connection"
 
-#: src/web/chrome.zig:163 src/web/shortcuts_dialog.zig:38
+#: src/web/chrome.zig:243 src/web/shortcuts_dialog.zig:38
 msgid "Reload"
 msgstr "Reload"
+
+#: src/web/chrome.zig:244
+msgid "Reconnect"
+msgstr "Reconnect"
 
 #: src/web/context_menu.zig:14
 msgid "Undo"
@@ -816,11 +820,11 @@ msgstr "View"
 msgid "Enter a valid URL"
 msgstr "Enter a valid URL"
 
-#: src/window.zig:554
+#: src/window.zig:561
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "DeepSeek Harness wrapped with libadwaita."
 
-#: src/window.zig:561
+#: src/window.zig:568
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 
