@@ -673,7 +673,7 @@ pub const WebView = extern struct {
         const state = private(self);
         state.reverifying = false;
         const target = &(state.target orelse return);
-        if (state.connection != .offline and state.connection != .unresponsive) return;
+        if (state.connection != .offline and state.connection != .unresponsive and state.connection != .retry_failed) return;
         const sub = state.subscription orelse return;
         if (!watch.acceptsVerifyResult(sub)) return;
         if (target.source == .builtin and watch.isSwitching()) return;

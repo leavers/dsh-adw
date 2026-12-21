@@ -1,6 +1,6 @@
 id: io.github.leavers.dsh-adw
 runtime: org.gnome.Platform
-runtime-version: "49"
+runtime-version: "51"
 sdk: org.gnome.Sdk
 command: dsh-adw
 sdk-extensions:
@@ -8,6 +8,8 @@ sdk-extensions:
   - org.freedesktop.Sdk.Extension.ziglang
 finish-args:
   - --share=network
+  # Required for XShm when falling back to X11; Wayland sessions do not expose X11.
+  - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
   - --socket=pulseaudio

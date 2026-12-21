@@ -15,12 +15,14 @@ flatpak/
 
 ## 2. Manifest rules
 
-- The image builds from `org.gnome.Platform//49` and bundles every build and run dependency: Node.js, dsh, and pnpm all end up under `/app`. There is no network access during the build.
+- The image builds from `org.gnome.Platform//51` and bundles every build and run dependency: Node.js, dsh, and pnpm all end up under `/app`. There is no network access during the build.
+- `.github/workflows/release-verify.yml` builds and tests this manifest in CI.
 - The image ships Node.js and dsh under `/app/lib/dsh-adw/runtime`, so the code must keep the download path working for the plain tarball.
 - `-Dflatpak=true` is set only by this manifest and decides two facts at compile time: the sandbox hides the host `dsh`, and the image ships a runtime. `just check::static` compiles that branch.
 - The image pins `dsh`: upgrading it means a new release of the application. The data directory holds only `dsh-home`, the user's own state, and never a runtime copy that could shadow `/app`.
 - `dsh` therefore has two version numbers: this `package.json` and `dsh_version` in `src/connect/builtin_dsh.zig`. `just check::static` fails when they disagree, so change both in the same commit.
 - `node_modules` is trimmed before it is copied into `/app`: source maps, markdown, non-declaration TypeScript and the packages' own `test`/`docs` directories go, about 400 MB of the 640 MB. They are reachable only through the `source` export condition, which Node never selects. Keep the `*.d.ts` files and the licence files; dropping the `libreoffice-kit-wasm` assets breaks office previews, so leave them.
+- The manifest grants `--share=ipc` alongside `--socket=fallback-x11` so X11-only desktops can use XShm; Wayland sessions do not expose the X11 socket.
 - The manifest grants exactly one host path, `--filesystem=~/.dsh`, read-write: dsh keeps its sessions and credentials there and the sandbox gets no other host-home path. Never widen it to `home`, `host`, or another directory. A user who revokes the grant in Flatseal loses "Open the Default dsh web" again, and the settings dialog then points at Flatseal.
 - Once `~/.dsh` is granted, the image's own runtime runs against the host directory on the first free port from 13080 upward — never 3080, which is `dsh web`'s own default and often taken.
 - The sandbox cannot see host processes through `/proc`. Record only the verified loopback port in `$XDG_CACHE_HOME/dsh-adw/default-dsh.log`. Recheck it before trying 3080. Legacy logs supply only the port. Never reuse a launch token or take ownership of a discovered process.
@@ -38,7 +40,7 @@ flatpak-node-generator npm -o flatpak/node-sources.json flatpak/package-lock.jso
 
 ## 4. Building
 
-Build from `flatpak/` with the builder app. It only maps the system installation, so `FLATPAK_USER_DIR` must be exported inside the same shell as `flatpak-builder`, or the build fails with `org.gnome.Sdk/x86_64/49 not installed`.
+Build from `flatpak/` with the builder app. It only maps the system installation, so `FLATPAK_USER_DIR` must be exported inside the same shell as `flatpak-builder`, or the build fails with `org.gnome.Sdk/x86_64/51 not installed`.
 
 ```sh
 flatpak run --env=FLATPAK_BINARY=flatpak --command=sh org.flatpak.Builder -c "export FLATPAK_USER_DIR=~/.local/share/flatpak && cd $PWD && flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"

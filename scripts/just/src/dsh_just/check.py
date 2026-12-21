@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 from .common.cli import (
     RecipeHelp,
@@ -19,6 +20,8 @@ from .common.cli import (
 from .common.formatters import FORMATTERS
 
 _DSH_ZIG_RE = re.compile(r'const dsh_version = "([^"]+)"')
+_ZON_VERSION_RE = re.compile(r'\.version\s*=\s*"([^"]+)"')
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _check_format() -> int:
@@ -69,9 +72,37 @@ def _check_dsh_version() -> int:
     return 0
 
 
+def _check_metainfo_version() -> int:
+    """Ensure the latest AppStream release matches build.zig.zon and carries an ISO date."""
+    root = repo_root()
+    zon_text = (root / "build.zig.zon").read_text("utf-8")
+    match = _ZON_VERSION_RE.search(zon_text)
+    expected = match.group(1) if match else ""
+
+    metainfo = ET.parse(root / "data/io.github.leavers.dsh-adw.metainfo.xml").getroot()
+    first = metainfo.find("./releases/release")
+    actual = first.attrib.get("version", "") if first is not None else ""
+    date = first.attrib.get("date", "") if first is not None else ""
+
+    if not expected or actual != expected:
+        print(
+            f"metainfo version drift: build.zig.zon has '{expected}', "
+            f"latest <release> has '{actual}'",
+            file=sys.stderr,
+        )
+        return 1
+    if not _ISO_DATE_RE.match(date):
+        print(
+            f"metainfo release {actual} is missing a valid YYYY-MM-DD date (got '{date}')",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
 def _check_static() -> int:
-    """Run Python static checks, dsh version check, and Zig/Flatpak build checks."""
-    for fn in (_check_py, _check_dsh_version):
+    """Run Python static checks, version checks, and Zig/Flatpak build checks."""
+    for fn in (_check_py, _check_dsh_version, _check_metainfo_version):
         rc = fn()
         if rc != 0:
             return rc
@@ -120,6 +151,15 @@ _HANDLERS = {
             examples=("just check::dsh-version",),
         ),
         _check_dsh_version,
+    ),
+    "metainfo-version": simple_recipe(
+        RecipeHelp(
+            "check",
+            "metainfo-version",
+            "Verify that the latest metainfo release entry matches build.zig.zon.",
+            examples=("just check::metainfo-version",),
+        ),
+        _check_metainfo_version,
     ),
     "static": simple_recipe(
         RecipeHelp(
