@@ -561,6 +561,9 @@ def test_user_dsh_silent_recovery_on_same_port(
             "banner auto-dismiss after verified same-port restart",
             10,
         )
+        assert not desktop.find(root, "Dismiss", "button")
+        assert not desktop.find(root, "Choose Connection", "button")
+        assert not desktop.find(root, "Disconnected from dsh web", "group")
         assert desktop.find(root, first.title, "tab")
     assert app.poll() is None
 
