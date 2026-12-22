@@ -39,10 +39,11 @@ pub const Chrome = extern struct {
         zoom_percent: c_uint = 100,
         /// Formatted `zoom_percent`, exposed as the `zoom-label` property.
         zoom_label: [12]u8 = undefined,
-        /// Whether the main menu popover is currently open, pinning the header open.
-        popover_open: bool = false,
         /// Whether the header bar hides until the pointer nears the top edge.
         header_hidden: bool = false,
+        /// Whether a menu anchored in the header bar is open, pinning the header
+        /// revealed: the main menu popover or a tab's context menu.
+        menu_open: bool = false,
         /// Whether the top bars are currently revealed; starts at the
         /// `Adw.ToolbarView` default.
         revealed: bool = true,
@@ -284,11 +285,21 @@ pub const Chrome = extern struct {
         return gobject.ext.cast(adw.TabView, content);
     }
 
-    /// Sets the hosted tab view as the toolbar content.
+    /// Stores the hosted tab view as the toolbar content and follows its menu.
     fn setTabView(self: *Self, tab_view: ?*adw.TabView) void {
         const toolbar = private(self).toolbar orelse return;
         const content = if (tab_view) |tv| gobject.ext.as(gtk.Widget, tv) else null;
         adw.ToolbarView.setContent(toolbar, content);
+        if (tab_view) |tv| {
+            _ = adw.TabView.signals.setup_menu.connect(tv, *Self, &onSetupMenu, self, .{});
+        }
+    }
+
+    /// Pins the header revealed while a tab's context menu is up. The menu is
+    /// anchored to the tab, so a hiding header would drag it off position.
+    fn onSetupMenu(_: *adw.TabView, page: ?*adw.TabPage, self: *Self) callconv(.c) void {
+        private(self).menu_open = page != null;
+        self.setHeaderRevealed(page != null);
     }
 
     /// Reveals or conceals the header from pointer position.
@@ -331,15 +342,15 @@ pub const Chrome = extern struct {
     fn onPopoverVisible(popover: *gtk.Popover, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const open = gtk.Widget.getVisible(gobject.ext.as(gtk.Widget, popover)) != 0;
-        private(self).popover_open = open;
+        private(self).menu_open = open;
         self.setHeaderRevealed(open);
     }
 
-    /// Reveals or conceals the header unless the popover pins it open or the
-    /// header bar is configured to stay visible.
+    /// Reveals or conceals the header unless a menu pins it open or the header
+    /// bar is configured to stay visible.
     fn setHeaderRevealed(self: *Self, reveal: bool) void {
         const data = private(self);
-        const next = reveal or data.popover_open or !self.autoHide();
+        const next = reveal or data.menu_open or !self.autoHide();
         if (data.revealed == next) return;
         data.revealed = next;
         if (data.toolbar) |toolbar| adw.ToolbarView.setRevealTopBars(toolbar, @intFromBool(next));
