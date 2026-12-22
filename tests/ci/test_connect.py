@@ -41,7 +41,7 @@ def test_manual_url_connect_success(desktop: Desktop, tmp_path: Path) -> None:
 
 
 def test_manual_url_failure_toasts(desktop: Desktop, tmp_path: Path) -> None:
-    """Non-dsh HTTP, auth-required 401, and offline addresses show distinct toasts."""
+    """Distinguish foreign servers, missing or rejected tokens, and offline URLs."""
     routes = {
         "/plain": (200, "<html><title>Other App</title><body>hello</body></html>"),
         "/auth": (401, "<html><body>dsh web authentication required</body></html>"),
@@ -56,11 +56,8 @@ def test_manual_url_failure_toasts(desktop: Desktop, tmp_path: Path) -> None:
 
         cases = (
             (f"{base}/plain", "That address is not a dsh web server."),
-            (
-                f"{base}/auth",
-                "This dsh web needs a token. "
-                "Copy the URL with ?token= and paste it here.",
-            ),
+            (f"{base}/auth", "Missing token."),
+            (f"{base}/auth?token=stale", "Token rejected."),
             (
                 f"http://127.0.0.1:{dead_port}/",
                 "That address could not be reached.",

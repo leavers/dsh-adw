@@ -128,6 +128,7 @@ pub const Link = struct {
 /// Failures that the connection page turns into messages.
 pub const Failure = error{
     AuthenticationRequired,
+    TokenRejected,
     NotDshWeb,
     Offline,
     Refused,
@@ -416,7 +417,7 @@ pub fn manual(raw: []const u8, cancel: *gio.Cancellable) Failure!Link {
             link.set_cookie = result.set_cookie;
             return link;
         },
-        .auth_required => return error.AuthenticationRequired,
+        .auth_required => return if (parsed.has_token) error.TokenRejected else error.AuthenticationRequired,
         .not_dsh_web => return error.NotDshWeb,
         .offline => return error.Offline,
     }
@@ -799,7 +800,8 @@ pub fn storedMode(store: *const settings.Store) settings.Mode {
 /// Describes a failure for the connection page.
 pub fn failureText(failure: Failure) [:0]const u8 {
     return switch (failure) {
-        error.AuthenticationRequired => i18n._("This dsh web needs a token. Copy the URL with ?token= and paste it here."),
+        error.AuthenticationRequired => i18n._("Missing token."),
+        error.TokenRejected => i18n._("Token rejected."),
         error.NotDshWeb => i18n._("That address is not a dsh web server."),
         error.Offline, error.Refused => i18n._("That address could not be reached."),
         error.RuntimeBusy => i18n._("Built-in dsh is still in use. Try again after it stops."),
