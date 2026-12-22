@@ -403,7 +403,7 @@ msgstr ""
 msgid "Update Status"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:242
+#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:243
 msgid "Retry"
 msgstr ""
 
@@ -627,51 +627,51 @@ msgstr ""
 msgid "Could not verify the update. The current version is unchanged."
 msgstr ""
 
-#: src/web/chrome.zig:225
+#: src/web/chrome.zig:226
 msgid "Disconnected from dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:226
+#: src/web/chrome.zig:227
 msgid "Connecting to dsh web…"
 msgstr ""
 
-#: src/web/chrome.zig:227
+#: src/web/chrome.zig:228
 msgid "This address no longer serves dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:228
+#: src/web/chrome.zig:229
 msgid "Sign in to dsh web again"
 msgstr ""
 
-#: src/web/chrome.zig:229
+#: src/web/chrome.zig:230
 msgid "dsh web is not responding"
 msgstr ""
 
-#: src/web/chrome.zig:230
+#: src/web/chrome.zig:231
 msgid "dsh web is still not responding"
 msgstr ""
 
-#: src/web/chrome.zig:231
+#: src/web/chrome.zig:232
 msgid "dsh web has restarted"
 msgstr ""
 
-#: src/web/chrome.zig:232
+#: src/web/chrome.zig:233
 msgid "Could not connect to dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:233
+#: src/web/chrome.zig:234
 msgid "Could not load dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:241
+#: src/web/chrome.zig:242
 msgid "Choose Connection"
 msgstr ""
 
-#: src/web/chrome.zig:243 src/web/shortcuts_dialog.zig:38
+#: src/web/chrome.zig:244 src/web/shortcuts_dialog.zig:38
 msgid "Reload"
 msgstr ""
 
-#: src/web/chrome.zig:244
+#: src/web/chrome.zig:245
 msgid "Reconnect"
 msgstr ""
 
