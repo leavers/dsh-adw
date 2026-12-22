@@ -5,6 +5,7 @@ dist/
 *.o
 .agents/local/
 .agents/skills/
+/.agents/worktrees/
 .pi/
 .venv/
 scripts/just/.ruff_cache/
@@ -12,6 +13,7 @@ scripts/screenshots/.ruff_cache/
 __pycache__/
 .pytest_cache/
 .gtrconfig
+/.worktreeinclude
 .flatpak-builder/
 build-dir/
 node_modules/

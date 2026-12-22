@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-from . import app, check, i18n, test, worktree
+from . import app, check, i18n, test
 from . import format as fmt
 
 _MODULES = {
@@ -13,7 +13,6 @@ _MODULES = {
     "format": fmt.dispatch,
     "i18n": i18n.dispatch,
     "test": test.dispatch,
-    "worktree": worktree.dispatch,
 }
 
 
