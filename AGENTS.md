@@ -131,7 +131,9 @@ Run `just` to list all modules and recipes, and pass `--help` to any `just <modu
 
 Enable the repository hooks once per clone with `git config core.hooksPath .githooks`.
 
-`just worktree::remove feat/my-change` queues a worktree and its local branch for deletion. Removal happens on a later run, so the current directory survives the command.
+`just worktree::*` uses [worktree-helper](https://github.com/leavers/worktree-helper) pinned in the root `uv.lock`. `just worktree::add --shell feat/my-change` creates a worktree. The optional, ignored `.worktreeinclude` in the invoking checkout lists local files to inherit. Include `.worktreeinclude` itself to pass the rules on to nested worktrees.
+
+`just worktree::remove feat/my-change` queues the directory and its local branch for deletion. `--yes` skips confirmation. A later `add`, `remove`, or `drain` can delete queued trees, including ignored files and unmerged commits. Use `--force` only for intentional immediate removal from outside the target.
 
 ## Documentation maintenance
 

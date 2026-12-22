@@ -4,22 +4,22 @@ set dotenv-load
 set dotenv-filename := ".agents/local/.env"
 set working-directory := "../.."
 
-# Create a worktree from the current local branch without fetching, then start the agent in it.
+# Create a worktree and start an agent or a shell (--shell).
 [unix]
 add *args:
-    @uv run --locked --project scripts/just -m dsh_just worktree add "$@"
+    @uv run --locked worktree-helper add "$@"
 
-# Pick a worktree with fzf and enter it.
+# Enter a worktree by branch or path, or choose one interactively.
 [unix]
 switch *args:
-    @uv run --locked --project scripts/just -m dsh_just worktree switch "$@"
+    @uv run --locked worktree-helper switch "$@"
 
-# Mark a worktree and its local branch for deletion, or remove immediately from outside.
+# Queue a worktree and branch for deletion (--force deletes immediately from outside).
 [unix]
 remove *args:
-    @uv run --locked --project scripts/just -m dsh_just worktree remove "$@"
+    @uv run --locked worktree-helper remove "$@"
 
 # Delete worktrees previously queued for removal by just worktree::remove.
 [unix]
 drain *args:
-    @uv run --locked --project scripts/just -m dsh_just worktree drain "$@"
+    @uv run --locked worktree-helper drain "$@"
