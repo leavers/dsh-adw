@@ -15,54 +15,56 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/connect/coordinator.zig:802
-msgid ""
-"This dsh web needs a token. Copy the URL with ?token= and paste it here."
-msgstr ""
-"This dsh web needs a token. Copy the URL with ?token= and paste it here."
-
 #: src/connect/coordinator.zig:803
+msgid "Missing token."
+msgstr "Missing token."
+
+#: src/connect/coordinator.zig:804
+msgid "Token rejected."
+msgstr "Token rejected."
+
+#: src/connect/coordinator.zig:805
 msgid "That address is not a dsh web server."
 msgstr "That address is not a dsh web server."
 
-#: src/connect/coordinator.zig:804
+#: src/connect/coordinator.zig:806
 msgid "That address could not be reached."
 msgstr "That address could not be reached."
 
-#: src/connect/coordinator.zig:805
+#: src/connect/coordinator.zig:807
 msgid "Built-in dsh is still in use. Try again after it stops."
 msgstr "Built-in dsh is still in use. Try again after it stops."
 
-#: src/connect/coordinator.zig:808
+#: src/connect/coordinator.zig:810
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
-#: src/connect/coordinator.zig:809 src/connect/init_page.zig:257
+#: src/connect/coordinator.zig:811 src/connect/init_page.zig:257
 msgid "There is no ~/.dsh directory yet."
 msgstr "There is no ~/.dsh directory yet."
 
-#: src/connect/coordinator.zig:810
+#: src/connect/coordinator.zig:812
 msgid "The built-in runtime does not support this processor."
 msgstr "The built-in runtime does not support this processor."
 
-#: src/connect/coordinator.zig:811 src/share/dialog.zig:256
+#: src/connect/coordinator.zig:813 src/share/dialog.zig:256
 #: src/update/manager.zig:436
 msgid "No free port available to start."
 msgstr "No free port available to start."
 
-#: src/connect/coordinator.zig:812
+#: src/connect/coordinator.zig:814
 msgid "The dsh web server did not start."
 msgstr "The dsh web server did not start."
 
-#: src/connect/coordinator.zig:813
+#: src/connect/coordinator.zig:815
 msgid "The built-in runtime could not be installed."
 msgstr "The built-in runtime could not be installed."
 
-#: src/connect/coordinator.zig:814
+#: src/connect/coordinator.zig:816
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "The credentials in ~/.dsh could not be read."
 
-#: src/connect/coordinator.zig:815 src/share/dialog.zig:109
+#: src/connect/coordinator.zig:817 src/share/dialog.zig:109
 #: src/share/dialog.zig:260
 msgid "Not enough memory."
 msgstr "Not enough memory."

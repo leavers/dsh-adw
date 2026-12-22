@@ -12,7 +12,7 @@ pub const Parsed = struct {
     host: [:0]u8,
     /// Whether the URL uses TLS.
     secure: bool,
-    /// Whether the URL carries a `token` query parameter.
+    /// Whether the URL carries a nonempty `token` query value.
     has_token: bool,
 };
 
@@ -75,19 +75,22 @@ fn startsWithScheme(value: []const u8, scheme: []const u8) bool {
     return std.ascii.eqlIgnoreCase(value[0..scheme.len], scheme);
 }
 
-/// Compare the decoded key without normalizing any retained route text.
-fn tokenParameter(parameter: []const u8) bool {
-    const key = parameter[0 .. std.mem.indexOfScalar(u8, parameter, '=') orelse parameter.len];
+/// Return the raw value, including an empty slice for a bare `token` key.
+fn tokenValue(parameter: []const u8) ?[]const u8 {
+    var parts = std.mem.splitScalar(u8, parameter, '=');
+    const key = parts.first();
     var buf: [3 * "token".len]u8 = undefined;
-    if (key.len > buf.len) return false;
-    return std.ascii.eqlIgnoreCase(std.Uri.percentDecodeBackwards(&buf, key), "token");
+    if (key.len > buf.len) return null;
+    if (!std.ascii.eqlIgnoreCase(std.Uri.percentDecodeBackwards(&buf, key), "token")) return null;
+    return parts.rest();
 }
 
-/// Returns whether a query string carries a `token` parameter.
+/// Only a nonempty value can be reported as a rejected token.
 fn hasToken(query: []const u8) bool {
     var parameters = std.mem.splitScalar(u8, query, '&');
     while (parameters.next()) |parameter| {
-        if (tokenParameter(parameter)) return true;
+        const value = tokenValue(parameter) orelse continue;
+        if (value.len != 0) return true;
     }
     return false;
 }
@@ -97,7 +100,7 @@ fn appendQuery(allocator: std.mem.Allocator, out: *std.ArrayList(u8), query: []c
     var separator = prefix;
     var parameters = std.mem.splitScalar(u8, query, '&');
     while (parameters.next()) |parameter| {
-        if (tokenParameter(parameter)) continue;
+        if (tokenValue(parameter) != null) continue;
         try out.append(allocator, separator);
         try out.appendSlice(allocator, parameter);
         separator = '&';
@@ -230,6 +233,17 @@ test "parse strips the launch token and port defaults" {
     try std.testing.expectEqualStrings("http://127.0.0.1:3080/?token=abc", parsed.full);
     try std.testing.expect(parsed.has_token);
     try std.testing.expect(!parsed.secure);
+}
+
+test "empty token parameters are stripped but do not count as supplied tokens" {
+    const raw = "http://localhost/?token&tab=one&token=#token=fragment";
+    const parsed = try parse(std.testing.allocator, raw);
+    defer deinit(std.testing.allocator, parsed);
+    try std.testing.expect(!parsed.has_token);
+    const restored = try route(std.testing.allocator, raw);
+    defer std.testing.allocator.free(restored);
+    try std.testing.expectEqualStrings("http://localhost/?tab=one", restored);
+    try std.testing.expect(hasToken("tab=one&%74oken=abc"));
 }
 
 test "parse keeps paths and TLS origins" {

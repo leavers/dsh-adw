@@ -16,53 +16,56 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:802
-msgid ""
-"This dsh web needs a token. Copy the URL with ?token= and paste it here."
-msgstr ""
-
 #: src/connect/coordinator.zig:803
-msgid "That address is not a dsh web server."
+msgid "Missing token."
 msgstr ""
 
 #: src/connect/coordinator.zig:804
-msgid "That address could not be reached."
+msgid "Token rejected."
 msgstr ""
 
 #: src/connect/coordinator.zig:805
+msgid "That address is not a dsh web server."
+msgstr ""
+
+#: src/connect/coordinator.zig:806
+msgid "That address could not be reached."
+msgstr ""
+
+#: src/connect/coordinator.zig:807
 msgid "Built-in dsh is still in use. Try again after it stops."
 msgstr ""
 
-#: src/connect/coordinator.zig:808
+#: src/connect/coordinator.zig:810
 msgid "The dsh command is not installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:809 src/connect/init_page.zig:257
+#: src/connect/coordinator.zig:811 src/connect/init_page.zig:257
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:810
+#: src/connect/coordinator.zig:812
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:811 src/share/dialog.zig:256
+#: src/connect/coordinator.zig:813 src/share/dialog.zig:256
 #: src/update/manager.zig:436
 msgid "No free port available to start."
 msgstr ""
 
-#: src/connect/coordinator.zig:812
+#: src/connect/coordinator.zig:814
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:813
+#: src/connect/coordinator.zig:815
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:814
+#: src/connect/coordinator.zig:816
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:815 src/share/dialog.zig:109
+#: src/connect/coordinator.zig:817 src/share/dialog.zig:109
 #: src/share/dialog.zig:260
 msgid "Not enough memory."
 msgstr ""
