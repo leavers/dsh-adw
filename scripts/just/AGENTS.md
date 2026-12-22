@@ -12,7 +12,7 @@ Modular `just` definitions (`*.just`), the unified `dsh_just` `uv` Python helper
   - `flatpak_session.sh`: private headless GNOME Shell session runner invoked by `just test::flatpak-smoke`.
   - `manual_session.sh`: container-side POSIX `sh` payload mounted by `just app::run ubuntu|fedora` inside minimal containers that lack Python and `uv`.
 - `package/`: pure POSIX `sh` scripts (`build.sh`, `check.sh`, `smoke.sh`) kept free of Python/`uv` for `scripts/ci/fedora.Dockerfile` and `.github/workflows/release.yml`.
-- `*.just` modules call `uv run --locked --project scripts/just -m dsh_just <module> <recipe>` except for `package` (POSIX scripts) and `worktree` (the external `worktree-helper` CLI).
+- `*.just` modules call `uv run --locked --project scripts/just -m dsh_just <module> <recipe>` except for `package` (POSIX scripts) and `worktree` (`uv run --locked worktree-helper` from the root project).
 
 ## 3. Conventions
 

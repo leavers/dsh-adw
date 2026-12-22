@@ -20,9 +20,12 @@ class WorktreeRecipes(unittest.TestCase):
                 "mod worktree 'scripts/just/worktree.just'\n"
             )
             shutil.copy(ROOT / "scripts/just/worktree.just", recipes)
-            helper = Path(tmp) / "worktree-helper"
-            helper.write_text('#!/bin/sh\nprintf \'%s\\0\' "$PWD" "$@"\nexit 23\n')
-            helper.chmod(0o755)
+            uv = root / "uv"
+            uv.write_text('#!/bin/sh\nprintf \'%s\\0\' "$PWD" "$@"\nexit 23\n')
+            uv.chmod(0o755)
+            shadow = root / "worktree-helper"
+            shadow.write_text("#!/bin/sh\nexit 99\n")
+            shadow.chmod(0o755)
             env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"}
             for action, args in (
                 ("add", ["--go", "--", "fix login", "--option", "*", ""]),
@@ -41,5 +44,13 @@ class WorktreeRecipes(unittest.TestCase):
                     self.assertEqual(result.returncode, 23, result.stderr)
                     self.assertEqual(
                         result.stdout.decode().split("\0"),
-                        [str(root), action, *args, ""],
+                        [
+                            str(root),
+                            "run",
+                            "--locked",
+                            "worktree-helper",
+                            action,
+                            *args,
+                            "",
+                        ],
                     )

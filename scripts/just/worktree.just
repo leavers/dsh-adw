@@ -7,19 +7,19 @@ set working-directory := "../.."
 # Create a worktree and start an agent or a shell (--shell).
 [unix]
 add *args:
-    @worktree-helper add "$@"
+    @uv run --locked worktree-helper add "$@"
 
 # Enter a worktree by branch or path, or choose one interactively.
 [unix]
 switch *args:
-    @worktree-helper switch "$@"
+    @uv run --locked worktree-helper switch "$@"
 
 # Queue a worktree and branch for deletion (--force deletes immediately from outside).
 [unix]
 remove *args:
-    @worktree-helper remove "$@"
+    @uv run --locked worktree-helper remove "$@"
 
 # Delete worktrees previously queued for removal by just worktree::remove.
 [unix]
 drain *args:
-    @worktree-helper drain "$@"
+    @uv run --locked worktree-helper drain "$@"

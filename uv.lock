@@ -34,6 +34,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-xdist" },
     { name = "ruff" },
+    { name = "worktree-helper" },
 ]
 
 [package.metadata]
@@ -45,6 +46,7 @@ dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-xdist", specifier = ">=3.9.0" },
     { name = "ruff", specifier = ">=0.17.6" },
+    { name = "worktree-helper", git = "https://github.com/leavers/worktree-helper.git?branch=main" },
 ]
 
 [[package]]
@@ -215,3 +217,8 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/8b/68/23cbfe751c00d0b6de19a5f6a31a455d5258a567be9d9a18f0a5f8581de8/tree_sitter_language_pack-1.25.2-cp311-abi3-win_amd64.whl", hash = "sha256:9b2cee4f14610ac7e7c3590297759d1faa74f2ef5a2f88a5abaa658b649e2835", size = 2239021, upload-time = "2026-11-15T13:44:11.077Z" },
     { url = "https://files.pythonhosted.org/packages/69/94/5dcba44610b192a289d6d5a07d0b604a1b3585639ec5d6349ad89324b8d5/tree_sitter_language_pack-1.25.2-cp311-abi3-win_arm64.whl", hash = "sha256:fe40c1765e96fd52f536b3fa0a727eddd6aa2c41395e9ab09d10fbfeb572c213", size = 2156328, upload-time = "2026-11-15T13:44:12.224Z" },
 ]
+
+[[package]]
+name = "worktree-helper"
+version = "0.1.0"
+source = { git = "https://github.com/leavers/worktree-helper.git?branch=main#53d72bccdc95c60c008191ee1ef7be51b9571768" }
