@@ -12,7 +12,7 @@ from typing import override
 from common import dsh_runtime
 from common.target import FLATPAK_INSTALL_ENV, flatpak_install_dir
 
-from .base import BaseSandbox
+from .base import BaseSandbox, RunOptions, github_env
 
 
 def _find_runtime(cache: Path, node: str, dsh: str) -> Path | None:
@@ -33,7 +33,7 @@ class DirectSandbox(BaseSandbox):
     name = "direct"
 
     @override
-    def run(self, prepare: bool, show: bool, args: tuple[str, ...]) -> int:
+    def run(self, options: RunOptions) -> int:
         """Prepare caches or launch `common/session.py` in a temporary XDG root."""
         cache = dsh_runtime.host_cache_dir()
         dsh_runtime.reclaim(cache, "dsh-direct", "logs")
@@ -52,6 +52,8 @@ class DirectSandbox(BaseSandbox):
             "LANGUAGE": "en",
             "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS": "1",
             **dsh_runtime.host_zig_env(cache),
+            **(options.extra_env or {}),
+            **github_env(),
         }
         target = os.environ.get("DSH_ADW_TARGET", "").strip()
         if target in ("", "prefix") and (
@@ -78,10 +80,10 @@ class DirectSandbox(BaseSandbox):
         session_py = str(dsh_runtime.ROOT / "tests/common/session.py")
         with TemporaryDirectory(
             prefix=dsh_runtime.run_prefix("dsh-direct"),
-            dir=cache if prepare else gettempdir(),
+            dir=cache if options.prepare else gettempdir(),
         ) as path:
             env["HOME"] = path
-            if prepare:
+            if options.prepare:
                 dsh_runtime.prepare_host_runtime(runtime, Path(path), env)
                 return 0
 
@@ -90,12 +92,12 @@ class DirectSandbox(BaseSandbox):
                 env["E2E_RUNTIME"] = str(found)
             logs = Path(mkdtemp(prefix=dsh_runtime.run_prefix("logs"), dir=cache))
             env.update(E2E_STATE=path, E2E_LOGS=str(logs))
-            if show:
+            if options.show:
                 env["E2E_PARENT_WAYLAND"] = str(dsh_runtime.parent_socket())
             status = 1
             try:
                 proc = subprocess.run(
-                    [sys.executable, session_py, "test", *args],
+                    [sys.executable, session_py, "test", *options.args],
                     cwd=dsh_runtime.ROOT,
                     env=env,
                     check=False,

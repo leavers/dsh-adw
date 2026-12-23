@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -39,6 +40,13 @@ from .a11y import (
     walk_tree,
 )
 from .compositors import BaseCompositor, GnomeShellCompositor, StartedCompositor
+from .narration import (
+    NarrationCue,
+    build_overlay_script,
+    clear_overlay_script,
+    load_config,
+    parse_hold,
+)
 from .target import AppTarget
 
 SHELL = "org.gnome.Shell"
@@ -126,6 +134,8 @@ class Desktop:
         self.remote: str | None = None
         self.stream: str | None = None
         self.pipewire_node_id: int | None = None
+        self._narration = load_config()
+        self._step_active = self._narration.step
 
         if "shell" in self.capabilities:
             self._wait_for_gnome_shell(started)
@@ -294,6 +304,78 @@ class Desktop:
         """Run a statement in GNOME Shell and return its JSON result."""
         self._require("shell")
         return json.loads(call(self.session, SHELL_EVAL, "Eval", "s", script)[1])
+
+    def _target_rect(self, target: Node | None) -> tuple[int, int, int, int] | None:
+        """Return the screen rectangle of `target`, or None when unavailable."""
+        if target is None:
+            return None
+        try:
+            left, top = self.origin()
+            x, y, width, height = self.get(target, "Component.GetExtents", "u", 1)
+            return (int(left + x), int(top + y), int(width), int(height))
+        except (
+            DBusErrorResponse,
+            TimeoutError,
+            ValueError,
+            RuntimeError,
+            AssertionError,
+            OSError,
+            TypeError,
+            KeyError,
+        ):
+            return None
+
+    def _read_step_command(self, text: str, expect: str | None) -> None:
+        """Print the pending step and read n/Enter, c, or q from stdin."""
+        print(f"[step] {text}", file=sys.stderr)
+        if expect is not None:
+            print(f"       expect: {expect}", file=sys.stderr)
+        while True:
+            print(
+                "       [Enter/n] next, [c] continue, [q] quit: ",
+                end="",
+                file=sys.stderr,
+                flush=True,
+            )
+            line = sys.stdin.readline()
+            if line == "":
+                raise KeyboardInterrupt
+            command = line.strip().lower()
+            if command in ("", "n"):
+                return
+            if command == "c":
+                self._step_active = False
+                return
+            if command == "q":
+                raise KeyboardInterrupt
+            print(f"       unknown command {command!r}", file=sys.stderr)
+
+    def narrate(self, text: str, cue: NarrationCue | None = None) -> None:
+        """Show an overlay caption/frame and/or pause for a manual step."""
+        config = self._narration
+        if not config.narrate and not self._step_active:
+            return
+        cue = cue or NarrationCue()
+        if config.narrate:
+            self.eval(build_overlay_script(text, self._target_rect(cue.target)))
+        stepped = False
+        if self._step_active:
+            self._read_step_command(text, cue.expect)
+            stepped = True
+        if config.narrate and not stepped:
+            delay = parse_hold(cue.hold) if cue.hold is not None else config.hold
+            if delay > 0:
+                sleep(delay)
+
+    def clear_narration(self) -> None:
+        """Remove the narration overlay during fixture teardown if enabled."""
+        config = getattr(self, "_narration", None)
+        if config is None or not config.narrate:
+            return
+        try:
+            self.eval(clear_overlay_script())
+        except Exception:
+            pass
 
     def point(self, x: float, y: float) -> None:
         """Move the pointer to a point on the desktop."""

@@ -7,6 +7,7 @@ import signal
 import sys
 from collections.abc import Iterator
 from contextlib import ExitStack
+from dataclasses import dataclass
 from pathlib import Path
 from subprocess import CalledProcessError, Popen
 from tempfile import mkdtemp
@@ -21,10 +22,14 @@ from common.marks import (
     DEFAULT_COMPOSITOR,
     DEFAULT_SANDBOX,
     required_capabilities,
+    resolve_compositors,
     resolve_sandbox,
 )
-from common.sandbox import get_sandbox
+from common.narration import CliOptions, load_config, parse_hold, validate_cli_options
+from common.sandbox import RunOptions, get_sandbox
 from common.target import AppTarget
+
+pytest_plugins = ("common.ci_guards.plugin",)
 
 _VALUE_OPTIONS = frozenset(
     {
@@ -45,6 +50,7 @@ _VALUE_OPTIONS = frozenset(
         "--log-level",
         "--maxfail",
         "--maxprocesses",
+        "--narrate-hold",
         "--numprocesses",
         "--override-ini",
         "--rootdir",
@@ -75,6 +81,22 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--e2e-prepare", action="store_true", help="prepare test caches online"
     )
     group.addoption("--show", action="store_true", help="show the nested GNOME desktop")
+    group.addoption(
+        "--narrate",
+        action="store_true",
+        help="show narration captions and target frames (requires --show)",
+    )
+    group.addoption(
+        "--narrate-hold",
+        default=None,
+        metavar="SECONDS",
+        help="seconds to hold each narration caption (default: 1.5)",
+    )
+    group.addoption(
+        "--step",
+        action="store_true",
+        help="pause before each narrated step and read commands from stdin",
+    )
 
 
 def _terminate(signum: int, _frame: FrameType | None) -> None:
@@ -110,19 +132,165 @@ def _group_items_by_sandbox(items: list[pytest.Item]) -> dict[str, list[str]]:
     return groups
 
 
-def _collect_sandbox_groups(config: pytest.Config) -> dict[str, list[str]]:
-    """Collect tests in the outer process and group node IDs by target sandbox."""
+def _collect_items(config: pytest.Config) -> list[pytest.Item]:
+    """Collect tests in the outer process and return the collected items."""
     config._do_configure()
     try:
         session = pytest.Session.from_config(config)
         config.hook.pytest_sessionstart(session=session)
         try:
             session.perform_collect()
-            return _group_items_by_sandbox(session.items)
+            return list(session.items)
         finally:
             config.hook.pytest_sessionfinish(session=session, exitstatus=0)
     finally:
         config._ensure_unconfigure()
+
+
+def _target_compositors(
+    items: list[pytest.Item] | None, cli_compositor: str | None
+) -> tuple[str, ...]:
+    """Return the compositors targeted by collected items or the CLI override."""
+    if cli_compositor is not None:
+        return (cli_compositor,)
+    if not items:
+        return (DEFAULT_COMPOSITOR,)
+    names: set[str] = set()
+    for item in items:
+        callspec = getattr(item, "callspec", None)
+        if callspec is not None and "compositor_name" in callspec.params:
+            names.add(str(callspec.params["compositor_name"]))
+        else:
+            names.update(resolve_compositors(item, None))
+    return tuple(sorted(names)) or (DEFAULT_COMPOSITOR,)
+
+
+@dataclass(frozen=True)
+class _CliRequest:
+    """Validated outer invocation settings passed to sandbox dispatch."""
+
+    sandbox: str | None
+    compositor: str | None
+    show: bool
+    narrate: bool
+    step: bool
+    prepare: bool
+    hold: float
+    args: tuple[str, ...]
+    extra_env: dict[str, str]
+
+
+def _parse_request(config: pytest.Config) -> _CliRequest:
+    """Read CLI and environment options, validate them, and build child args."""
+    env_config = load_config(os.environ)
+    show = bool(config.getoption("--show"))
+    narrate = bool(config.getoption("--narrate")) or env_config.narrate
+    step = bool(config.getoption("--step")) or env_config.step
+    raw_hold = config.getoption("--narrate-hold")
+    hold = parse_hold(raw_hold) if raw_hold is not None else env_config.hold
+    if step:
+        # Outer pytest's default fd capture redirects fd 0 to /dev/null; restore
+        # the real terminal stdin before checking isatty() or launching sandboxes.
+        capture = config.pluginmanager.getplugin("capturemanager")
+        if capture is not None:
+            capture.suspend_global_capture(in_=True)
+    validate_cli_options(CliOptions(show, narrate, step, (), sys.stdin.isatty()))
+    args = tuple(config.invocation_params.args)
+    if step and "-s" not in args:
+        args = (*args, "-s")
+    extra_env: dict[str, str] = {}
+    if narrate:
+        extra_env["DSH_E2E_NARRATE"] = "1"
+        extra_env["DSH_E2E_HOLD"] = str(hold)
+    if step:
+        extra_env["DSH_E2E_STEP"] = "1"
+    if os.environ.get("DSH_E2E_ENFORCE_DURATION") == "1":
+        extra_env["DSH_E2E_ENFORCE_DURATION"] = "1"
+    return _CliRequest(
+        sandbox=config.getoption("--sandbox"),
+        compositor=config.getoption("--compositor"),
+        show=show,
+        narrate=narrate,
+        step=step,
+        prepare=bool(config.getoption("--e2e-prepare")),
+        hold=hold,
+        args=args,
+        extra_env=extra_env,
+    )
+
+
+def _validate_request(request: _CliRequest, compositors: tuple[str, ...]) -> None:
+    """Validate options whose compositor support depends on the targets."""
+    validate_cli_options(
+        CliOptions(
+            show=request.show,
+            narrate=request.narrate,
+            step=request.step,
+            compositors=compositors,
+            is_tty=sys.stdin.isatty(),
+        )
+    )
+
+
+def _run_sandbox(
+    sandbox: str,
+    request: _CliRequest,
+    args: tuple[str, ...],
+    *,
+    prepare: bool = False,
+) -> int:
+    """Execute one sandbox request using the shared run options."""
+    return get_sandbox(sandbox).run(
+        RunOptions(
+            prepare=prepare,
+            show=request.show,
+            args=args,
+            extra_env=request.extra_env,
+            interactive=request.step,
+        )
+    )
+
+
+def _run_groups(items: list[pytest.Item], request: _CliRequest) -> int:
+    """Run collected tests grouped by their resolved sandbox."""
+    groups = _group_items_by_sandbox(items)
+    if len(groups) == 1:
+        (only_sandbox,) = groups
+        return _run_sandbox(
+            only_sandbox, request, (*request.args, f"--sandbox={only_sandbox}")
+        )
+
+    base_args = _strip_positional_targets(request.args)
+    exit_code = 0
+    for target_sandbox, nodeids in groups.items():
+        rc = _run_sandbox(
+            target_sandbox,
+            request,
+            (*base_args, f"--sandbox={target_sandbox}", *nodeids),
+        )
+        if rc != 0:
+            exit_code = rc
+    return exit_code
+
+
+def _dispatch_request(config: pytest.Config, request: _CliRequest) -> int:
+    """Route one invocation to preparation or to per-sandbox test groups."""
+    if request.prepare:
+        _validate_request(request, _target_compositors(None, request.compositor))
+        return _run_sandbox(
+            request.sandbox or DEFAULT_SANDBOX, request, request.args, prepare=True
+        )
+
+    items: list[pytest.Item] | None = None
+    if request.sandbox is None or (request.narrate and request.compositor is None):
+        items = _collect_items(config)
+        if not items:
+            return pytest.ExitCode.NO_TESTS_COLLECTED
+    _validate_request(request, _target_compositors(items, request.compositor))
+    if request.sandbox is not None:
+        return _run_sandbox(request.sandbox, request, request.args)
+    assert items is not None
+    return _run_groups(items, request)
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -135,34 +303,8 @@ def pytest_cmdline_main(config: pytest.Config) -> int | pytest.ExitCode | None:
 
     previous = signal.signal(signal.SIGTERM, _terminate)
     try:
-        cli_sandbox: str | None = config.getoption("--sandbox")
-        show = bool(config.getoption("--show"))
-        prepare = bool(config.getoption("--e2e-prepare"))
-        args = tuple(config.invocation_params.args)
-
-        if prepare:
-            return get_sandbox(cli_sandbox or DEFAULT_SANDBOX).run(True, show, args)
-        if cli_sandbox is not None:
-            return get_sandbox(cli_sandbox).run(False, show, args)
-
-        groups = _collect_sandbox_groups(config)
-        if not groups:
-            return pytest.ExitCode.NO_TESTS_COLLECTED
-        if len(groups) == 1:
-            (only_sandbox,) = groups
-            return get_sandbox(only_sandbox).run(
-                False, show, (*args, f"--sandbox={only_sandbox}")
-            )
-
-        base_args = _strip_positional_targets(args)
-        exit_code = 0
-        for target_sandbox, nodeids in groups.items():
-            rc = get_sandbox(target_sandbox).run(
-                False, show, (*base_args, f"--sandbox={target_sandbox}", *nodeids)
-            )
-            if rc != 0:
-                exit_code = rc
-        return exit_code
+        request = _parse_request(config)
+        return _dispatch_request(config, request)
     except KeyboardInterrupt:
         return pytest.ExitCode.INTERRUPTED
     except (OSError, ValueError, CalledProcessError) as error:
@@ -301,7 +443,9 @@ def desktop(compositor_name: str, request: pytest.FixtureRequest) -> Iterator[De
             wait_for((runtime / "pipewire-0").is_socket, "PipeWire")
             spawn(stack, "wireplumber", ["wireplumber"], env)
         started = comp.start(stack, env, show)
-        yield Desktop(stack, started, comp)
+        desktop = Desktop(stack, started, comp)
+        stack.callback(desktop.clear_narration)
+        yield desktop
 
 
 @pytest.fixture

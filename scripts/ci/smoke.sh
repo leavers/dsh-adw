@@ -90,7 +90,8 @@ in_container() {
   PYTHONPATH=$prepared/pyfiles:$tests_root dbus-run-session -- \
     "$prepared/python/current/bin/python3" -m pytest \
     "$tests" --ignore="$tests/test_install_script.py" \
-    --confcutdir="$tests" -q -p no:cacheprovider
+    --confcutdir="$tests" -p common.ci_guards.plugin \
+    -q -p no:cacheprovider
 }
 
 if [ $# -gt 0 ]; then

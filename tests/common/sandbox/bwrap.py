@@ -12,7 +12,7 @@ from typing import override
 
 from common import dsh_runtime
 
-from .base import BaseSandbox
+from .base import BaseSandbox, RunOptions, github_env
 
 
 class BwrapSandbox(BaseSandbox):
@@ -24,7 +24,7 @@ class BwrapSandbox(BaseSandbox):
         self.cache = dsh_runtime.host_cache_dir()
 
     @override
-    def run(self, prepare: bool, show: bool, args: tuple[str, ...]) -> int:
+    def run(self, options: RunOptions) -> int:
         """Prepare host caches or run pytest inside `bwrap`."""
         dsh_runtime.reclaim(self.cache, "dsh-e2e", "logs")
         dsh_runtime.reclaim(Path(gettempdir()), "dsh-e2e")
@@ -35,21 +35,23 @@ class BwrapSandbox(BaseSandbox):
             "LANG": "C.UTF-8",
             "LANGUAGE": "en",
             **dsh_runtime.host_zig_env(self.cache),
+            **(options.extra_env or {}),
+            **github_env(),
         }
         ready_runtime = runtime if dsh_runtime.runtime_ready(runtime, dsh) else None
         if ready_runtime is not None:
             env["E2E_RUNTIME"] = str(ready_runtime)
         with TemporaryDirectory(
             prefix=dsh_runtime.run_prefix("dsh-e2e"),
-            dir=self.cache if prepare else gettempdir(),
+            dir=self.cache if options.prepare else gettempdir(),
         ) as path:
             env["HOME"] = path
-            if prepare:
+            if options.prepare:
                 dsh_runtime.prepare_host_runtime(runtime, Path(path), env)
                 return 0
-            if show:
+            if options.show:
                 env["E2E_PARENT_WAYLAND"] = str(dsh_runtime.parent_socket())
-            return self._test(ready_runtime, env, args)
+            return self._test(ready_runtime, env, options.args)
 
     def _test(
         self,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
@@ -12,7 +13,7 @@ from typing import Any, override
 
 from common import dsh_runtime
 
-from .base import BaseSandbox
+from .base import BaseSandbox, RunOptions, github_env
 
 DOCKERFILE = Path("tests/common/sandbox/Dockerfile")
 CN_MIRROR = Path("scripts/ci/cn-mirror.sh")
@@ -34,6 +35,13 @@ def fingerprint(*paths: str | Path) -> str:
 def podman(*args: str, **options: Any) -> subprocess.CompletedProcess[Any]:
     """Use the local Podman CLI, never the remote service."""
     return subprocess.run([*PODMAN, *args], **options)
+
+
+def _env_args(values: Mapping[str, str] | None) -> list[str]:
+    """Turn an environment mapping into Podman `-e` arguments."""
+    return [
+        arg for key, value in (values or {}).items() for arg in ("-e", f"{key}={value}")
+    ]
 
 
 def reclaim() -> None:
@@ -107,35 +115,42 @@ class PodmanSandbox(BaseSandbox):
         """Check the local image without pulling anything."""
         return podman("image", "exists", self.image).returncode == 0
 
+    def _container_args(
+        self, state: Path, options: list[str], command: tuple[str, ...]
+    ) -> list[str]:
+        """Build Podman run arguments for one repository container command."""
+        return [
+            "run",
+            "--rm",
+            "--pull=never",
+            "--userns=keep-id",
+            "--http-proxy=false",
+            "--label",
+            f"{LABEL}={os.getpid()}",
+            "--workdir",
+            "/repo",
+            "--cidfile",
+            str(state / "cid"),
+            "-e",
+            "ZIG_LOCAL_CACHE_DIR=/work/zig",
+            "-e",
+            "ZIG_LOCAL_PKG_DIR=/packages",
+            "-e",
+            "ZIG_GLOBAL_CACHE_DIR=/global",
+            *_env_args(github_env()),
+            *self.mounts,
+            *options,
+            self.image,
+            PYTHON,
+            "tests/common/session.py",
+            *command,
+        ]
+
     def container(self, state: Path, options: list[str], *command: str) -> int:
         """Return the container's exit status, removing it even on interruption."""
         cid = state / "cid"
         try:
-            return podman(
-                "run",
-                "--rm",
-                "--pull=never",
-                "--userns=keep-id",
-                "--http-proxy=false",
-                "--label",
-                f"{LABEL}={os.getpid()}",
-                "--workdir",
-                "/repo",
-                "--cidfile",
-                str(cid),
-                "-e",
-                "ZIG_LOCAL_CACHE_DIR=/work/zig",
-                "-e",
-                "ZIG_LOCAL_PKG_DIR=/packages",
-                "-e",
-                "ZIG_GLOBAL_CACHE_DIR=/global",
-                *self.mounts,
-                *options,
-                self.image,
-                PYTHON,
-                "tests/common/session.py",
-                *command,
-            ).returncode
+            return podman(*self._container_args(state, options, command)).returncode
         finally:
             if cid.is_file():
                 podman(
@@ -188,7 +203,34 @@ class PodmanSandbox(BaseSandbox):
         staged.rename(self.runtime)
         return 0
 
-    def test(self, state: Path, show: bool, args: tuple[str, ...]) -> int:
+    def _test_args(self, logs: Path, options: RunOptions) -> list[str]:
+        """Build container options for an offline pytest invocation."""
+        visible: list[str] = []
+        if options.show:
+            visible = [
+                "-v",
+                f"{dsh_runtime.parent_socket()}:/run/e2e-parent-wayland:ro",
+                "-e",
+                "E2E_PARENT_WAYLAND=/run/e2e-parent-wayland",
+            ]
+        return [
+            *visible,
+            "--network=none",
+            "-v",
+            f"{self.runtime}:/fixture/runtime:ro",
+            "-v",
+            f"{logs}:/logs:rw",
+            "-e",
+            "LANG=en_US.UTF-8",
+            "-e",
+            "E2E_RUNTIME=/fixture/runtime",
+            "-e",
+            "E2E_LOGS=/logs",
+            *_env_args(options.extra_env),
+            *(["-i"] if options.interactive else []),
+        ]
+
+    def test(self, state: Path, options: RunOptions) -> int:
         """Run pytest offline and leave logs only on failure."""
         if not self.image_exists() or not dsh_runtime.runtime_ready(
             self.runtime, self.dsh
@@ -196,48 +238,24 @@ class PodmanSandbox(BaseSandbox):
             raise ValueError(
                 "E2E image or runtime missing; run just test::e2e-prepare."
             )
-        visible: list[str] = []
-        if show:
-            visible = [
-                "-v",
-                f"{dsh_runtime.parent_socket()}:/run/e2e-parent-wayland:ro",
-                "-e",
-                "E2E_PARENT_WAYLAND=/run/e2e-parent-wayland",
-            ]
         logs = Path(mkdtemp(prefix=dsh_runtime.run_prefix("logs"), dir=self.cache))
         status = 1
         try:
             status = self.container(
-                state,
-                [
-                    *visible,
-                    "--network=none",
-                    "-v",
-                    f"{self.runtime}:/fixture/runtime:ro",
-                    "-v",
-                    f"{logs}:/logs:rw",
-                    "-e",
-                    "LANG=en_US.UTF-8",
-                    "-e",
-                    "E2E_RUNTIME=/fixture/runtime",
-                    "-e",
-                    "E2E_LOGS=/logs",
-                ],
-                "test",
-                *args,
+                state, self._test_args(logs, options), "test", *options.args
             )
             return status
         finally:
             dsh_runtime.finish_logs(logs, status)
 
     @override
-    def run(self, prepare: bool, show: bool, args: tuple[str, ...]) -> int:
+    def run(self, options: RunOptions) -> int:
         """Run one preparation or test request with private temporary state."""
         reclaim()
         dsh_runtime.reclaim(self.cache, "run", "logs")
         with TemporaryDirectory(
             prefix=dsh_runtime.run_prefix("run"), dir=self.cache
         ) as state:
-            if prepare:
+            if options.prepare:
                 return self.prepare(Path(state))
-            return self.test(Path(state), show, args)
+            return self.test(Path(state), options)

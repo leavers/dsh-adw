@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from common.desktop import Desktop, Node, press, wait_for, win_action
+from common.narration import NarrationCue
 from runtime_fixture import Launch, Runtime
 from test_share import exchange, share_url
 
@@ -554,6 +555,18 @@ def test_user_dsh_silent_recovery_on_same_port(
     root = loaded(desktop, first)
     assert runtime.stop(first)
     reconnect_button(desktop, root, 5)
+    banner = wait_for(
+        lambda: desktop.find(root, "Disconnected from dsh web", "group"),
+        "the disconnect banner",
+        5,
+    )
+    desktop.narrate(
+        "Reconnect banner appears after dsh disconnects",
+        NarrationCue(
+            target=banner,
+            expect="Reconnect and Dismiss buttons are visible in the banner",
+        ),
+    )
     assert desktop.find(root, "Dismiss", "button")
     with runtime.external(auth=True, port=first.port):
         wait_for(
@@ -565,6 +578,10 @@ def test_user_dsh_silent_recovery_on_same_port(
         assert not desktop.find(root, "Choose Connection", "button")
         assert not desktop.find(root, "Disconnected from dsh web", "group")
         assert desktop.find(root, first.title, "tab")
+        desktop.narrate(
+            "Same-home listener restarted on the same port with a valid cookie",
+            NarrationCue(expect="Banner disappears and the original tab remains"),
+        )
     assert app.poll() is None
 
 
@@ -575,12 +592,39 @@ def test_dismiss_banner_keeps_outage_state_and_reshows_on_change(
     """Dismiss hides the banner without restoring sharing or hiding warnings."""
     reconnect_button(desktop, offline)
     dismiss = wait_for(lambda: desktop.find(offline, "Dismiss", "button"), "dismiss")
+    desktop.narrate(
+        "Click Dismiss to hide the disconnect banner",
+        NarrationCue(
+            target=dismiss,
+            expect="Banner hides, while sharing remains denied",
+        ),
+    )
     assert desktop.get(dismiss, "Action.DoAction", "i", 0)
     wait_for(lambda: not desktop.find(offline, "Dismiss", "button"), "banner hidden")
     expect_share_denied(desktop, offline)
+    desktop.narrate(
+        "Dismiss only hides the banner without restoring sharing",
+        NarrationCue(
+            expect="Sharing remains denied until the external listener changes"
+        ),
+    )
     with runtime.external(foreign=True):
         wait_for(
             lambda: desktop.find(offline, "This address no longer serves dsh web"),
             "banner reshows on state change",
             15,
+        )
+        reshown = wait_for(
+            lambda: desktop.find(
+                offline, "This address no longer serves dsh web", "group"
+            ),
+            "the changed banner group",
+            5,
+        )
+        desktop.narrate(
+            "Banner reappears after the external listener changes",
+            NarrationCue(
+                target=reshown,
+                expect="Banner reports that this address no longer serves dsh web",
+            ),
         )
