@@ -128,6 +128,8 @@ jobs:
             -v "$RUNNER_TEMP/e2e-cache:/root/.cache/dsh-adw/e2e" \
             -w /work \
             -e DSH_ADW_E2E_CACHE=/root/.cache/dsh-adw/e2e \
+            -e GITHUB_ACTIONS \
+            -e GITHUB_JOB \
             -e PYTEST_PATHS="$PATHS" \
             "$IMAGE" \
             sh -ec '
@@ -383,9 +385,11 @@ jobs:
       - name: Verify install.sh (tree & xdg install, uninstall, purge)
         env:
           DSH_ADW_ARCHIVE_DIR: /tmp/release-artifacts
+          PYTHONPATH: tests
         run: >-
           /opt/e2e-venv/bin/python -m pytest
           -c /dev/null --noconftest
+          -p common.ci_guards.plugin
           tests/ci/package/test_install_script.py -q
 
       - name: Install ReleaseSafe RPM

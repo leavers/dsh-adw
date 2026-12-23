@@ -96,11 +96,12 @@ def run_cmd(
 ) -> subprocess.CompletedProcess[str]:
     """Run a command, returning a CompletedProcess without raising on non-zero exit."""
     argv = [str(part) for part in cmd]
-    if env is not None:
-        merged_env = {**os.environ, **env}
-    elif argv and argv[0] == "uv" and "VIRTUAL_ENV" in os.environ:
+    if argv and argv[0] == "uv":
         # Nested `uv run` targeting another project warns if our VIRTUAL_ENV leaks.
-        merged_env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+        base_env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+        merged_env = {**base_env, **env} if env is not None else base_env
+    elif env is not None:
+        merged_env = {**os.environ, **env}
     else:
         merged_env = None
     try:

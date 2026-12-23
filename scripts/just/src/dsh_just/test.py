@@ -43,26 +43,48 @@ def _run_unit_tests() -> int:
     zig_cmd = ["zig", "build", "test"]
     if cpu := os.environ.get("DSH_ADW_ZIG_CPU"):
         zig_cmd.append(f"-Dcpu={cpu}")
+    tests_root = str((Path.cwd() / "tests").resolve())
     cmds = (
-        [
-            "uv",
-            "run",
-            "--locked",
-            "--directory",
-            "scripts/just",
-            "python",
-            "-m",
-            "unittest",
-            "discover",
-            "-s",
-            "tests",
-            "-v",
-        ],
-        zig_cmd,
+        (
+            [
+                "uv",
+                "run",
+                "--locked",
+                "--directory",
+                "scripts/just",
+                "python",
+                "-m",
+                "common.ci_guards.unittest_runner",
+                "discover",
+                "-s",
+                "tests",
+                "-v",
+            ],
+            {"PYTHONPATH": tests_root},
+        ),
+        (
+            [
+                "uv",
+                "run",
+                "--locked",
+                "pytest",
+                "tests/unit",
+                "-c",
+                "/dev/null",
+                "--noconftest",
+                "-p",
+                "common.ci_guards.plugin",
+                "-p",
+                "no:cacheprovider",
+                "-q",
+            ],
+            {"PYTHONPATH": tests_root},
+        ),
+        (zig_cmd, None),
     )
     failed = 0
-    for cmd in cmds:
-        if run_cmd(cmd).returncode != 0:
+    for cmd, env in cmds:
+        if run_cmd(cmd, env=env).returncode != 0:
             failed = 1
     return failed
 
@@ -132,12 +154,17 @@ _HANDLERS = {
                 "just test::e2e",
                 "just test::e2e --sandbox bwrap",
                 "just test::e2e --show",
+                "just test::e2e --show --narrate tests/e2e/session/test_runtime_loss.py",
+                "just test::e2e --step tests/e2e/session/test_runtime_loss.py",
                 "just test::e2e -k tab",
             ),
         ),
         ["uv", "run", "--locked", "pytest"],
         arg_name="PYTEST_ARGS",
-        arg_help="Optional pytest flags (`--sandbox bwrap` to run locally, `--show` to watch, `-k` to filter).",
+        arg_help=(
+            "Optional pytest flags (`--sandbox bwrap` to run locally, `--show` to watch, "
+            "`--narrate` with `--show` for captions, `--step` for terminal stepping, `-k` to filter)."
+        ),
     ),
     "flatpak-smoke": passthrough_recipe(
         RecipeHelp(

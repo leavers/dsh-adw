@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .base import BaseSandbox
+from .base import BaseSandbox, RunOptions
 from .bwrap import BwrapSandbox
 from .direct import DirectSandbox
 from .podman import PodmanSandbox
@@ -25,6 +25,7 @@ def get_sandbox(name: str) -> BaseSandbox:
 __all__ = [
     "SANDBOXES",
     "BaseSandbox",
+    "RunOptions",
     "BwrapSandbox",
     "DirectSandbox",
     "PodmanSandbox",
