@@ -141,6 +141,7 @@ msgid "Could not save the startup settings."
 msgstr ""
 
 #: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
+#: src/window.zig:660
 msgid "Built-in dsh web"
 msgstr ""
 
@@ -814,10 +815,14 @@ msgstr ""
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:561
+#: src/window.zig:566
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:568
+#: src/window.zig:573
 msgid "Zig GObject bindings"
+msgstr ""
+
+#: src/window.zig:659
+msgid "Default User dsh web"
 msgstr ""

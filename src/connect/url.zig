@@ -166,6 +166,15 @@ fn formatClean(allocator: std.mem.Allocator, uri: std.Uri, secure: bool) ![:0]u8
     return std.fmt.allocPrintSentinel(allocator, "{s}://{s}{s}", .{ scheme, host_port, path }, 0);
 }
 
+/// Formats the scheme and host[:port] of an HTTP or HTTPS URL.
+pub fn origin(allocator: std.mem.Allocator, raw: []const u8) ![:0]u8 {
+    const uri = uriOf(raw) orelse return error.InvalidUrl;
+    const secure = std.ascii.eqlIgnoreCase(uri.scheme, "https");
+    const host_port = try formatHostPort(allocator, uri, secure);
+    defer allocator.free(host_port);
+    return std.fmt.allocPrintSentinel(allocator, "{s}://{s}", .{ if (secure) "https" else "http", host_port }, 0);
+}
+
 /// Parses a `dsh web` URL into the components the connection flow uses.
 pub fn parse(allocator: std.mem.Allocator, raw: []const u8) !Parsed {
     const absolute = try absoluteOf(allocator, raw);
@@ -186,6 +195,16 @@ pub fn parse(allocator: std.mem.Allocator, raw: []const u8) !Parsed {
         .secure = secure,
         .has_token = token,
     };
+}
+
+test "origin keeps the scheme and non-default port" {
+    const value = try origin(std.testing.allocator, "https://dsh.example.com:8443/path?token=abc");
+    defer std.testing.allocator.free(value);
+    try std.testing.expectEqualStrings("https://dsh.example.com:8443", value);
+
+    const local = try origin(std.testing.allocator, "http://127.0.0.1:80/");
+    defer std.testing.allocator.free(local);
+    try std.testing.expectEqualStrings("http://127.0.0.1", local);
 }
 
 test "isHttp accepts only http and https" {

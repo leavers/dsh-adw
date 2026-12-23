@@ -39,6 +39,8 @@ row.sandbox-blocked label.title {
 tabbar.compact tabbox { padding-top: 0; padding-bottom: 0; }
 tabbar.compact .start-action, tabbar.compact .end-action { padding: 0 5px; }
 .tab-row { padding: 6px 7px; }
+/* Make the title claim the full tab slot so libadwaita stops centering it. */
+tabbar tab .tab-title { min-width: 999px; }
 
 .connection-banner {
   padding: 6px 12px;
