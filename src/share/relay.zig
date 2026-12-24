@@ -74,6 +74,8 @@ const Subscriber = struct {
 
 /// The running relay. Everything it owns is freed by `stop`.
 const Relay = struct {
+    /// Origin whose local dsh web this relay serves.
+    origin: [:0]u8,
     /// Addresses a visitor may reach this relay on, best first.
     hosts: address.List,
     /// Position in `hosts` whose URL the QR code shows.
@@ -115,6 +117,7 @@ const Relay = struct {
 
     /// Releases every allocation of a stopped relay.
     fn deinit(self: *Relay) void {
+        allocator.free(self.origin);
         self.hosts.deinit(allocator);
         allocator.free(self.upstream);
         allocator.free(self.cookie_pair);
@@ -122,15 +125,33 @@ const Relay = struct {
     }
 };
 
-/// The running relay, absent while sharing is off. Heap-allocated because
-/// connection tasks keep a pointer to it.
-var active: ?*Relay = null;
+/// Running relays keyed by origin. Heap-allocated because connection tasks
+/// keep a pointer to the relay that outlives a tab.
+const max_relays = 16;
+var active: [max_relays]?*Relay = @splat(null);
+
+/// Finds the running relay for `origin`.
+fn find(origin: []const u8) ?*Relay {
+    for (active) |maybe| {
+        const relay = maybe orelse continue;
+        if (std.mem.eql(u8, relay.origin, origin)) return relay;
+    }
+    return null;
+}
 /// Registered watchers, kept apart from `active` so a dialog can subscribe first.
 var subscribers: [subscriber_capacity]?Subscriber = @splat(null);
 
-/// Starts sharing; does nothing when a relay is already running.
-pub fn start(local: Local) Failure!void {
-    if (active != null) return;
+/// Starts sharing for `origin`; does nothing when that origin is already shared.
+pub fn start(origin: [:0]const u8, local: Local) Failure!void {
+    if (find(origin) != null) return;
+    var slot: ?usize = null;
+    for (&active, 0..) |maybe, index| {
+        if (maybe == null) {
+            slot = index;
+            break;
+        }
+    }
+    const index = slot orelse return error.StartFailed;
     var hosts = address.collect(allocator);
     if (hosts.len == 0) {
         hosts.deinit(allocator);
@@ -140,25 +161,27 @@ pub fn start(local: Local) Failure!void {
         hosts.deinit(allocator);
         return failure;
     };
-    const relay = try create(hosts, bound, local);
+    const relay = try create(hosts, bound, local, origin);
     relay.runner = std.Thread.spawn(.{}, run, .{relay}) catch {
         _ = std.posix.system.close(relay.listener);
         relay.deinit();
         allocator.destroy(relay);
         return error.StartFailed;
     };
-    active = relay;
-    announce(null);
+    active[index] = relay;
+    announce();
 }
 
 /// Builds a relay around the addresses it may be reached on and a bound
 /// listening socket, releasing both when any allocation fails.
-fn create(hosts: address.List, bound: proxy.Bound, local: Local) Failure!*Relay {
+fn create(hosts: address.List, bound: proxy.Bound, local: Local, origin: [:0]const u8) Failure!*Relay {
     errdefer {
         var owned = hosts;
         owned.deinit(allocator);
     }
     errdefer _ = std.posix.system.close(bound.socket);
+    const origin_copy = allocator.dupeSentinel(u8, origin, 0) catch return error.OutOfMemory;
+    errdefer allocator.free(origin_copy);
     const upstream = std.fmt.allocPrintSentinel(allocator, "127.0.0.1:{d}", .{local.port}, 0) catch
         return error.OutOfMemory;
     errdefer allocator.free(upstream);
@@ -170,6 +193,7 @@ fn create(hosts: address.List, bound: proxy.Bound, local: Local) Failure!*Relay 
     const relay = allocator.create(Relay) catch return error.OutOfMemory;
     const now_ms = nowMs();
     relay.* = .{
+        .origin = origin_copy,
         .hosts = hosts,
         .port = bound.port,
         .listener = bound.socket,
@@ -185,10 +209,24 @@ fn create(hosts: address.List, bound: proxy.Bound, local: Local) Failure!*Relay 
     return relay;
 }
 
-/// Stops sharing and releases the port; safe to call when not running.
-pub fn stop() void {
-    const relay = active orelse return;
-    active = null;
+/// Stops sharing for `origin` and releases its port; safe when not running.
+pub fn stop(origin: []const u8) void {
+    var index: ?usize = null;
+    for (active, 0..) |maybe, i| {
+        if (maybe) |relay| {
+            if (std.mem.eql(u8, relay.origin, origin)) {
+                index = i;
+                break;
+            }
+        }
+    }
+    stopSlot(index orelse return);
+}
+
+/// Stops the relay occupying `slot` and frees it.
+fn stopSlot(slot: usize) void {
+    const relay = active[slot] orelse return;
+    active[slot] = null;
     // One loopback connection the accept loop drops on sight, so the runtime
     // ends without a wake from this thread into the runtime's loop.
     relay.stopping.store(true, .release);
@@ -202,38 +240,40 @@ pub fn stop() void {
     if (relay.listener != proxy.no_socket) _ = std.posix.system.close(relay.listener);
     relay.deinit();
     allocator.destroy(relay);
-    announce(null);
+    announce();
 }
 
-/// Stops sharing before the process exits.
+/// Stops every relay before the process exits.
 pub fn release() void {
-    stop();
+    for (0..active.len) |slot| {
+        if (active[slot] != null) stopSlot(slot);
+    }
 }
 
-/// Returns whether a relay is listening.
-pub fn isRunning() bool {
-    return active != null;
+/// Returns whether a relay is listening for `origin`.
+pub fn isRunning(origin: []const u8) bool {
+    return find(origin) != null;
 }
 
-/// Returns the URL behind the QR code; the caller frees it.
-pub fn shareUrl() ?[:0]u8 {
-    const relay = active orelse return null;
+/// Returns the URL behind `origin`'s QR code; the caller frees it.
+pub fn shareUrl(origin: []const u8) ?[:0]u8 {
+    const relay = find(origin) orelse return null;
     relay.mutex.lock();
     defer relay.mutex.unlock();
     return allocator.dupeSentinel(u8, relay.url, 0) catch null;
 }
 
 /// Returns how many addresses the share offers.
-pub fn hostCount() usize {
-    const relay = active orelse return 0;
+pub fn hostCount(origin: []const u8) usize {
+    const relay = find(origin) orelse return 0;
     relay.mutex.lock();
     defer relay.mutex.unlock();
     return relay.hosts.len;
 }
 
 /// Returns the address at `index`; the caller frees it.
-pub fn hostAt(index: usize) ?[:0]u8 {
-    const relay = active orelse return null;
+pub fn hostAt(origin: []const u8, index: usize) ?[:0]u8 {
+    const relay = find(origin) orelse return null;
     relay.mutex.lock();
     defer relay.mutex.unlock();
     if (index >= relay.hosts.len) return null;
@@ -241,8 +281,8 @@ pub fn hostAt(index: usize) ?[:0]u8 {
 }
 
 /// Returns the position of the address the share URL names.
-pub fn selectedHost() usize {
-    const relay = active orelse return 0;
+pub fn selectedHost(origin: []const u8) usize {
+    const relay = find(origin) orelse return 0;
     relay.mutex.lock();
     defer relay.mutex.unlock();
     return relay.selected;
@@ -250,8 +290,8 @@ pub fn selectedHost() usize {
 
 /// Points the share URL and the QR code at another address; the listener and
 /// every connected session stay as they are.
-pub fn selectHost(index: usize) void {
-    const relay = active orelse return;
+pub fn selectHost(origin: []const u8, index: usize) void {
+    const relay = find(origin) orelse return;
     relay.mutex.lock();
     defer relay.mutex.unlock();
     _ = repoint(relay, index);
@@ -340,7 +380,7 @@ fn tickLoop(relay: *Relay) zio.Cancelable!void {
     while (true) {
         zio.sleep(zio.Duration.fromMilliseconds(250)) catch return;
         const now_ms = nowMs();
-        if (rotateIfDue(relay, now_ms)) _ = glib.idleAddOnce(&announce, null);
+        if (rotateIfDue(relay, now_ms)) _ = glib.idleAddOnce(&announceIdle, null);
         reapIfDue(relay, now_ms);
     }
 }
@@ -563,13 +603,21 @@ fn reapIfDue(relay: *Relay, now_ms: i64) void {
     _ = relay.sessions.reapExpired(now_ms);
 }
 
+/// Main-loop wrapper for announce.
+fn announceIdle(_: ?*anyopaque) callconv(.c) void {
+    announce();
+}
+
 /// Asks every watcher to redraw, on the main loop.
-fn announce(_: ?*anyopaque) callconv(.c) void {
+fn announce() void {
     for (subscribers) |maybe| {
         const watcher = maybe orelse continue;
         watcher.notify(watcher.context);
     }
 }
+
+/// Builds a stopped relay with fixed strings, so tests need no sockets.
+const test_origin: [:0]const u8 = "http://127.0.0.1:13080";
 
 /// Builds a stopped relay with fixed strings, so tests need no sockets.
 fn newTestRelay() !*Relay {
@@ -579,6 +627,7 @@ fn newTestRelay() !*Relay {
     hosts.raw[0] = @bitCast([4]u8{ 192, 168, 1, 20 });
     hosts.len = 1;
     relay.* = .{
+        .origin = try allocator.dupeSentinel(u8, test_origin, 0),
         .hosts = hosts,
         .port = 13180,
         .listener = proxy.no_socket,
@@ -680,7 +729,7 @@ fn shareEndpoint() !struct {
     /// `host:port` the visitor typed, as it appears in the URL.
     authority: []u8,
 } {
-    const url = shareUrl().?;
+    const url = shareUrl(test_origin).?;
     defer allocator.free(url);
     const slash = std.mem.lastIndexOfScalar(u8, url, '/').?;
     const authority = url[std.mem.indexOf(u8, url, "://").? + 3 .. slash];
@@ -693,7 +742,7 @@ fn shareEndpoint() !struct {
 
 /// Redeems the token behind the QR code and returns the session cookie pair.
 fn redeemCurrentToken(port: u16, authority: []const u8) ![]u8 {
-    const url = shareUrl().?;
+    const url = shareUrl(test_origin).?;
     defer allocator.free(url);
     const token_text = url[std.mem.indexOf(u8, url, "token=").? + 6 ..];
     const scanned = try std.fmt.allocPrintSentinel(allocator, "GET /?token={s} HTTP/1.1\r\nHost: {s}\r\nConnection: close\r\n\r\n", .{ token_text, authority }, 0);
@@ -711,7 +760,7 @@ fn startTestRelay(port: u16) !void {
     const available = hosts.len;
     hosts.deinit(allocator);
     if (available == 0) return error.SkipZigTest;
-    start(.{ .port = port, .cookie_pair = "dsh-auth-x=v" }) catch return error.SkipZigTest;
+    start(test_origin, .{ .port = port, .cookie_pair = "dsh-auth-x=v" }) catch return error.SkipZigTest;
 }
 
 /// A visitor that has redeemed the token, with what its requests need.
@@ -750,7 +799,7 @@ const Wiring = struct {
     fn start(fake: *FakeUpstream) !Wiring {
         const visitor = try joinAsVisitor(fake);
         errdefer {
-            stop();
+            stop(test_origin);
             visitor.deinit();
         }
         const socket = connectTo(visitor.port) orelse return error.SkipZigTest;
@@ -760,7 +809,7 @@ const Wiring = struct {
     /// Closes the socket, stops the relay, and frees the visitor.
     fn deinit(self: *Wiring) void {
         _ = std.posix.system.close(self.socket);
-        stop();
+        stop(test_origin);
         self.visitor.deinit();
     }
 };
@@ -785,7 +834,7 @@ test "relay end to end: redeem the token, then ride the session cookie" {
     const fake = try FakeUpstream.start(false);
     defer fake.stop();
     const visitor = try joinAsVisitor(fake);
-    defer stop();
+    defer stop(test_origin);
     defer visitor.deinit();
     const returning = try std.fmt.allocPrintSentinel(allocator, "GET / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nConnection: close\r\n\r\n", .{ visitor.authority, visitor.pair }, 0);
     defer allocator.free(returning);
@@ -944,7 +993,7 @@ test "relay tunnels an upgraded connection both ways and stop ends it" {
     const fake = try FakeUpstream.start(false);
     defer fake.stop();
     const visitor = try joinAsVisitor(fake);
-    defer stop();
+    defer stop(test_origin);
     defer visitor.deinit();
     const socket = connectTo(visitor.port) orelse return error.SkipZigTest;
     defer _ = std.posix.system.close(socket);
@@ -957,20 +1006,20 @@ test "relay tunnels an upgraded connection both ways and stop ends it" {
     try exchange(socket, "ping", &answer, "ping", 1);
     // Both pumps still hold the sockets, so this only returns if cancel reaches
     // them and the last one out closes both.
-    stop();
-    try std.testing.expect(!isRunning());
+    stop(test_origin);
+    try std.testing.expect(!isRunning(test_origin));
     var buffer: [16]u8 = undefined;
     const size = std.posix.read(socket, &buffer) catch 0;
     try std.testing.expectEqual(@as(usize, 0), size);
 }
 
 test "relay cancels a visitor that never sent a request" {
-    try start(.{ .port = 13090, .cookie_pair = "dsh=x" });
-    defer stop();
-    const socket = connectTo(active.?.port) orelse return error.SkipZigTest;
+    try start(test_origin, .{ .port = 13090, .cookie_pair = "dsh=x" });
+    defer stop(test_origin);
+    const socket = connectTo(find(test_origin).?.port) orelse return error.SkipZigTest;
     defer _ = std.posix.system.close(socket);
-    stop();
-    try std.testing.expect(!isRunning());
+    stop(test_origin);
+    try std.testing.expect(!isRunning(test_origin));
     var buffer: [16]u8 = undefined;
     const size = std.posix.read(socket, &buffer) catch 0;
     try std.testing.expectEqual(@as(usize, 0), size);
@@ -980,7 +1029,7 @@ test "relay refuses a body framed two ways" {
     const fake = try FakeUpstream.start(false);
     defer fake.stop();
     const visitor = try joinAsVisitor(fake);
-    defer stop();
+    defer stop(test_origin);
     defer visitor.deinit();
     const request = try std.fmt.allocPrintSentinel(allocator, "POST / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nContent-Length: 4\r\nContent-Length: 5\r\n\r\nabcd", .{ visitor.authority, visitor.pair }, 0);
     defer allocator.free(request);
@@ -1002,21 +1051,34 @@ test "relay notifies both dialogs and a second start keeps the original target" 
     const second = subscribe(countChanges, &counts[1]).?;
     defer unsubscribe(second);
     try startTestRelay(13080);
-    defer stop();
+    defer stop(test_origin);
     try startTestRelay(13081);
-    try std.testing.expectEqual(13080, active.?.upstream_port);
+    try std.testing.expectEqual(13080, find(test_origin).?.upstream_port);
     try std.testing.expectEqualSlices(usize, &.{ 1, 1 }, &counts);
-    stop();
+    stop(test_origin);
     try std.testing.expectEqualSlices(usize, &.{ 2, 2 }, &counts);
 }
 
 test "relay stops and releases its port" {
-    try start(.{ .port = 13080, .cookie_pair = "dsh=x" });
-    defer stop();
-    const port = active.?.port;
-    try std.testing.expect(isRunning());
-    stop();
-    try std.testing.expect(!isRunning());
+    try start(test_origin, .{ .port = 13080, .cookie_pair = "dsh=x" });
+    defer stop(test_origin);
+    const port = find(test_origin).?.port;
+    try std.testing.expect(isRunning(test_origin));
+    stop(test_origin);
+    try std.testing.expect(!isRunning(test_origin));
     const again = proxy.open(port) orelse return error.PortStillBound;
     _ = std.posix.system.close(again);
+}
+
+test "relays stay isolated per origin" {
+    const other: [:0]const u8 = "http://127.0.0.1:13081";
+    start(test_origin, .{ .port = 13080, .cookie_pair = "dsh=x" }) catch return error.SkipZigTest;
+    defer stop(test_origin);
+    start(other, .{ .port = 13081, .cookie_pair = "dsh=y" }) catch return error.SkipZigTest;
+    defer stop(other);
+    try std.testing.expect(isRunning(test_origin) and isRunning(other));
+    stop(test_origin);
+    try std.testing.expect(!isRunning(test_origin) and isRunning(other));
+    stop(other);
+    try std.testing.expect(!isRunning(other));
 }

@@ -29,6 +29,14 @@
         so the connection relies on the session cookie that dsh-adw keeps.
       </description>
     </key>
+    <key name="recent-urls" type="as">
+      <default>[]</default>
+      <summary>Recently opened dsh web URLs</summary>
+      <description>
+        Tokenless normalized URLs of manually opened dsh web instances,
+        newest first and capped at five entries.
+      </description>
+    </key>
     <key name="user-dsh-path" type="s">
       <default>''</default>
       <summary>User-configured path to the dsh executable</summary>

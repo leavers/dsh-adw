@@ -15,91 +15,91 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/connect/coordinator.zig:803
-msgid "Missing token."
-msgstr "链接缺少 token。"
+#: src/connect/connect_content.zig:300
+msgid "Install dsh to use this option."
+msgstr "安装 dsh 后才能使用该选项。"
 
-#: src/connect/coordinator.zig:804
-msgid "Token rejected."
-msgstr "服务器拒绝了 token。"
-
-#: src/connect/coordinator.zig:805
-msgid "That address is not a dsh web server."
-msgstr "该地址不是 dsh web 服务器。"
-
-#: src/connect/coordinator.zig:806
-msgid "That address could not be reached."
-msgstr "无法连接到该地址。"
-
-#: src/connect/coordinator.zig:807
-msgid "Built-in dsh is still in use. Try again after it stops."
-msgstr "内置 dsh 仍在使用中。请等它停止后重试。"
-
-#: src/connect/coordinator.zig:810
-msgid "The dsh command is not installed."
-msgstr "未安装 dsh 命令。"
-
-#: src/connect/coordinator.zig:811 src/connect/init_page.zig:257
+#: src/connect/connect_content.zig:301 src/connect/coordinator.zig:847
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
-#: src/connect/coordinator.zig:812
+#: src/connect/connect_content.zig:310
+msgid "Attach to the dsh web that uses ~/.dsh"
+msgstr "接入使用 ~/.dsh 的 dsh web"
+
+#: src/connect/connect_content.zig:449
+msgid "Locating the Node.js release…"
+msgstr "正在查找 Node.js 版本…"
+
+#: src/connect/connect_content.zig:450
+msgid "Downloading Node.js…"
+msgstr "正在下载 Node.js…"
+
+#: src/connect/connect_content.zig:451
+msgid "Unpacking Node.js…"
+msgstr "正在解压 Node.js…"
+
+#: src/connect/connect_content.zig:452
+msgid "Installing dsh…"
+msgstr "正在安装 dsh…"
+
+#: src/connect/connect_content.zig:453
+msgid "Finishing the installation…"
+msgstr "正在完成安装…"
+
+#: src/connect/connect_content.zig:463
+msgid "Preparing the built-in dsh web…"
+msgstr "正在准备内置 dsh web…"
+
+#: src/connect/coordinator.zig:839
+msgid "Missing token."
+msgstr "链接缺少 token。"
+
+#: src/connect/coordinator.zig:840
+msgid "Token rejected."
+msgstr "服务器拒绝了 token。"
+
+#: src/connect/coordinator.zig:841
+msgid "That address is not a dsh web server."
+msgstr "该地址不是 dsh web 服务器。"
+
+#: src/connect/coordinator.zig:842
+msgid "That address could not be reached."
+msgstr "无法连接到该地址。"
+
+#: src/connect/coordinator.zig:843
+msgid "Built-in dsh is still in use. Try again after it stops."
+msgstr "内置 dsh 仍在使用中。请等它停止后重试。"
+
+#: src/connect/coordinator.zig:846
+msgid "The dsh command is not installed."
+msgstr "未安装 dsh 命令。"
+
+#: src/connect/coordinator.zig:848
 msgid "The built-in runtime does not support this processor."
 msgstr "内置运行时暂不支持此处理器。"
 
-#: src/connect/coordinator.zig:813 src/share/dialog.zig:256
+#: src/connect/coordinator.zig:849 src/share/dialog.zig:265
 #: src/update/manager.zig:436
 msgid "No free port available to start."
 msgstr "没有找到空闲端口启动。"
 
-#: src/connect/coordinator.zig:814
+#: src/connect/coordinator.zig:850
 msgid "The dsh web server did not start."
 msgstr "dsh web 服务未能启动。"
 
-#: src/connect/coordinator.zig:815
+#: src/connect/coordinator.zig:851
 msgid "The built-in runtime could not be installed."
 msgstr "内置运行时安装失败。"
 
-#: src/connect/coordinator.zig:816
+#: src/connect/coordinator.zig:852
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "无法读取 ~/.dsh 中的凭据。"
 
-#: src/connect/coordinator.zig:817 src/share/dialog.zig:109
-#: src/share/dialog.zig:260
+#: src/connect/coordinator.zig:853 src/share/dialog.zig:121
+#: src/share/dialog.zig:269
 msgid "Not enough memory."
 msgstr "内存不足。"
-
-#: src/connect/init_page.zig:256
-msgid "Install dsh to use this option."
-msgstr "安装 dsh 后才能使用该选项。"
-
-#: src/connect/init_page.zig:266
-msgid "Attach to the dsh web that uses ~/.dsh"
-msgstr "接入使用 ~/.dsh 的 dsh web"
-
-#: src/connect/init_page.zig:391
-msgid "Locating the Node.js release…"
-msgstr "正在查找 Node.js 版本…"
-
-#: src/connect/init_page.zig:392
-msgid "Downloading Node.js…"
-msgstr "正在下载 Node.js…"
-
-#: src/connect/init_page.zig:393
-msgid "Unpacking Node.js…"
-msgstr "正在解压 Node.js…"
-
-#: src/connect/init_page.zig:394
-msgid "Installing dsh…"
-msgstr "正在安装 dsh…"
-
-#: src/connect/init_page.zig:395
-msgid "Finishing the installation…"
-msgstr "正在完成安装…"
-
-#: src/connect/init_page.zig:405
-msgid "Preparing the built-in dsh web…"
-msgstr "正在准备内置 dsh web…"
 
 #: src/preferences/dialog.zig:120
 msgid "Settings are unavailable."
@@ -142,7 +142,7 @@ msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 
 #: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
-#: src/window.zig:660
+#: src/window.zig:765
 msgid "Built-in dsh web"
 msgstr "内置 dsh web"
 
@@ -182,19 +182,19 @@ msgstr "已拒绝（下次仍询问）"
 msgid "Never Allowed"
 msgstr "拒绝且不再询问"
 
-#: src/share/dialog.zig:255
+#: src/share/dialog.zig:264
 msgid "The credentials of the local dsh web could not be read."
 msgstr "无法读取本机 dsh web 的凭据。"
 
-#: src/share/dialog.zig:257
+#: src/share/dialog.zig:266
 msgid "Only a local dsh web can be shared."
 msgstr "只能分享本机的 dsh web。"
 
-#: src/share/dialog.zig:258
+#: src/share/dialog.zig:267
 msgid "This computer is not connected to a network."
 msgstr "本机未连接到网络。"
 
-#: src/share/dialog.zig:259
+#: src/share/dialog.zig:268
 msgid "Sharing could not be started."
 msgstr "无法启动分享。"
 
@@ -232,77 +232,87 @@ msgstr "键盘快捷键"
 msgid "About dsh-adw"
 msgstr "关于 dsh-adw"
 
-#: src/ui/chrome.blp:87
-msgid "New Tab (Ctrl+T)"
-msgstr "新建标签页 (Ctrl+T)"
-
-#: src/ui/chrome.blp:116 src/web/shortcuts_dialog.zig:48
+#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:48
 msgid "View Open Tabs"
 msgstr "查看已打开的标签页"
 
-#: src/ui/chrome.blp:128 src/ui/chrome.blp:131 src/ui/init-page.blp:42
+#: src/ui/chrome.blp:120 src/ui/chrome.blp:123 src/ui/init-page.blp:41
 msgid "Main Menu"
 msgstr "主菜单"
 
-#: src/ui/chrome.blp:149 src/web/shortcuts_dialog.zig:57
+#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:57
 msgid "Zoom Out"
 msgstr "缩小"
 
-#: src/ui/chrome.blp:162 src/ui/chrome.blp:170 src/web/shortcuts_dialog.zig:58
+#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:58
 msgid "Reset Zoom"
 msgstr "重置缩放"
 
-#: src/ui/chrome.blp:176 src/web/shortcuts_dialog.zig:56
+#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:56
 msgid "Zoom In"
 msgstr "放大"
 
-#: src/ui/chrome.blp:230
+#: src/ui/chrome.blp:222
 msgid "Dismiss"
 msgstr "忽略"
+
+#: src/ui/connect-content.blp:19 src/ui/init-page.blp:35
+msgid "Connect to dsh"
+msgstr "连接到 dsh"
+
+#: src/ui/connect-content.blp:26 src/ui/share-dialog.blp:47
+msgid "Address"
+msgstr "地址"
+
+#: src/ui/connect-content.blp:27
+msgid "Paste the URL that dsh web printed, including the token."
+msgstr "粘贴 dsh web 输出的链接，包含 token。"
+
+#: src/ui/connect-content.blp:30
+msgid "dsh web URL"
+msgstr "dsh web 链接"
+
+#: src/ui/connect-content.blp:44
+msgid "This Computer"
+msgstr "本机"
+
+#: src/ui/connect-content.blp:47 src/ui/new-tab-button.blp:8
+#: src/ui/preferences-dialog.blp:112
+msgid "Open the Default dsh web"
+msgstr "打开默认 dsh web"
+
+#: src/ui/connect-content.blp:65 src/ui/new-tab-button.blp:13
+#: src/ui/preferences-dialog.blp:140
+msgid "Use the Built-in dsh web"
+msgstr "使用内置 dsh web"
+
+#: src/ui/connect-content.blp:67
+msgid "Run a private dsh web inside dsh-adw"
+msgstr "在 dsh-adw 内运行私有的 dsh web"
+
+#: src/ui/connect-content.blp:112
+msgid "Set as Default"
+msgstr "设为默认"
+
+#: src/ui/connect-content.blp:113
+msgid "Open this connection automatically next time"
+msgstr "下次自动使用此连接"
 
 #: src/ui/header-bar.blp:39 src/ui/header-bar.blp:57
 msgid "Exit Fullscreen"
 msgstr "退出全屏"
 
-#: src/ui/init-page.blp:36
-msgid "Connect to dsh"
-msgstr "连接到 dsh"
+#: src/ui/new-tab-button.blp:20
+msgid "Other"
+msgstr "其它"
 
-#: src/ui/init-page.blp:55 src/ui/share-dialog.blp:47
-msgid "Address"
-msgstr "地址"
+#: src/ui/new-tab-button.blp:32 src/ui/new-tab-button.blp:37
+msgid "New Tab (Ctrl+T)"
+msgstr "新建标签页 (Ctrl+T)"
 
-#: src/ui/init-page.blp:56
-msgid "Paste the URL that dsh web printed, including the token."
-msgstr "粘贴 dsh web 输出的链接，包含 token。"
-
-#: src/ui/init-page.blp:59
-msgid "dsh web URL"
-msgstr "dsh web 链接"
-
-#: src/ui/init-page.blp:73
-msgid "This Computer"
-msgstr "本机"
-
-#: src/ui/init-page.blp:76 src/ui/preferences-dialog.blp:112
-msgid "Open the Default dsh web"
-msgstr "打开默认 dsh web"
-
-#: src/ui/init-page.blp:94 src/ui/preferences-dialog.blp:140
-msgid "Use the Built-in dsh web"
-msgstr "使用内置 dsh web"
-
-#: src/ui/init-page.blp:96
-msgid "Run a private dsh web inside dsh-adw"
-msgstr "在 dsh-adw 内运行私有的 dsh web"
-
-#: src/ui/init-page.blp:141
-msgid "Set as Default"
-msgstr "设为默认"
-
-#: src/ui/init-page.blp:142
-msgid "Open this connection automatically next time"
-msgstr "下次自动使用此连接"
+#: src/ui/new-tab-button.blp:33
+msgid "Open a Connection"
+msgstr "打开连接"
 
 #: src/ui/permission-row.blp:11 src/ui/permission-row.blp:20
 msgid "Revoke Permission"
@@ -408,7 +418,7 @@ msgstr "候选发布版可能不够稳定。"
 msgid "Update Status"
 msgstr "更新状态"
 
-#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:243
+#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:297
 msgid "Retry"
 msgstr "重试"
 
@@ -632,51 +642,51 @@ msgstr "npm 未能安装更新。"
 msgid "Could not verify the update. The current version is unchanged."
 msgstr "无法验证更新，当前版本未变。"
 
-#: src/web/chrome.zig:226
+#: src/web/chrome.zig:280
 msgid "Disconnected from dsh web"
 msgstr "与 dsh web 的连接已断开"
 
-#: src/web/chrome.zig:227
+#: src/web/chrome.zig:281
 msgid "Connecting to dsh web…"
 msgstr "正在连接 dsh web…"
 
-#: src/web/chrome.zig:228
+#: src/web/chrome.zig:282
 msgid "This address no longer serves dsh web"
 msgstr "该地址已不再提供 dsh web 服务"
 
-#: src/web/chrome.zig:229
+#: src/web/chrome.zig:283
 msgid "Sign in to dsh web again"
 msgstr "请重新登录 dsh web"
 
-#: src/web/chrome.zig:230
+#: src/web/chrome.zig:284
 msgid "dsh web is not responding"
 msgstr "dsh web 无响应"
 
-#: src/web/chrome.zig:231
+#: src/web/chrome.zig:285
 msgid "dsh web is still not responding"
 msgstr "dsh web 仍无响应"
 
-#: src/web/chrome.zig:232
+#: src/web/chrome.zig:286
 msgid "dsh web has restarted"
 msgstr "dsh web 已重启"
 
-#: src/web/chrome.zig:233
+#: src/web/chrome.zig:287
 msgid "Could not connect to dsh web"
 msgstr "无法连接到 dsh web"
 
-#: src/web/chrome.zig:234
+#: src/web/chrome.zig:288
 msgid "Could not load dsh web"
 msgstr "无法加载 dsh web"
 
-#: src/web/chrome.zig:242
+#: src/web/chrome.zig:296
 msgid "Choose Connection"
 msgstr "选择连接"
 
-#: src/web/chrome.zig:244 src/web/shortcuts_dialog.zig:38
+#: src/web/chrome.zig:298 src/web/shortcuts_dialog.zig:38
 msgid "Reload"
 msgstr "重新载入"
 
-#: src/web/chrome.zig:245
+#: src/web/chrome.zig:299
 msgid "Reconnect"
 msgstr "重连"
 
@@ -788,7 +798,7 @@ msgstr "忽略缓存重新载入"
 msgid "Tabs"
 msgstr "标签页"
 
-#: src/web/shortcuts_dialog.zig:45
+#: src/web/shortcuts_dialog.zig:45 src/window.zig:447
 msgid "New Tab"
 msgstr "新建标签页"
 
@@ -812,19 +822,27 @@ msgstr "向右移动当前标签页"
 msgid "View"
 msgstr "视图"
 
+#: src/widgets/new_tab_button.zig:294
+msgid "Recent"
+msgstr "最近"
+
 #: src/widgets/url_entry_row.zig:207
 msgid "Enter a valid URL"
 msgstr "请输入有效的 URL"
 
-#: src/window.zig:566
+#: src/window.zig:433
+msgid "Connect to Dsh"
+msgstr "连接到 Dsh"
+
+#: src/window.zig:671
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/window.zig:573
+#: src/window.zig:678
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
 
-#: src/window.zig:659
+#: src/window.zig:764
 msgid "Default User dsh web"
 msgstr "默认用户 dsh web"
 

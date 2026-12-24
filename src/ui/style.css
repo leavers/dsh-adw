@@ -51,3 +51,11 @@ tabbar tab .tab-title { min-width: 999px; }
 .connection-banner > box > button {
   min-width: 84px;
 }
+
+.new-tab-recent {
+  padding: 6px 12px;
+  font-weight: normal;
+}
+.new-tab-recent > label {
+  min-width: 0;
+}

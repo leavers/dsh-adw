@@ -252,6 +252,42 @@ pub fn mintLoopback() ?cookie.Minted {
     return cookie.mint(allocator, contents[0..length], value.authority, @divTrunc(glib.getRealTime(), 1000)) catch null;
 }
 
+/// Loopback forwarding target and signed cookie for one tab's local server.
+pub const Forward = struct {
+    /// Loopback port of the local `dsh web`.
+    port: u16,
+    /// Signed `dsh web` cookie installed on every forwarded request.
+    cookie_pair: [:0]u8,
+
+    /// Frees the signed cookie pair.
+    pub fn deinit(self: Forward) void {
+        allocator.free(self.cookie_pair);
+    }
+};
+
+/// Resolves a local share target from the tab itself, independently of the
+/// globally selected origin, so several origins can share at once.
+pub fn forwardFor(target: Target) error{ NoLocalServer, NoCredentials, OutOfMemory }!Forward {
+    const parsed = url.parse(allocator, target.uri) catch return error.NoLocalServer;
+    defer url.deinit(allocator, parsed);
+    if (parsed.secure or !std.mem.eql(u8, parsed.host, "127.0.0.1")) return error.NoLocalServer;
+    const port = portOf(parsed.authority) orelse return error.NoLocalServer;
+    const credentials = if (target.source == .builtin) blk: {
+        const paths = builtin_dsh.runtime(allocator) catch return error.NoCredentials;
+        defer paths.deinit(allocator);
+        break :blk std.fmt.allocPrintSentinel(allocator, "{s}/.credentials.yaml", .{paths.home}, 0) catch return error.OutOfMemory;
+    } else user_dsh.credentialsPath(allocator) catch return error.NoCredentials;
+    defer allocator.free(credentials);
+    var contents: [*]u8 = undefined;
+    var length: usize = 0;
+    if (glib.fileGetContents(credentials, &contents, &length, null) == 0) return error.NoCredentials;
+    defer glib.free(contents);
+    const minted = cookie.mint(allocator, contents[0..length], parsed.authority, @divTrunc(glib.getRealTime(), 1000)) catch return error.NoCredentials;
+    defer minted.deinit(allocator);
+    const pair = std.fmt.allocPrintSentinel(allocator, "{s}={s}", .{ minted.name, minted.value }, 0) catch return error.OutOfMemory;
+    return .{ .port = port, .cookie_pair = pair };
+}
+
 /// The relay connects only to 127.0.0.1, even when another address shares its port.
 fn setOrigin(authority: [:0]const u8, host: []const u8, credentials: [:0]const u8) void {
     const port = portOf(authority) orelse return clearOrigin();

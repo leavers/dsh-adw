@@ -1,0 +1,49 @@
+using Gtk 4.0;
+using Adw 1;
+translation-domain "dsh-adw";
+
+menu new_tab_menu {
+  section {
+    item {
+      label: _("Open the Default dsh web");
+      action: "button.open-default";
+    }
+
+    item {
+      label: _("Use the Built-in dsh web");
+      action: "button.open-builtin";
+    }
+  }
+
+  section {
+    item {
+      label: _("Other");
+      action: "button.open-other";
+    }
+  }
+}
+
+template $dsh-adw-new-tab-button: Gtk.Box {
+  orientation: horizontal;
+  valign: center;
+
+  Adw.SplitButton {
+    icon-name: "tab-new-symbolic";
+    tooltip-text: _("New Tab (Ctrl+T)");
+    dropdown-tooltip: _("Open a Connection");
+    clicked => $on_main_clicked();
+
+    accessibility {
+      label: _("New Tab (Ctrl+T)");
+    }
+
+    styles [
+      "flat",
+    ]
+
+    popover: Gtk.PopoverMenu popover {
+      menu-model: new_tab_menu;
+      notify::visible => $on_popover_visible();
+    };
+  }
+}

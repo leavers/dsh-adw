@@ -26,124 +26,29 @@ template $dsh-adw-init-page: Adw.Bin {
   hexpand: true;
   vexpand: true;
 
-  child: Adw.ToastOverlay toast_overlay {
-    child: Adw.ToolbarView {
-      top-bar-style: flat;
+  child: Adw.ToolbarView {
+    top-bar-style: flat;
 
-      [top]
-      Adw.HeaderBar {
-        title-widget: Adw.WindowTitle {
-          title: _("Connect to dsh");
-        };
-
-        [end]
-        MenuButton {
-          icon-name: "open-menu-symbolic";
-          tooltip-text: _("Main Menu");
-
-          popover: PopoverMenu {
-            menu-model: init_menu;
-
-            [theme_selector]
-            $dsh-adw-theme-selector {}
-          };
-        }
-      }
-
-      content: Adw.PreferencesPage {
-        Adw.PreferencesGroup {
-          title: _("Address");
-          description: _("Paste the URL that dsh web printed, including the token.");
-
-          $dsh-adw-url-entry-row url_row {
-            title: _("dsh web URL");
-            input-purpose: url;
-            sensitive: bind template.idle;
-            submitted => $on_url_submitted();
-
-            [suffix]
-            Adw.Spinner {
-              visible: bind template.url-busy;
-              valign: center;
-            }
-          }
-        }
-
-        Adw.PreferencesGroup {
-          title: _("This Computer");
-
-          Adw.ActionRow default_dsh_row {
-            title: _("Open the Default dsh web");
-            activatable: true;
-            activated => $on_default_activated();
-
-            [prefix]
-            Image {
-              icon-name: "utilities-terminal-symbolic";
-              accessible-role: presentation;
-            }
-
-            [suffix]
-            Adw.Spinner {
-              visible: bind template.default-busy;
-              valign: center;
-            }
-          }
-
-          Adw.ActionRow {
-            title: _("Use the Built-in dsh web");
-            // True whether the runtime ships in the image or gets installed.
-            subtitle: _("Run a private dsh web inside dsh-adw");
-            activatable: true;
-            activated => $on_builtin_activated();
-            sensitive: bind template.idle;
-
-            [prefix]
-            Image {
-              icon-name: "system-software-install-symbolic";
-              accessible-role: presentation;
-            }
-
-            [suffix]
-            Adw.Spinner {
-              visible: bind template.builtin-busy;
-              valign: center;
-            }
-          }
-
-          Label launch_failure {
-            visible: false;
-            wrap: true;
-            xalign: 0;
-            margin-top: 6;
-            margin-bottom: 6;
-            margin-start: 12;
-            margin-end: 12;
-            accessible-role: alert;
-
-            styles [
-              "error",
-            ]
-          }
-
-          Gtk.ProgressBar builtin_progress {
-            visible: false;
-            valign: center;
-            margin-top: 6;
-            margin-bottom: 12;
-            margin-start: 12;
-            margin-end: 12;
-          }
-        }
-
-        Adw.PreferencesGroup {
-          Adw.SwitchRow {
-            title: _("Set as Default");
-            subtitle: _("Open this connection automatically next time");
-            active: bind template.remember bidirectional;
-          }
-        }
+    [top]
+    Adw.HeaderBar {
+      title-widget: Adw.WindowTitle {
+        title: _("Connect to dsh");
       };
-    };
+
+      [end]
+      MenuButton {
+        icon-name: "open-menu-symbolic";
+        tooltip-text: _("Main Menu");
+
+        popover: PopoverMenu {
+          menu-model: init_menu;
+
+          [theme_selector]
+          $dsh-adw-theme-selector {}
+        };
+      }
+    }
+
+    content: $dsh-adw-connect-content connect_content {};
   };
 }

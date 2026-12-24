@@ -121,12 +121,12 @@ def test_left_button_layout_gaps_the_row_and_moves_the_exit_button(
 
     def gap_from_controls() -> int | None:
         controls = extent("Maximize", "button")
-        new_tab = extent("New Tab (Ctrl+T)", "button")
+        new_tab = extent("New Tab (Ctrl+T)", "group")
         gap = new_tab[0] - (controls[0] + controls[2])
         return gap if gap == 6 else None
 
     def gap_to_tab() -> int | None:
-        new_tab = extent("New Tab (Ctrl+T)", "button")
+        new_tab = extent("New Tab (Ctrl+T)", "group")
         tab = extent(PAGE, "tab")
         gap = tab[0] - (new_tab[0] + new_tab[2])
         return gap if 6 <= gap <= 12 else None

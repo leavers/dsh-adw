@@ -9,6 +9,7 @@ const build_options = @import("build_options");
 const actions = @import("actions.zig");
 const coordinator = @import("connect/coordinator.zig");
 const url = @import("connect/url.zig");
+const ConnectContent = @import("connect/connect_content.zig").ConnectContent;
 const user_dsh = @import("connect/user_dsh.zig");
 const job = @import("connect/job.zig");
 const names = @import("names.zig");
@@ -18,6 +19,7 @@ const i18n = @import("i18n.zig");
 const InitPage = @import("connect/init_page.zig").InitPage;
 const PreferencesDialog = @import("preferences/dialog.zig").PreferencesDialog;
 const ShareDialog = @import("share/dialog.zig").ShareDialog;
+const relay = @import("share/relay.zig");
 const shortcuts_dialog = @import("web/shortcuts_dialog.zig");
 const Chrome = @import("web/chrome.zig").Chrome;
 const web = @import("web/web_view.zig");
@@ -55,6 +57,8 @@ pub const Window = extern struct {
         chrome: ?*Chrome = null,
         /// Page the tab context menu was opened on, if any.
         menu_page: ?*adw.TabPage = null,
+        /// Relay notification slot synchronizing the share menu checkmark.
+        share_notify: ?usize = null,
 
         /// Byte offset populated by GObject for private instance data lookup.
         pub var offset: c_int = 0;
@@ -122,6 +126,7 @@ pub const Window = extern struct {
         private(self).retained = true;
         self.registerActions();
         self.watchTabs();
+        private(self).share_notify = relay.subscribe(&onShareChanged, self);
         _ = gobject.signalConnectData(C.as(self, gobject.Object), "notify::is-active", @ptrCast(&onConnection), self, null, .{});
         _ = gtk.Window.signals.close_request.connect(self.native(), *Self, &onCloseRequest, self, .{});
     }
@@ -178,13 +183,25 @@ pub const Window = extern struct {
         actions.add(Self, self, map, .{ .name = "new-window", .callback = &onNewWindow });
         actions.add(Self, self, map, .{ .name = "preferences", .callback = &onPreferences });
         actions.add(Self, self, map, .{ .name = "shortcuts", .callback = &onShortcuts });
-        actions.add(Self, self, map, .{ .name = "share", .callback = &onShare });
+        actions.add(Self, self, map, .{
+            .name = "share",
+            .callback = &onShare,
+            .state = glib.Variant.newBoolean(0),
+        });
         actions.add(Self, self, map, .{ .name = "about", .callback = &onAbout });
         const fullscreen = gio.PropertyAction.new("fullscreen", @ptrCast(@alignCast(self)), "fullscreened");
         map.addAction(gobject.ext.as(gio.Action, fullscreen));
         fullscreen.unref();
         actions.add(Self, self, map, .{ .name = "close", .callback = &onClose });
         actions.add(Self, self, map, .{ .name = "new-tab", .callback = &onNewTab });
+        actions.add(Self, self, map, .{ .name = "open-default", .callback = &onOpenDefault });
+        actions.add(Self, self, map, .{ .name = "open-builtin", .callback = &onOpenBuiltin });
+        actions.add(Self, self, map, .{
+            .name = "open-url",
+            .callback = &onOpenUrl,
+            .parameter_type = "s",
+        });
+        actions.add(Self, self, map, .{ .name = "open-other", .callback = &onOpenOther });
         actions.add(Self, self, map, .{ .name = "restore-tab", .callback = &onRestoreTab });
         actions.add(Self, self, map, .{ .name = "close-current-view", .callback = &onCloseCurrentView });
         actions.add(Self, self, map, .{ .name = "close-other-tabs", .callback = &onCloseOtherTabs });
@@ -297,6 +314,25 @@ pub const Window = extern struct {
         if (view) |tab| {
             _ = gtk.Widget.activateAction(tab.widget(), "view.select", null);
         } else watch.select(null, false);
+        self.syncShare();
+    }
+
+    /// Keeps the Main Menu checkmark in step with the selected tab's relay.
+    fn syncShare(self: *Self) void {
+        const map = gobject.ext.as(gio.ActionMap, self);
+        const action = gio.ActionMap.lookupAction(map, "share") orelse return;
+        const simple = gobject.ext.cast(gio.SimpleAction, action) orelse return;
+        const origin = watch.activeOrigin();
+        defer if (origin) |value| std.heap.page_allocator.free(value);
+        const running = if (origin) |value| relay.isRunning(value) else false;
+        gio.SimpleAction.setState(simple, glib.Variant.newBoolean(@intFromBool(running)));
+    }
+
+    /// Refreshes every window's share checkmark when a relay changes.
+    fn onShareChanged(context: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(context.?));
+        if (!private(self).retained or private(self).disposed) return;
+        self.syncShare();
     }
 
     /// Follows tab connection changes and window activation.
@@ -340,11 +376,80 @@ pub const Window = extern struct {
         }.activate;
     }
 
-    /// Duplicates the current tab without another handshake.
+    /// Duplicates the current tab, or opens the connection page when there is no source.
     fn onNewTab(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
-        const view = self.webView() orelse return;
+        const view = self.webView() orelse {
+            _ = self.openConnectTab();
+            return;
+        };
         _ = gtk.Widget.activateActionVariant(view.widget(), "view.snapshot", glib.Variant.newBoolean(0));
+    }
+
+    /// Opens a tab connected to the default dsh web.
+    fn onOpenDefault(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const content = self.openConnectTab();
+        _ = gtk.Widget.activateAction(content.widget(), "page.connect-default", null);
+    }
+
+    /// Opens a tab connected to the built-in dsh web.
+    fn onOpenBuiltin(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const content = self.openConnectTab();
+        _ = gtk.Widget.activateAction(content.widget(), "page.connect-builtin", null);
+    }
+
+    /// Opens a tab connected to a recent URL.
+    fn onOpenUrl(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const value = parameter orelse return;
+        const content = self.openConnectTab();
+        _ = gtk.Widget.activateActionVariant(
+            content.widget(),
+            "page.open-url",
+            glib.Variant.newString(std.mem.span(glib.Variant.getString(value, null))),
+        );
+    }
+
+    /// Opens a new tab showing the full connection page.
+    fn onOpenOther(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        _ = self.openConnectTab();
+    }
+
+    /// Appends and selects a tab showing the connect-to-dsh content.
+    fn openConnectTab(self: *Self) *ConnectContent {
+        const content = ConnectContent.new();
+        _ = gobject.Object.bindProperty(
+            gobject.ext.as(gobject.Object, self.chrome()),
+            "header-hidden",
+            gobject.ext.as(gobject.Object, content),
+            "host-header-hidden",
+            .{ .sync_create = true },
+        );
+        _ = ConnectContent.signals.linked.connect(content, *Self, &onConnectContentLinked, self, .{});
+        const page = adw.TabView.append(self.tabs(), content.widget());
+        adw.TabPage.setTitle(page, i18n._("Connect to Dsh"));
+        adw.TabView.setSelectedPage(self.tabs(), page);
+        self.syncConnection();
+        return content;
+    }
+
+    /// Replaces the connection page with a WebView at the same position.
+    fn onConnectContentLinked(content: *ConnectContent, payload: *glib.Variant, self: *Self) callconv(.c) void {
+        const tab_view = self.tabs();
+        const page = adw.TabView.getPage(tab_view, content.widget());
+        const index = adw.TabView.getPagePosition(tab_view, page);
+        const selected = adw.TabView.getSelectedPage(tab_view) == page;
+        const view = WebView.new();
+        const new_page = adw.TabView.insert(tab_view, view.widget(), index);
+        adw.TabPage.setTitle(new_page, i18n._("New Tab"));
+        adw.TabView.closePage(tab_view, page);
+        if (selected) adw.TabView.setSelectedPage(tab_view, new_page);
+        adw.ViewStack.setVisibleChildName(self.stack(), "webview");
+        _ = gtk.Widget.activateActionVariant(view.widget(), "view.load", payload);
+        self.syncConnection();
     }
 
     /// Copies a sanitized tab snapshot into a new tab or the closed-tab stack.
@@ -670,6 +775,8 @@ pub const Window = extern struct {
 
     /// Disposes template children and chains to the parent.
     fn dispose(self: *Self) callconv(.c) void {
+        if (private(self).share_notify) |slot| relay.unsubscribe(slot);
+        private(self).share_notify = null;
         C.dispose(self);
     }
 };

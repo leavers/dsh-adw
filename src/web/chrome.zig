@@ -2,10 +2,12 @@ const std = @import("std");
 const adw = @import("adw");
 const gdk = @import("gdk");
 const gio = @import("gio");
+const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
 const i18n = @import("../i18n.zig");
 const Connection = @import("web_view.zig").Connection;
+const NewTabButton = @import("../widgets/new_tab_button.zig").NewTabButton;
 const settings = @import("../preferences/settings.zig");
 const ThemeSelector = @import("../widgets/theme_selector.zig").ThemeSelector;
 const HeaderBar = @import("header_bar.zig").HeaderBar;
@@ -35,6 +37,8 @@ pub const Chrome = extern struct {
         banner_revealed: bool = false,
         /// Toolbar view laying out the header bar and the web view below it.
         toolbar: ?*adw.ToolbarView = null,
+        /// Split button opening a new tab or the connection menu.
+        new_tab_button: ?*NewTabButton = null,
         /// Menu button showing the current zoom percentage; resets it.
         zoom_percent: c_uint = 100,
         /// Formatted `zoom_percent`, exposed as the `zoom-label` property.
@@ -44,6 +48,8 @@ pub const Chrome = extern struct {
         /// Whether a menu anchored in the header bar is open, pinning the header
         /// revealed: the main menu popover or a tab's context menu.
         menu_open: bool = false,
+        /// Whether the New Tab dropdown popover is open, pinning the header.
+        new_tab_menu_open: bool = false,
         /// Whether the top bars are currently revealed; starts at the
         /// `Adw.ToolbarView` default.
         revealed: bool = true,
@@ -68,7 +74,7 @@ pub const Chrome = extern struct {
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{"toolbar"};
+    const template_children = [_][:0]const u8{ "toolbar", "new_tab_button" };
 
     /// GObject properties exposed by `Chrome` for Blueprint bindings.
     pub const properties = struct {
@@ -123,7 +129,10 @@ pub const Chrome = extern struct {
         /// Whether the header bar hides until the pointer nears the top edge.
         pub const @"header-hidden" = gobject.ext.defineProperty("header-hidden", Self, bool, .{
             .default = false,
-            .accessor = gobject.ext.typedAccessor(Self, bool, .{ .setter = &applyHeaderMode }),
+            .accessor = gobject.ext.typedAccessor(Self, bool, .{
+                .getter = &getHeaderHidden,
+                .setter = &applyHeaderMode,
+            }),
         });
         /// Percentage text bound to the menu's reset button label.
         pub const @"zoom-label" = gobject.ext.defineProperty("zoom-label", Self, ?[:0]const u8, .{
@@ -136,6 +145,7 @@ pub const Chrome = extern struct {
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         _ = ThemeSelector.getGObjectType();
         _ = HeaderBar.getGObjectType();
+        _ = NewTabButton.getGObjectType();
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         class.setTemplate("/ui/chrome.ui");
         inline for (template_children) |name| {
@@ -166,11 +176,55 @@ pub const Chrome = extern struct {
     /// Applies the stored header-bar mode and follows later changes to it.
     fn init(self: *Self, _: *Class) callconv(.c) void {
         C.initInstance(self);
+        if (private(self).new_tab_button) |button| {
+            _ = NewTabButton.signals.new_tab.connect(button, *Self, &onNewTab, self, .{});
+            _ = NewTabButton.signals.open_default.connect(button, *Self, &onNewTabDefault, self, .{});
+            _ = NewTabButton.signals.open_builtin.connect(button, *Self, &onNewTabBuiltin, self, .{});
+            _ = NewTabButton.signals.open_url.connect(button, *Self, &onNewTabUrl, self, .{});
+            _ = NewTabButton.signals.open_other.connect(button, *Self, &onNewTabOther, self, .{});
+            _ = NewTabButton.signals.menu_visible.connect(button, *Self, &onNewTabMenuVisible, self, .{});
+        }
         _ = gobject.signalConnectData(@ptrCast(C.as(self, gobject.Object)), "notify::fullscreened", @ptrCast(&onFullscreened), self, null, .{});
         var store = settings.Store.open() catch return;
         defer store.deinit();
         if (!store.header_available) return;
         gio.Settings.bind(store.settings, settings.hide_header_bar, C.as(self, gobject.Object), "header-hidden", .{ .get = true });
+    }
+
+    /// Pins the header while the New Tab dropdown popover is open, so its
+    /// anchor does not slide away under an auto-hiding header bar.
+    fn onNewTabMenuVisible(_: *NewTabButton, open: bool, self: *Self) callconv(.c) void {
+        private(self).new_tab_menu_open = open;
+        self.setHeaderRevealed(open);
+    }
+
+    /// Opens a normal new tab in the active window.
+    fn onNewTab(_: *NewTabButton, self: *Self) callconv(.c) void {
+        _ = gtk.Widget.activateAction(self.widget(), "win.new-tab", null);
+    }
+
+    /// Opens a tab connected to the default dsh web.
+    fn onNewTabDefault(_: *NewTabButton, self: *Self) callconv(.c) void {
+        _ = gtk.Widget.activateAction(self.widget(), "win.open-default", null);
+    }
+
+    /// Opens a tab connected to the built-in dsh web.
+    fn onNewTabBuiltin(_: *NewTabButton, self: *Self) callconv(.c) void {
+        _ = gtk.Widget.activateAction(self.widget(), "win.open-builtin", null);
+    }
+
+    /// Opens a tab for a recent URL.
+    fn onNewTabUrl(_: *NewTabButton, url: [*:0]const u8, self: *Self) callconv(.c) void {
+        _ = gtk.Widget.activateActionVariant(
+            self.widget(),
+            "win.open-url",
+            glib.Variant.newString(std.mem.span(url)),
+        );
+    }
+
+    /// Opens the full connection page in a new tab.
+    fn onNewTabOther(_: *NewTabButton, self: *Self) callconv(.c) void {
+        _ = gtk.Widget.activateAction(self.widget(), "win.open-other", null);
     }
 
     /// Routes the banner action through the current window and selected tab.
@@ -256,6 +310,11 @@ pub const Chrome = extern struct {
     fn onFullscreened(_: *gobject.Object, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         self.applyHeaderMode(private(self).header_hidden);
+    }
+
+    /// Returns whether the header bar hides until the pointer nears the top edge.
+    fn getHeaderHidden(self: *Self) bool {
+        return private(self).header_hidden;
     }
 
     /// Lays the web view below the header bar, or under it while it hides.
@@ -350,7 +409,7 @@ pub const Chrome = extern struct {
     /// bar is configured to stay visible.
     fn setHeaderRevealed(self: *Self, reveal: bool) void {
         const data = private(self);
-        const next = reveal or data.menu_open or !self.autoHide();
+        const next = reveal or data.menu_open or data.new_tab_menu_open or !self.autoHide();
         if (data.revealed == next) return;
         data.revealed = next;
         if (data.toolbar) |toolbar| adw.ToolbarView.setRevealTopBars(toolbar, @intFromBool(next));

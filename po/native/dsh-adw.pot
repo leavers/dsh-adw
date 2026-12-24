@@ -16,90 +16,90 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/connect/coordinator.zig:803
-msgid "Missing token."
+#: src/connect/connect_content.zig:300
+msgid "Install dsh to use this option."
 msgstr ""
 
-#: src/connect/coordinator.zig:804
-msgid "Token rejected."
-msgstr ""
-
-#: src/connect/coordinator.zig:805
-msgid "That address is not a dsh web server."
-msgstr ""
-
-#: src/connect/coordinator.zig:806
-msgid "That address could not be reached."
-msgstr ""
-
-#: src/connect/coordinator.zig:807
-msgid "Built-in dsh is still in use. Try again after it stops."
-msgstr ""
-
-#: src/connect/coordinator.zig:810
-msgid "The dsh command is not installed."
-msgstr ""
-
-#: src/connect/coordinator.zig:811 src/connect/init_page.zig:257
+#: src/connect/connect_content.zig:301 src/connect/coordinator.zig:847
 msgid "There is no ~/.dsh directory yet."
 msgstr ""
 
-#: src/connect/coordinator.zig:812
+#: src/connect/connect_content.zig:310
+msgid "Attach to the dsh web that uses ~/.dsh"
+msgstr ""
+
+#: src/connect/connect_content.zig:449
+msgid "Locating the Node.js release…"
+msgstr ""
+
+#: src/connect/connect_content.zig:450
+msgid "Downloading Node.js…"
+msgstr ""
+
+#: src/connect/connect_content.zig:451
+msgid "Unpacking Node.js…"
+msgstr ""
+
+#: src/connect/connect_content.zig:452
+msgid "Installing dsh…"
+msgstr ""
+
+#: src/connect/connect_content.zig:453
+msgid "Finishing the installation…"
+msgstr ""
+
+#: src/connect/connect_content.zig:463
+msgid "Preparing the built-in dsh web…"
+msgstr ""
+
+#: src/connect/coordinator.zig:839
+msgid "Missing token."
+msgstr ""
+
+#: src/connect/coordinator.zig:840
+msgid "Token rejected."
+msgstr ""
+
+#: src/connect/coordinator.zig:841
+msgid "That address is not a dsh web server."
+msgstr ""
+
+#: src/connect/coordinator.zig:842
+msgid "That address could not be reached."
+msgstr ""
+
+#: src/connect/coordinator.zig:843
+msgid "Built-in dsh is still in use. Try again after it stops."
+msgstr ""
+
+#: src/connect/coordinator.zig:846
+msgid "The dsh command is not installed."
+msgstr ""
+
+#: src/connect/coordinator.zig:848
 msgid "The built-in runtime does not support this processor."
 msgstr ""
 
-#: src/connect/coordinator.zig:813 src/share/dialog.zig:256
+#: src/connect/coordinator.zig:849 src/share/dialog.zig:265
 #: src/update/manager.zig:436
 msgid "No free port available to start."
 msgstr ""
 
-#: src/connect/coordinator.zig:814
+#: src/connect/coordinator.zig:850
 msgid "The dsh web server did not start."
 msgstr ""
 
-#: src/connect/coordinator.zig:815
+#: src/connect/coordinator.zig:851
 msgid "The built-in runtime could not be installed."
 msgstr ""
 
-#: src/connect/coordinator.zig:816
+#: src/connect/coordinator.zig:852
 msgid "The credentials in ~/.dsh could not be read."
 msgstr ""
 
-#: src/connect/coordinator.zig:817 src/share/dialog.zig:109
-#: src/share/dialog.zig:260
+#: src/connect/coordinator.zig:853 src/share/dialog.zig:121
+#: src/share/dialog.zig:269
 msgid "Not enough memory."
-msgstr ""
-
-#: src/connect/init_page.zig:256
-msgid "Install dsh to use this option."
-msgstr ""
-
-#: src/connect/init_page.zig:266
-msgid "Attach to the dsh web that uses ~/.dsh"
-msgstr ""
-
-#: src/connect/init_page.zig:391
-msgid "Locating the Node.js release…"
-msgstr ""
-
-#: src/connect/init_page.zig:392
-msgid "Downloading Node.js…"
-msgstr ""
-
-#: src/connect/init_page.zig:393
-msgid "Unpacking Node.js…"
-msgstr ""
-
-#: src/connect/init_page.zig:394
-msgid "Installing dsh…"
-msgstr ""
-
-#: src/connect/init_page.zig:395
-msgid "Finishing the installation…"
-msgstr ""
-
-#: src/connect/init_page.zig:405
-msgid "Preparing the built-in dsh web…"
 msgstr ""
 
 #: src/preferences/dialog.zig:120
@@ -141,7 +141,7 @@ msgid "Could not save the startup settings."
 msgstr ""
 
 #: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
-#: src/window.zig:660
+#: src/window.zig:765
 msgid "Built-in dsh web"
 msgstr ""
 
@@ -181,19 +181,19 @@ msgstr ""
 msgid "Never Allowed"
 msgstr ""
 
-#: src/share/dialog.zig:255
+#: src/share/dialog.zig:264
 msgid "The credentials of the local dsh web could not be read."
 msgstr ""
 
-#: src/share/dialog.zig:257
+#: src/share/dialog.zig:266
 msgid "Only a local dsh web can be shared."
 msgstr ""
 
-#: src/share/dialog.zig:258
+#: src/share/dialog.zig:267
 msgid "This computer is not connected to a network."
 msgstr ""
 
-#: src/share/dialog.zig:259
+#: src/share/dialog.zig:268
 msgid "Sharing could not be started."
 msgstr ""
 
@@ -231,76 +231,86 @@ msgstr ""
 msgid "About dsh-adw"
 msgstr ""
 
-#: src/ui/chrome.blp:87
-msgid "New Tab (Ctrl+T)"
-msgstr ""
-
-#: src/ui/chrome.blp:116 src/web/shortcuts_dialog.zig:48
+#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:48
 msgid "View Open Tabs"
 msgstr ""
 
-#: src/ui/chrome.blp:128 src/ui/chrome.blp:131 src/ui/init-page.blp:42
+#: src/ui/chrome.blp:120 src/ui/chrome.blp:123 src/ui/init-page.blp:41
 msgid "Main Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:149 src/web/shortcuts_dialog.zig:57
+#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:57
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:162 src/ui/chrome.blp:170 src/web/shortcuts_dialog.zig:58
+#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:58
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:176 src/web/shortcuts_dialog.zig:56
+#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:56
 msgid "Zoom In"
 msgstr ""
 
-#: src/ui/chrome.blp:230
+#: src/ui/chrome.blp:222
 msgid "Dismiss"
+msgstr ""
+
+#: src/ui/connect-content.blp:19 src/ui/init-page.blp:35
+msgid "Connect to dsh"
+msgstr ""
+
+#: src/ui/connect-content.blp:26 src/ui/share-dialog.blp:47
+msgid "Address"
+msgstr ""
+
+#: src/ui/connect-content.blp:27
+msgid "Paste the URL that dsh web printed, including the token."
+msgstr ""
+
+#: src/ui/connect-content.blp:30
+msgid "dsh web URL"
+msgstr ""
+
+#: src/ui/connect-content.blp:44
+msgid "This Computer"
+msgstr ""
+
+#: src/ui/connect-content.blp:47 src/ui/new-tab-button.blp:8
+#: src/ui/preferences-dialog.blp:112
+msgid "Open the Default dsh web"
+msgstr ""
+
+#: src/ui/connect-content.blp:65 src/ui/new-tab-button.blp:13
+#: src/ui/preferences-dialog.blp:140
+msgid "Use the Built-in dsh web"
+msgstr ""
+
+#: src/ui/connect-content.blp:67
+msgid "Run a private dsh web inside dsh-adw"
+msgstr ""
+
+#: src/ui/connect-content.blp:112
+msgid "Set as Default"
+msgstr ""
+
+#: src/ui/connect-content.blp:113
+msgid "Open this connection automatically next time"
 msgstr ""
 
 #: src/ui/header-bar.blp:39 src/ui/header-bar.blp:57
 msgid "Exit Fullscreen"
 msgstr ""
 
-#: src/ui/init-page.blp:36
-msgid "Connect to dsh"
+#: src/ui/new-tab-button.blp:20
+msgid "Other"
 msgstr ""
 
-#: src/ui/init-page.blp:55 src/ui/share-dialog.blp:47
-msgid "Address"
+#: src/ui/new-tab-button.blp:32 src/ui/new-tab-button.blp:37
+msgid "New Tab (Ctrl+T)"
 msgstr ""
 
-#: src/ui/init-page.blp:56
-msgid "Paste the URL that dsh web printed, including the token."
-msgstr ""
-
-#: src/ui/init-page.blp:59
-msgid "dsh web URL"
-msgstr ""
-
-#: src/ui/init-page.blp:73
-msgid "This Computer"
-msgstr ""
-
-#: src/ui/init-page.blp:76 src/ui/preferences-dialog.blp:112
-msgid "Open the Default dsh web"
-msgstr ""
-
-#: src/ui/init-page.blp:94 src/ui/preferences-dialog.blp:140
-msgid "Use the Built-in dsh web"
-msgstr ""
-
-#: src/ui/init-page.blp:96
-msgid "Run a private dsh web inside dsh-adw"
-msgstr ""
-
-#: src/ui/init-page.blp:141
-msgid "Set as Default"
-msgstr ""
-
-#: src/ui/init-page.blp:142
-msgid "Open this connection automatically next time"
+#: src/ui/new-tab-button.blp:33
+msgid "Open a Connection"
 msgstr ""
 
 #: src/ui/permission-row.blp:11 src/ui/permission-row.blp:20
@@ -407,7 +417,7 @@ msgstr ""
 msgid "Update Status"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:243
+#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:297
 msgid "Retry"
 msgstr ""
 
@@ -631,51 +641,51 @@ msgstr ""
 msgid "Could not verify the update. The current version is unchanged."
 msgstr ""
 
-#: src/web/chrome.zig:226
+#: src/web/chrome.zig:280
 msgid "Disconnected from dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:227
+#: src/web/chrome.zig:281
 msgid "Connecting to dsh web…"
 msgstr ""
 
-#: src/web/chrome.zig:228
+#: src/web/chrome.zig:282
 msgid "This address no longer serves dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:229
+#: src/web/chrome.zig:283
 msgid "Sign in to dsh web again"
 msgstr ""
 
-#: src/web/chrome.zig:230
+#: src/web/chrome.zig:284
 msgid "dsh web is not responding"
 msgstr ""
 
-#: src/web/chrome.zig:231
+#: src/web/chrome.zig:285
 msgid "dsh web is still not responding"
 msgstr ""
 
-#: src/web/chrome.zig:232
+#: src/web/chrome.zig:286
 msgid "dsh web has restarted"
 msgstr ""
 
-#: src/web/chrome.zig:233
+#: src/web/chrome.zig:287
 msgid "Could not connect to dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:234
+#: src/web/chrome.zig:288
 msgid "Could not load dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:242
+#: src/web/chrome.zig:296
 msgid "Choose Connection"
 msgstr ""
 
-#: src/web/chrome.zig:244 src/web/shortcuts_dialog.zig:38
+#: src/web/chrome.zig:298 src/web/shortcuts_dialog.zig:38
 msgid "Reload"
 msgstr ""
 
-#: src/web/chrome.zig:245
+#: src/web/chrome.zig:299
 msgid "Reconnect"
 msgstr ""
 
@@ -787,7 +797,7 @@ msgstr ""
 msgid "Tabs"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:45
+#: src/web/shortcuts_dialog.zig:45 src/window.zig:447
 msgid "New Tab"
 msgstr ""
 
@@ -811,18 +821,26 @@ msgstr ""
 msgid "View"
 msgstr ""
 
+#: src/widgets/new_tab_button.zig:294
+msgid "Recent"
+msgstr ""
+
 #: src/widgets/url_entry_row.zig:207
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:566
+#: src/window.zig:433
+msgid "Connect to Dsh"
+msgstr ""
+
+#: src/window.zig:671
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:573
+#: src/window.zig:678
 msgid "Zig GObject bindings"
 msgstr ""
 
-#: src/window.zig:659
+#: src/window.zig:764
 msgid "Default User dsh web"
 msgstr ""

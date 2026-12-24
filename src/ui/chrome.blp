@@ -82,15 +82,7 @@ template $dsh-adw-chrome: Adw.Bin {
       fullscreened: bind template.fullscreened;
 
       [start]
-      Button {
-        icon-name: "tab-new-symbolic";
-        tooltip-text: _("New Tab (Ctrl+T)");
-        action-name: "win.new-tab";
-
-        styles [
-          "flat",
-        ]
-      }
+      $dsh-adw-new-tab-button new_tab_button {}
 
       [mid]
       // The mid slot takes whatever width the other controls leave: the tab bar

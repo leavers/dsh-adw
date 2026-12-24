@@ -81,6 +81,32 @@ def exchange(port: int, path: str, headers: dict[str, str]):
     return lines[0], fields, body
 
 
+def assert_share_menu_item_checked(desktop: Desktop, root: Node) -> None:
+    """Open the main menu and verify its share item carries a checkmark."""
+    menu = wait_for(lambda: desktop.find(root, "Main Menu", "toggle button"), "menu")
+    assert desktop.get(menu, "Action.DoAction", "i", 0), "Could not open the main menu"
+    checked = wait_for(
+        lambda: next(
+            (
+                node
+                for _, node, role, _ in desktop.tree(root)
+                if role == "menu item checkbox"
+                and desktop.get(node, "Accessible.GetState")[0] & (1 << 4)
+            ),
+            None,
+        ),
+        "the checked share item",
+    )
+    assert checked is not None
+    desktop.key(0xFF1B)
+    wait_for(
+        lambda: (
+            not any(role.startswith("menu") for _, _, role, _ in desktop.tree(root))
+        ),
+        "the menu to close",
+    )
+
+
 def test_share_url_opens_dsh_web_through_the_relay(desktop: Desktop, app: Popen[bytes]):
     """The QR link survives a round trip and its cookie opens the web view."""
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
@@ -150,6 +176,8 @@ def test_share_url_opens_dsh_web_through_the_relay(desktop: Desktop, app: Popen[
     # Closing the dialog keeps the relay running and the link on screen.
     desktop.key(0xFF1B)  # Escape
     wait_for(lambda: not desktop.find(root, "Start Sharing"), "the dialog to close")
+    # The main menu checkmark follows the share of the selected tab's origin.
+    assert_share_menu_item_checked(desktop, root)
     share_action(desktop, "share")
     wait_for(lambda: share_url(desktop, root) == url, "the same link on reopening")
     status, _, _ = exchange(port, "/", {"Host": f"{LAN}:{port}", "Cookie": pair})
