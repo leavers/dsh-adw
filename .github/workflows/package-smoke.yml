@@ -133,10 +133,6 @@ jobs:
               'build.zig', 'build.zig.zon', 'src/connect/builtin_dsh.zig'
             ) }}
 
-      - name: Install uv
-        if: steps.smoke-cache.outputs.cache-hit != 'true'
-        run: dnf -y -q install uv
-
       - name: Prepare the test environment
         if: steps.smoke-cache.outputs.cache-hit != 'true'
         run: sh scripts/ci/smoke-prepare.sh "$PWD/smoke"
