@@ -1,16 +1,12 @@
 //! Background portal client (`org.freedesktop.portal.Background`). Only the
 //! Flatpak build is listed by GNOME's `org.freedesktop.background.Monitor`.
 const std = @import("std");
-const build_options = @import("build_options");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const i18n = @import("../i18n.zig");
 
 const allocator = std.heap.page_allocator;
-
-/// The monitor only tracks Flatpak instances; non-sandbox builds never show up.
-pub const supported = build_options.flatpak;
 
 /// Set while the portal allows background running and the switch is on.
 pub var active = false;

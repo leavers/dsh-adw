@@ -438,8 +438,8 @@ pub const Application = extern struct {
     /// Presents a window a hidden session left behind, then drops the tray.
     fn stopTray(self: *Self) void {
         const data = private(self);
-        // Without the tray the hidden window would be unreachable.
-        if (data.last_window) |window| present(window);
+        // Without tray and background both off the hidden window would be unreachable.
+        if (!background.active) if (data.last_window) |window| present(window);
         tray.active = false;
         const running = data.tray orelse return;
         data.tray = null;
@@ -480,6 +480,8 @@ pub const Application = extern struct {
         if (job.isStopping()) return;
         job.shutdown();
         tray.active = false;
+        // Quitting while the portal dialog is still pending must not leave the switch stuck on.
+        if (private(self).background_session != null) self.setBackgroundSetting(false);
         self.disableBackground();
         updates.shutdown();
         watch.shutdown();

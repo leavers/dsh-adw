@@ -117,7 +117,7 @@ pub const PreferencesDialog = extern struct {
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, custom_fonts), 0);
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, hide_header), 0);
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, system_tray), 0);
-            gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, background_portal), 0);
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, background_portal), 0);
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, startup), 0);
             self.showStatus(i18n._("Settings are unavailable."));
             return;

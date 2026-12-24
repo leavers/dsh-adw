@@ -190,7 +190,7 @@ msgstr "已拒绝（下次仍询问）"
 msgid "Never Allowed"
 msgstr "拒绝且不再询问"
 
-#: src/session/background.zig:120
+#: src/session/background.zig:116
 msgid "Keep dsh-adw running in the background to keep the session open."
 msgstr "在后台保持 dsh-adw 运行，以保留当前会话。"
 

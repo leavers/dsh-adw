@@ -189,7 +189,7 @@ msgstr ""
 msgid "Never Allowed"
 msgstr ""
 
-#: src/session/background.zig:120
+#: src/session/background.zig:116
 msgid "Keep dsh-adw running in the background to keep the session open."
 msgstr ""
 
