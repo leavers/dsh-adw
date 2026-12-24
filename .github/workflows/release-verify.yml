@@ -280,19 +280,15 @@ jobs:
         include:
           - runner: ubuntu-26.04
             arch: x86_64
+            image: ghcr.io/leavers/dsh-adw-packaging:fedora43
           - runner: ubuntu-26.04-arm
             arch: aarch64
+            image: ghcr.io/leavers/dsh-adw-packaging:fedora43-arm64
     runs-on: ${{ matrix.runner }}
-    # Fedora 43 is the oldest release with the libadwaita 1.8 headers.
-    container: registry.fedoraproject.org/fedora:43
+    # Fedora 43 is the oldest release with the libadwaita 1.8 headers; the
+    # toolchain image bakes in the dependencies and Zig (scripts/ci/fedora.Dockerfile).
+    container: ${{ matrix.image }}
     steps:
-      - name: Install build dependencies
-        run: >
-          dnf -y --setopt=install_weak_deps=False install
-          binutils blueprint-compiler cpio dpkg gettext git gtk4-devel just
-          libadwaita-devel libsoup3-devel pkgconf-pkg-config rpm-build tar
-          webkitgtk6.0-devel xz zstd
-
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -316,9 +312,6 @@ jobs:
             zig-pkg
           key: zig-release-${{ matrix.arch }}-${{ hashFiles('build.zig', 'build.zig.zon') }}
           restore-keys: zig-release-${{ matrix.arch }}-
-
-      - name: Install Zig
-        run: sh scripts/ci/install-zig.sh "${{ matrix.arch }}"
 
       - name: Test (ReleaseSafe)
         run: zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
@@ -437,17 +430,16 @@ jobs:
         include:
           - runner: ubuntu-26.04
             arch: x86_64
+            image: ghcr.io/leavers/dsh-adw-packaging:fedora43
           - runner: ubuntu-26.04-arm
             arch: aarch64
+            image: ghcr.io/leavers/dsh-adw-packaging:fedora43-arm64
     runs-on: ${{ matrix.runner }}
-    container: registry.fedoraproject.org/fedora:43
+    container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Install zstd
-        run: dnf -y -q install zstd
 
       - name: Cache smoke environment
         id: smoke-cache
@@ -471,19 +463,7 @@ jobs:
 
       - name: Prepare smoke Python environment
         if: steps.smoke-cache.outputs.cache-hit != 'true'
-        run: |
-          dnf -y -q install git-core uv
-          sh scripts/ci/smoke-prepare.sh "$PWD/smoke"
-
-      - name: Install build tools and Zig for runtime
-        if: steps.runtime-cache.outputs.cache-hit != 'true'
-        run: |
-          set -eu
-          dnf -y -q --setopt=install_weak_deps=False install \
-            blueprint-compiler gettext glib-networking gtk4-devel \
-            libadwaita-devel libatomic libsoup3-devel pkgconf-pkg-config tar \
-            webkitgtk6.0-devel xz
-          sh scripts/ci/install-zig.sh "${{ matrix.arch }}"
+        run: sh scripts/ci/smoke-prepare.sh "$PWD/smoke"
 
       - name: Install the built-in runtime
         if: steps.runtime-cache.outputs.cache-hit != 'true'
