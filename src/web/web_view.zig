@@ -113,6 +113,8 @@ pub const WebView = extern struct {
         pub const snapshot_ready = gobject.ext.defineSignal("snapshot-ready", Self, &.{ *glib.Variant, c_int }, void);
         /// Requests the connection chooser when reconnect cannot use the old service.
         pub const authentication_required = gobject.ext.defineSignal("authentication-required", Self, &.{}, void);
+        /// Emitted when the bound target appears, changes, or is cleared.
+        pub const source_changed = gobject.ext.defineSignal("source-changed", Self, &.{}, void);
         /// Emitted whenever the loaded page's `title` property changes.
         pub const title_changed = struct {
             /// GObject signal name.
@@ -145,18 +147,33 @@ pub const WebView = extern struct {
             .default = false,
             .accessor = gobject.ext.typedAccessor(Self, bool, .{ .getter = &getBannerDismissed }),
         });
+        /// How the current target was established; 0 before a target is loaded.
+        pub const source = gobject.ext.defineProperty("source", Self, c_uint, .{
+            .minimum = 0,
+            .maximum = @backingInt(coordinator.Source.builtin),
+            .default = 0,
+            .accessor = gobject.ext.typedAccessor(Self, c_uint, .{ .getter = &getSource }),
+        });
+        /// Token-free service URI of the current target, if any.
+        pub const @"target-uri" = gobject.ext.defineProperty("target-uri", Self, ?[:0]const u8, .{
+            .default = null,
+            .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getTargetUri }),
+        });
     };
 
     /// Registers the title signal and dispose hook.
     fn classInit(class_pointer: *anyopaque) callconv(.c) void {
         const class: *Class = @ptrCast(@alignCast(class_pointer));
         signals.title_changed.impl.register(.{});
+        signals.source_changed.register(.{});
         signals.snapshot_ready.register(.{});
         signals.authentication_required.register(.{});
         gobject.ext.registerProperties(class, &.{
             properties.@"zoom-percent",
             properties.connection,
             properties.@"banner-dismissed",
+            properties.source,
+            properties.@"target-uri",
         });
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
     }
@@ -516,6 +533,16 @@ pub const WebView = extern struct {
         signals.snapshot_ready.emit(self, null, .{ payload, parameter.?.getBoolean() }, null);
     }
 
+    /// Returns the current target's connection provenance as a GObject value.
+    fn getSource(self: *Self) c_uint {
+        return if (private(self).target) |target| @backingInt(target.source) else 0;
+    }
+
+    /// Returns the token-free service URI of the current target, if any.
+    fn getTargetUri(self: *Self) ?[:0]const u8 {
+        return if (private(self).target) |target| target.uri else null;
+    }
+
     /// Ends work for the old page even when a job holds a reference over a drag.
     fn detach(self: *Self) void {
         const state = private(self);
@@ -562,6 +589,7 @@ pub const WebView = extern struct {
         const state = private(self);
         if (state.target) |target| target.deinit();
         state.target = null;
+        signals.source_changed.emit(self, null, .{}, null);
         if (state.bound_home) |home| allocator.free(home);
         state.bound_home = null;
         if (state.permissions) |controller| controller.setScope("", "", "");
@@ -813,6 +841,7 @@ pub const WebView = extern struct {
         state.target.?.listener = load.listener;
         state.target.?.binding = load.binding;
         state.target.?.revoked = load.revoked != 0 or load.listener.replaced();
+        signals.source_changed.emit(self, null, .{}, null);
         self.subscribe();
         if (state.target.?.revoked) return self.setConnection(.replaced);
         if (!currentGeneration(&state.target.?)) return self.setConnection(.replaced);

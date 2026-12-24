@@ -1,3 +1,4 @@
+const std = @import("std");
 const history = @import("session/load.zig");
 const adw = @import("adw");
 const gio = @import("gio");
@@ -7,6 +8,7 @@ const gtk = @import("gtk");
 const build_options = @import("build_options");
 const actions = @import("actions.zig");
 const coordinator = @import("connect/coordinator.zig");
+const url = @import("connect/url.zig");
 const user_dsh = @import("connect/user_dsh.zig");
 const job = @import("connect/job.zig");
 const names = @import("names.zig");
@@ -24,6 +26,7 @@ const watch = @import("session/watch.zig");
 const template = @import("host/template.zig");
 
 const developers = [_]?[*:0]const u8{ "Leavers", null };
+const allocator = std.heap.page_allocator;
 
 /// Main application window hosting the connection init page and WebView stack.
 pub const Window = extern struct {
@@ -444,6 +447,7 @@ pub const Window = extern struct {
     fn onPageAttached(_: *adw.TabView, page: *adw.TabPage, _: c_int, data: *Self) callconv(.c) void {
         const web_view = gobject.ext.cast(WebView, adw.TabPage.getChild(page)) orelse return;
         _ = WebView.signals.title_changed.connect(web_view, *Self, &onTitleChanged, data, .{});
+        _ = WebView.signals.source_changed.connect(web_view, *Self, &onSourceChanged, data, .{});
         const object = gobject.ext.as(gobject.Object, web_view);
         _ = WebView.signals.snapshot_ready.connect(web_view, *Self, &onSnapshot, data, .{});
         _ = WebView.signals.authentication_required.connect(web_view, *Self, &onAuthentication, data, .{});
@@ -453,6 +457,7 @@ pub const Window = extern struct {
         data.syncConnection();
         _ = gobject.signalConnectData(object, "notify::zoom-percent", @ptrCast(&onZoomPercent), data, null, .{});
         data.syncZoom();
+        updateTooltip(page, web_view);
     }
 
     /// Stops listening to a tab that left this window. Its WebView outlives the
@@ -621,7 +626,46 @@ pub const Window = extern struct {
     fn onTitleChanged(view: *WebView, title: [*:0]const u8, data: *Self) callconv(.c) void {
         const page = adw.TabView.getPage(data.tabs(), view.widget());
         adw.TabPage.setTitle(page, title);
+        updateTooltip(page, view);
         if (adw.TabView.getSelectedPage(data.tabs()) == page) gtk.Window.setTitle(data.native(), title);
+    }
+
+    /// Refreshes a tab's tooltip when its connection source changes.
+    fn onSourceChanged(view: *WebView, data: *Self) callconv(.c) void {
+        const page = adw.TabView.getPage(data.tabs(), view.widget());
+        updateTooltip(page, view);
+    }
+
+    /// Shows the full title above the tab's connection source.
+    fn updateTooltip(page: *adw.TabPage, view: *WebView) void {
+        const title = adw.TabPage.getTitle(page);
+        const escaped = glib.markupEscapeText(title, -1);
+        defer glib.free(escaped);
+        const source: coordinator.Source = @fromBackingInt(@intCast(viewProperty(view, "source", c_uint)));
+        var uri_value = gobject.ext.Value.new(?[:0]const u8);
+        defer uri_value.unset();
+        gobject.Object.getProperty(gobject.ext.as(gobject.Object, view), "target-uri", &uri_value);
+        const target_uri = gobject.ext.Value.get(&uri_value, ?[:0]const u8);
+        var origin: ?[:0]u8 = null;
+        defer if (origin) |value| allocator.free(value);
+        const detail: [:0]const u8 = switch (source) {
+            .manual => blk: {
+                origin = url.origin(allocator, target_uri orelse "") catch null;
+                break :blk origin orelse {
+                    adw.TabPage.setTooltip(page, escaped);
+                    return;
+                };
+            },
+            .attached, .user => i18n._("Default User dsh web"),
+            .builtin => i18n._("Built-in dsh web"),
+        };
+        const escaped_title: [:0]const u8 = std.mem.span(escaped);
+        const markup = if (title[0] == 0)
+            std.fmt.allocPrintSentinel(allocator, "{s}", .{detail}, 0) catch return
+        else
+            std.fmt.allocPrintSentinel(allocator, "{s}\n{s}", .{ escaped_title, detail }, 0) catch return;
+        defer allocator.free(markup);
+        adw.TabPage.setTooltip(page, markup.ptr);
     }
 
     /// Disposes template children and chains to the parent.

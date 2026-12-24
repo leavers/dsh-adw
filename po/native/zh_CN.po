@@ -142,6 +142,7 @@ msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 
 #: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
+#: src/window.zig:660
 msgid "Built-in dsh web"
 msgstr "内置 dsh web"
 
@@ -815,13 +816,17 @@ msgstr "视图"
 msgid "Enter a valid URL"
 msgstr "请输入有效的 URL"
 
-#: src/window.zig:561
+#: src/window.zig:566
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/window.zig:568
+#: src/window.zig:573
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
+
+#: src/window.zig:659
+msgid "Default User dsh web"
+msgstr "默认用户 dsh web"
 
 #~ msgid "There is no free port between 13080 and 13179."
 #~ msgstr "13080 到 13179 之间没有空闲端口。"
