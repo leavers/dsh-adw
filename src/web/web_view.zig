@@ -587,7 +587,10 @@ pub const WebView = extern struct {
     fn unbind(self: *Self) void {
         self.detach();
         const state = private(self);
-        if (state.target) |target| target.deinit();
+        if (state.target) |target| {
+            watch.releaseOrigin(target.uri);
+            target.deinit();
+        }
         state.target = null;
         signals.source_changed.emit(self, null, .{}, null);
         if (state.bound_home) |home| allocator.free(home);
@@ -830,13 +833,19 @@ pub const WebView = extern struct {
         const child = self.childView() orelse return;
         const state = private(self);
         const load = Load.unpack(parameter.?);
-        self.unbind();
         self.clearDismissed();
         if (load.clean[0] == 0) {
+            self.unbind();
             self.setConnection(.online);
             return webkit.webkit_web_view_load_uri(child, load.uri);
         }
-        state.target = coordinator.Target.init(@fromBackingInt(@intCast(load.source)), load.generation, std.mem.span(load.clean)) catch return self.setConnection(.failed);
+        const next = coordinator.Target.init(@fromBackingInt(@intCast(load.source)), load.generation, std.mem.span(load.clean)) catch {
+            self.unbind();
+            return self.setConnection(.failed);
+        };
+        watch.retainOrigin(next.uri);
+        self.unbind();
+        state.target = next;
         state.navigated = false;
         state.target.?.listener = load.listener;
         state.target.?.binding = load.binding;

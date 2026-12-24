@@ -15,6 +15,8 @@ const key_manual_url = "manual-url";
 const key_remember = "remember-connection";
 const key_user_dsh_path = "user-dsh-path";
 const key_detected_dsh_path = "detected-dsh-path";
+const key_recent_urls = "recent-urls";
+const recent_capacity = 5;
 
 pub const hide_header_bar = "hide-header-bar";
 pub const system_tray = "system-tray";
@@ -35,6 +37,7 @@ const required_keys = [_][:0]const u8{
     key_remember,
     key_user_dsh_path,
     key_detected_dsh_path,
+    key_recent_urls,
     hide_header_bar,
     system_tray,
 } ++ font_keys ++ update_keys;
@@ -124,6 +127,8 @@ pub const Store = struct {
     detected_dsh_path_available: bool,
     /// Whether both built-in update preferences are present.
     updates_available: bool,
+    /// Whether the schema carries the recent-URLs key.
+    recent_available: bool,
 
     /// Reads the system schema and installs the bundled copy when it is older.
     pub fn open() !Store {
@@ -143,6 +148,7 @@ pub const Store = struct {
             .settings = settings_obj,
             .fonts_available = schemaHasAllKeys(schema, &font_keys),
             .updates_available = schemaHasAllKeys(schema, &update_keys),
+            .recent_available = gio.SettingsSchema.hasKey(schema, key_recent_urls) != 0,
             .remember_available = gio.SettingsSchema.hasKey(schema, key_remember) != 0,
             .header_available = gio.SettingsSchema.hasKey(schema, hide_header_bar) != 0,
             .tray_available = gio.SettingsSchema.hasKey(schema, system_tray) != 0,
@@ -177,6 +183,51 @@ pub const Store = struct {
     /// Returns the stored manual URL without its launch token, or an empty string.
     pub fn readManualUrl(self: *const Store) [:0]u8 {
         return self.readStringKey(key_manual_url, true);
+    }
+
+    /// Returns recent tokenless URLs, newest first. Caller frees each entry and the slice.
+    pub fn readRecentUrls(self: *const Store) [][:0]u8 {
+        if (!self.recent_available) return std.heap.page_allocator.alloc([:0]u8, 0) catch unreachable;
+        const raw = gio.Settings.getStrv(self.settings, key_recent_urls);
+        const list: [*:null]?[*:0]u8 = @ptrCast(raw);
+        var count: usize = 0;
+        while (list[count]) |_| count += 1;
+        const urls = std.heap.page_allocator.alloc([:0]u8, count) catch unreachable;
+        for (0..count) |i| {
+            urls[i] = std.fmt.allocPrintSentinel(std.heap.page_allocator, "{s}", .{std.mem.span(list[i].?)}, 0) catch unreachable;
+            glib.free(list[i]);
+        }
+        glib.free(@ptrCast(raw));
+        return urls;
+    }
+
+    /// Records a tokenless URL as most recent, parented; at most five are kept.
+    pub fn recordRecentUrl(self: *const Store, url: [:0]const u8) bool {
+        if (!self.recent_available or url.len == 0) return false;
+        const old = self.readRecentUrls();
+        defer freeRecentUrls(old);
+        var entries: [recent_capacity][*:0]const u8 = undefined;
+        var count: usize = 0;
+        entries[count] = url.ptr;
+        count += 1;
+        for (old) |entry| {
+            if (count >= recent_capacity) break;
+            if (std.mem.eql(u8, entry, url)) continue;
+            entries[count] = entry.ptr;
+            count += 1;
+        }
+        var terminated: [recent_capacity + 1]?[*:0]const u8 = undefined;
+        for (0..count) |i| terminated[i] = entries[i];
+        terminated[count] = null;
+        const ok = gio.Settings.setStrv(self.settings, key_recent_urls, @ptrCast(&terminated)) != 0;
+        if (ok) gio.Settings.sync();
+        return ok;
+    }
+
+    /// Frees the recent URL strings and the slice returned by `readRecentUrls`.
+    pub fn freeRecentUrls(urls: [][:0]u8) void {
+        for (urls) |url| std.heap.page_allocator.free(url);
+        std.heap.page_allocator.free(urls);
     }
 
     /// Returns the user-configured `dsh` path, or an empty string when unset.
@@ -368,6 +419,16 @@ test "Store persists dsh paths and built-in update preferences" {
     const cleared = reloaded.readUserDshPath();
     defer std.heap.page_allocator.free(cleared);
     try std.testing.expectEqualStrings("", cleared);
+
+    for ([_][:0]const u8{ "a", "b", "c", "d", "e", "f", "d" }) |url| {
+        try std.testing.expect(reloaded.recordRecentUrl(url));
+    }
+    const recent = reloaded.readRecentUrls();
+    defer Store.freeRecentUrls(recent);
+    try std.testing.expectEqual(@as(usize, 5), recent.len);
+    for ([_][]const u8{ "d", "f", "e", "c", "b" }, 0..) |expected, i| {
+        try std.testing.expectEqualStrings(expected, recent[i]);
+    }
 }
 
 test "Store keeps fonts available when the schema lacks an update key" {

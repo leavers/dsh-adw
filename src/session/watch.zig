@@ -6,6 +6,7 @@ const monitor = @import("monitor.zig");
 const history = @import("load.zig");
 const probe = @import("../connect/probe.zig");
 const relay = @import("../share/relay.zig");
+const permission_store = @import("../web/permission_store.zig");
 const Target = coordinator.Target;
 const allocator = std.heap.page_allocator;
 
@@ -67,8 +68,26 @@ pub const Subscription = struct {
 var subscriptions: std.ArrayList(*Subscription) = .empty;
 var serial: u64 = 0;
 var selected: ?Target = null;
-var shared: ?*Subscription = null;
 var switching = false;
+
+/// Open tabs per normalized origin, so sharing survives tab switches and ends
+/// when the last tab for that origin closes.
+const OriginEntry = struct {
+    /// Normalized origin shared by the open tabs.
+    origin: [:0]u8,
+    /// Number of currently open tabs for this origin.
+    tabs: usize,
+};
+var tab_origins: std.ArrayList(OriginEntry) = .empty;
+
+/// One running relay per origin and the subscription watching its liveness.
+const Share = struct {
+    /// Origin owning the relay and its liveness subscription.
+    origin: [:0]u8,
+    /// Subscription tracking the origin's destination target.
+    sub: ?*Subscription = null,
+};
+var shares: std.ArrayList(*Share) = .empty;
 var selectionChanged: ?*const fn (bool) void = null;
 
 /// Connect process-wide callbacks before the first window opens.
@@ -290,6 +309,8 @@ pub fn rebind(sub: *Subscription, target: *Target, state: State, allocate_bindin
         target.generation = saved_generation;
         return;
     };
+    retainOrigin(target.uri);
+    releaseOrigin(sub.target.uri);
     sub.target.deinit();
     sub.target = copy;
     sub.state = state;
@@ -305,8 +326,12 @@ fn clearAvailability(sub: *Subscription) void {
         if (sameBinding(current, sub.target)) clearSelection(sub.target);
     }
     // A relay started after the first failure has not seen both samples.
-    if (shared) |share| {
-        if (share != sub and sameBinding(share.target, sub.target)) stopShare();
+    for (shares.items) |entry| {
+        const watcher = entry.sub orelse continue;
+        if (watcher != sub and sameBinding(watcher.target, sub.target)) {
+            stopShareFor(entry.origin);
+            return;
+        }
     }
 }
 
@@ -375,31 +400,151 @@ pub fn select(target: ?*const Target, online: bool) void {
     coordinator.select(t.*);
 }
 
-/// The relay may outlive the originating tab, so keep its own liveness subscription.
-pub fn startShare(local: relay.Local) !void {
-    if (relay.isRunning()) return;
-    const target = selected orelse return error.NoLocalServer;
+/// Returns an online tab target for `origin`, preferring the selected one.
+pub fn targetFor(origin: []const u8) ?*const Target {
+    if (selected) |*current| {
+        if (matchesShareTarget(current.*, origin)) return current;
+    }
+    for (subscriptions.items) |sub| {
+        if (sub.state == .online and matchesShareTarget(sub.target, origin)) return &sub.target;
+    }
+    return null;
+}
+
+/// Reports whether a target is online and belongs to `origin`.
+fn matchesShareTarget(target: Target, origin: []const u8) bool {
+    return usableForShare(target) and originMatches(target.uri, origin);
+}
+
+/// Compares a target URI's normalized origin with `origin`.
+fn originMatches(uri: []const u8, origin: []const u8) bool {
+    const value = originOf(uri) orelse return false;
+    defer allocator.free(value);
+    return std.mem.eql(u8, value, origin);
+}
+
+/// Returns whether a target can forward traffic to its local dsh web.
+fn usableForShare(target: Target) bool {
+    return !target.revoked and !target.listener.replaced() and initial(target) == .online;
+}
+
+/// Starts sharing for an origin; survives tab switches while any tab of that
+/// origin remains open.
+pub fn startShare(origin: []const u8, local: relay.Local) !void {
+    if (findShare(origin) != null) return;
+    const target = targetFor(origin) orelse return error.NoLocalServer;
+    const target_origin = originOf(target.uri) orelse return error.NoLocalServer;
+    defer allocator.free(target_origin);
+    if (!std.mem.eql(u8, target_origin, origin)) return error.NoLocalServer;
     if (target.listener.replaced()) return error.NoLocalServer;
-    const sub = subscribe(&target, @ptrCast(&shared), shareChanged) orelse return error.OutOfMemory;
-    errdefer unsubscribe(sub);
-    if (sub.id == null) return error.NoLocalServer;
-    shared = sub;
-    errdefer shared = null;
+    if (!originOpen(origin)) return error.NoLocalServer;
+    const entry = allocator.create(Share) catch return error.OutOfMemory;
+    entry.* = .{ .origin = allocator.dupeSentinel(u8, origin, 0) catch {
+        allocator.destroy(entry);
+        return error.OutOfMemory;
+    } };
+    const sub = subscribe(target, @ptrCast(entry), shareChanged) orelse {
+        allocator.free(entry.origin);
+        allocator.destroy(entry);
+        return error.OutOfMemory;
+    };
+    if (sub.id == null) {
+        unsubscribe(sub);
+        allocator.free(entry.origin);
+        allocator.destroy(entry);
+        return error.NoLocalServer;
+    }
+    entry.sub = sub;
+    shares.append(allocator, entry) catch {
+        unsubscribe(sub);
+        allocator.free(entry.origin);
+        allocator.destroy(entry);
+        return error.OutOfMemory;
+    };
     var verified = local;
     verified.listener = target.listener;
-    try relay.start(verified);
+    relay.start(entry.origin, verified) catch |failure| {
+        stopShareFor(entry.origin);
+        return failure;
+    };
 }
 
-/// Stops forwarding when the shared target leaves the online state.
-fn shareChanged(_: *anyopaque, state: State, _: ?*const coordinator.Link) void {
-    if (state != .online) stopShare();
+/// Stops forwarding when the shared origin leaves the online state.
+fn shareChanged(context: *anyopaque, state: State, _: ?*const coordinator.Link) void {
+    const entry: *Share = @ptrCast(@alignCast(context));
+    if (state != .online) stopShareFor(entry.origin);
 }
 
-/// Releases the relay's subscription and stops forwarding.
-pub fn stopShare() void {
-    if (shared) |sub| unsubscribe(sub);
-    shared = null;
-    relay.stop();
+/// Normalizes a URL to the origin key used for tab counts and sharing.
+fn originOf(uri: []const u8) ?[:0]u8 {
+    return permission_store.normalizeOrigin(allocator, uri) catch null;
+}
+
+/// Counts a newly bound tab against its origin.
+pub fn retainOrigin(uri: []const u8) void {
+    const origin = originOf(uri) orelse return;
+    for (tab_origins.items) |*entry| {
+        if (std.mem.eql(u8, entry.origin, origin)) {
+            entry.tabs += 1;
+            allocator.free(origin);
+            return;
+        }
+    }
+    tab_origins.append(allocator, .{ .origin = origin, .tabs = 1 }) catch allocator.free(origin);
+}
+
+/// Releases one tab; stops that origin's share when its last tab closes.
+pub fn releaseOrigin(uri: []const u8) void {
+    const origin = originOf(uri) orelse return;
+    for (tab_origins.items, 0..) |*entry, index| {
+        if (!std.mem.eql(u8, entry.origin, origin)) continue;
+        allocator.free(origin);
+        if (entry.tabs > 1) {
+            entry.tabs -= 1;
+            return;
+        }
+        stopShareFor(entry.origin);
+        allocator.free(entry.origin);
+        _ = tab_origins.orderedRemove(index);
+        return;
+    }
+    allocator.free(origin);
+}
+
+/// Returns the selected tab's normalized origin, owned by the caller.
+pub fn activeOrigin() ?[:0]u8 {
+    const target = selected orelse return null;
+    return originOf(target.uri);
+}
+
+/// Finds the relay owned by an origin.
+fn findShare(origin: []const u8) ?*Share {
+    for (shares.items) |entry| {
+        if (std.mem.eql(u8, entry.origin, origin)) return entry;
+    }
+    return null;
+}
+
+/// Checks whether the tab origin that started a share still exists.
+fn originOpen(origin: []const u8) bool {
+    for (tab_origins.items) |entry| {
+        if (std.mem.eql(u8, entry.origin, origin)) return entry.tabs > 0;
+    }
+    return false;
+}
+
+/// Stops sharing for one origin, releasing its port and liveness watcher.
+pub fn stopShareFor(origin: []const u8) void {
+    for (shares.items, 0..) |entry, index| {
+        if (!std.mem.eql(u8, entry.origin, origin)) continue;
+        _ = shares.orderedRemove(index);
+        if (entry.sub) |sub| unsubscribe(sub);
+        relay.stop(entry.origin);
+        allocator.free(entry.origin);
+        allocator.destroy(entry);
+        if (shares.items.len == 0) shares.clearAndFree(allocator);
+        return;
+    }
 }
 
 /// Stops sharing, clears the selection and shuts down the probe monitor.
@@ -410,7 +555,9 @@ pub fn shutdown() void {
         sub.idle = 0;
         sub.id = null;
     }
-    stopShare();
+    while (shares.items.len != 0) stopShareFor(shares.items[0].origin);
+    for (tab_origins.items) |entry| allocator.free(entry.origin);
+    tab_origins.clearAndFree(allocator);
     select(null, false);
 }
 

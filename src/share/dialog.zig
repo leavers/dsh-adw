@@ -50,6 +50,8 @@ pub const ShareDialog = extern struct {
         qr_code: *gtk.Picture = undefined,
         /// Label reporting why sharing is unavailable.
         status: *gtk.Label = undefined,
+        /// Origin whose relay this dialog controls, captured when opened.
+        origin: ?[:0]u8 = null,
         /// Registration for share-URL changes, absent when it failed.
         watcher: ?usize = null,
         /// Whether the switch is being updated from the relay instead of the user.
@@ -78,15 +80,24 @@ pub const ShareDialog = extern struct {
     fn init(self: *Self, _: *Class) callconv(.c) void {
         C.initInstance(self);
         const data = private(self);
+        data.origin = watch.activeOrigin();
         data.watcher = relay.subscribe(&onUrlChanged, self);
         self.sync();
+        if (data.origin == null) self.showStatus(failureText(error.NoLocalServer));
+    }
+
+    /// Returns whether this dialog's origin is currently shared.
+    fn running(data: *Private) bool {
+        const origin = data.origin orelse return false;
+        return relay.isRunning(origin);
     }
 
     /// Mirrors the relay state into the switch and the details group.
     fn sync(self: *Self) void {
         const data = private(self);
+        const on = running(data);
         data.syncing = true;
-        adw.SwitchRow.setActive(data.sharing, @intFromBool(relay.isRunning()));
+        adw.SwitchRow.setActive(data.sharing, @intFromBool(on));
         data.syncing = false;
         self.refresh();
     }
@@ -94,15 +105,16 @@ pub const ShareDialog = extern struct {
     /// Redraws the link and the QR code from the relay.
     fn refresh(self: *Self) void {
         const data = private(self);
-        const running = relay.isRunning();
-        gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, data.details), @intFromBool(running));
-        if (!running) {
+        const on = running(data);
+        gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, data.details), @intFromBool(on));
+        if (!on) {
             adw.ActionRow.setSubtitle(data.url_row, "");
             gtk.Picture.setPaintable(data.qr_code, null);
             return;
         }
-        self.refreshNetworks();
-        const shared = relay.shareUrl() orelse return;
+        const origin = data.origin.?;
+        self.refreshNetworks(origin);
+        const shared = relay.shareUrl(origin) orelse return;
         defer std.heap.page_allocator.free(shared);
         adw.ActionRow.setSubtitle(data.url_row, shared);
         const texture = qrcode.render(std.heap.page_allocator, shared) catch {
@@ -122,30 +134,30 @@ pub const ShareDialog = extern struct {
 
     /// Refills the network chooser, which stays hidden on a machine with a
     /// single address. Selection is mirrored without starting a second switch.
-    fn refreshNetworks(self: *Self) void {
+    fn refreshNetworks(self: *Self, origin: [:0]const u8) void {
         const data = private(self);
-        const count = relay.hostCount();
+        const count = relay.hostCount(origin);
         const row: *gtk.Widget = gobject.ext.as(gtk.Widget, data.network_row);
         gtk.Widget.setVisible(row, @intFromBool(count > 1));
         if (count <= 1) return;
         const model = adw.ComboRow.getModel(data.network_row);
         if (model == null or gio.ListModel.getNItems(model.?) != count) {
-            self.fillNetworks(count);
+            self.fillNetworks(origin, count);
         }
-        if (adw.ComboRow.getSelected(data.network_row) != relay.selectedHost()) {
+        if (adw.ComboRow.getSelected(data.network_row) != relay.selectedHost(origin)) {
             data.syncing = true;
-            adw.ComboRow.setSelected(data.network_row, @intCast(relay.selectedHost()));
+            adw.ComboRow.setSelected(data.network_row, @intCast(relay.selectedHost(origin)));
             data.syncing = false;
         }
     }
 
     /// Replaces the chooser model with one labelled entry per address.
-    fn fillNetworks(self: *Self, count: usize) void {
+    fn fillNetworks(self: *Self, origin: [:0]const u8, count: usize) void {
         const data = private(self);
         const networks = gtk.StringList.new(null);
         defer gobject.Object.unref(@ptrCast(@alignCast(networks)));
         for (0..count) |index| {
-            const host = relay.hostAt(index) orelse continue;
+            const host = relay.hostAt(origin, index) orelse continue;
             defer std.heap.page_allocator.free(host);
             const label = std.fmt.allocPrintSentinel(std.heap.page_allocator, "{s}", .{host}, 0) catch return;
             defer std.heap.page_allocator.free(label);
@@ -159,14 +171,16 @@ pub const ShareDialog = extern struct {
         const self: *Self = @ptrCast(@alignCast(context.?));
         const data = private(self);
         if (data.syncing) return;
-        relay.selectHost(@intCast(adw.ComboRow.getSelected(row)));
+        const origin = data.origin orelse return;
+        relay.selectHost(origin, @intCast(adw.ComboRow.getSelected(row)));
         self.refresh();
     }
 
     /// Puts the share link on the clipboard.
     fn onCopy(_: *gtk.Button, context: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(context.?));
-        const shared = relay.shareUrl() orelse return;
+        const origin = private(self).origin orelse return;
+        const shared = relay.shareUrl(origin) orelse return;
         defer std.heap.page_allocator.free(shared);
         const widget: *gtk.Widget = gobject.ext.as(gtk.Widget, self);
         const clipboard = gdk.Display.getClipboard(gtk.Widget.getDisplay(widget));
@@ -193,8 +207,9 @@ pub const ShareDialog = extern struct {
         if (data.syncing) return;
         if (adw.SwitchRow.getActive(row) == 0) {
             // A deferred reset after a failed start must retain the error label.
-            if (!relay.isRunning()) return;
-            watch.stopShare();
+            const origin = data.origin orelse return;
+            if (!relay.isRunning(origin)) return;
+            watch.stopShareFor(origin);
             self.showStatus(null);
             self.refresh();
             return;
@@ -205,27 +220,21 @@ pub const ShareDialog = extern struct {
 
     /// Resolves the forwarding target, then starts the relay.
     fn startRelay(self: *Self) void {
-        if (relay.isRunning()) return self.sync();
-        const local = coordinator.localServer() orelse {
+        const origin = private(self).origin orelse {
             self.reportFailure(error.NoLocalServer);
             return;
         };
-        const minted = coordinator.mintLoopback() orelse {
-            self.reportFailure(error.NoCredentials);
+        if (relay.isRunning(origin)) return self.sync();
+        const target = watch.targetFor(origin) orelse {
+            self.reportFailure(error.NoLocalServer);
             return;
         };
-        defer minted.deinit(std.heap.page_allocator);
-        const pair = std.fmt.allocPrintSentinel(
-            std.heap.page_allocator,
-            "{s}={s}",
-            .{ minted.name, minted.value },
-            0,
-        ) catch {
-            self.reportFailure(error.OutOfMemory);
+        const forward = coordinator.forwardFor(target.*) catch |failure| {
+            self.reportFailure(failure);
             return;
         };
-        defer std.heap.page_allocator.free(pair);
-        watch.startShare(.{ .port = local, .cookie_pair = pair }) catch |failure| return self.reportFailure(failure);
+        defer forward.deinit();
+        watch.startShare(origin, .{ .port = forward.port, .cookie_pair = forward.cookie_pair }) catch |failure| return self.reportFailure(failure);
         if (private(self).watcher == null) self.sync();
     }
 
@@ -238,7 +247,7 @@ pub const ShareDialog = extern struct {
     /// Redraws after the relay rotated the token.
     fn onUrlChanged(context: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(context.?));
-        if (relay.isRunning()) self.showStatus(null);
+        if (running(private(self))) self.showStatus(null);
         self.sync();
     }
 
@@ -267,6 +276,8 @@ pub const ShareDialog = extern struct {
         if (C.beginDispose(self)) {
             if (data.watcher) |watcher| relay.unsubscribe(watcher);
             data.watcher = null;
+            if (data.origin) |origin| std.heap.page_allocator.free(origin);
+            data.origin = null;
             C.disposeTemplate(self);
         }
         C.chainDispose(self);

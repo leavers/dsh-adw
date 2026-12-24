@@ -401,6 +401,7 @@ pub fn testConfig(store: slots.Store) !settings.Store {
         .user_dsh_path_available = true,
         .detected_dsh_path_available = true,
         .updates_available = true,
+        .recent_available = true,
     };
 }
 
