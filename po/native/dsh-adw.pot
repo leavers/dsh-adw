@@ -16,6 +16,14 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
+#: src/application.zig:366
+msgid "Background permission was denied."
+msgstr ""
+
+#: src/application.zig:368
+msgid "Allow it in system settings or use the system tray instead."
+msgstr ""
+
 #: src/connect/connect_content.zig:300
 msgid "Install dsh to use this option."
 msgstr ""
@@ -102,46 +110,46 @@ msgstr ""
 msgid "Not enough memory."
 msgstr ""
 
-#: src/preferences/dialog.zig:120
+#: src/preferences/dialog.zig:122
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences/dialog.zig:182
+#: src/preferences/dialog.zig:191
 msgid "Current Version"
 msgstr ""
 
-#: src/preferences/dialog.zig:182
+#: src/preferences/dialog.zig:191
 msgid "Last Launched Version"
 msgstr ""
 
-#: src/preferences/dialog.zig:194 src/ui/preferences-dialog.blp:205
+#: src/preferences/dialog.zig:203 src/ui/preferences-dialog.blp:210
 msgid "Restart Now"
 msgstr ""
 
-#: src/preferences/dialog.zig:194
+#: src/preferences/dialog.zig:203
 msgid "Start New Version Now"
 msgstr ""
 
-#: src/preferences/dialog.zig:211
+#: src/preferences/dialog.zig:220
 msgid "Use the New Version of Built-in dsh?"
 msgstr ""
 
-#: src/preferences/dialog.zig:212
+#: src/preferences/dialog.zig:221
 msgid ""
 "This affects all built-in dsh tabs in every window and stops sharing those "
 "tabs. Existing share links will stop working."
 msgstr ""
 
-#: src/preferences/dialog.zig:214
+#: src/preferences/dialog.zig:223
 msgid "_Cancel"
 msgstr ""
 
-#: src/preferences/dialog.zig:272 src/preferences/dialog.zig:286
+#: src/preferences/dialog.zig:281 src/preferences/dialog.zig:295
 msgid "Could not save the startup settings."
 msgstr ""
 
 #: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
-#: src/window.zig:765
+#: src/window.zig:766
 msgid "Built-in dsh web"
 msgstr ""
 
@@ -179,6 +187,10 @@ msgstr ""
 
 #: src/preferences/permission_row.zig:134
 msgid "Never Allowed"
+msgstr ""
+
+#: src/session/background.zig:117
+msgid "Keep dsh-adw running in the background to keep the session open."
 msgstr ""
 
 #: src/share/dialog.zig:264
@@ -276,12 +288,12 @@ msgid "This Computer"
 msgstr ""
 
 #: src/ui/connect-content.blp:47 src/ui/new-tab-button.blp:8
-#: src/ui/preferences-dialog.blp:112
+#: src/ui/preferences-dialog.blp:117
 msgid "Open the Default dsh web"
 msgstr ""
 
 #: src/ui/connect-content.blp:65 src/ui/new-tab-button.blp:13
-#: src/ui/preferences-dialog.blp:140
+#: src/ui/preferences-dialog.blp:145
 msgid "Use the Built-in dsh web"
 msgstr ""
 
@@ -361,83 +373,93 @@ msgstr ""
 msgid "Keep dsh-adw running in the tray when the last window closes."
 msgstr ""
 
+#: src/ui/preferences-dialog.blp:75
+msgid "Run in the Background"
+msgstr ""
+
 #: src/ui/preferences-dialog.blp:76
-msgid "Startup"
-msgstr ""
-
-#: src/ui/preferences-dialog.blp:77
-msgid "Changes take effect the next time you open dsh-adw."
-msgstr ""
-
-#: src/ui/preferences-dialog.blp:80 src/ui/preferences-dialog.blp:92
-msgid "Open a Fixed Address"
+msgid ""
+"Keep dsh-adw running when the last window closes, listed under GNOME's "
+"Background Apps."
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:81
+msgid "Startup"
+msgstr ""
+
+#: src/ui/preferences-dialog.blp:82
+msgid "Changes take effect the next time you open dsh-adw."
+msgstr ""
+
+#: src/ui/preferences-dialog.blp:85 src/ui/preferences-dialog.blp:97
+msgid "Open a Fixed Address"
+msgstr ""
+
+#: src/ui/preferences-dialog.blp:86
 msgid "A saved address may need an existing session cookie."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:125 src/ui/preferences-dialog.blp:134
+#: src/ui/preferences-dialog.blp:130 src/ui/preferences-dialog.blp:139
 msgid "Needs ~/.dsh, and access to it in Flatseal"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:152
+#: src/ui/preferences-dialog.blp:157
 msgid "Ask Every Time"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:165
+#: src/ui/preferences-dialog.blp:170
 msgid "Built-in dsh Updates"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:167
+#: src/ui/preferences-dialog.blp:172
 msgid ""
 "An update may change the session format. Older versions may no longer be "
 "able to open your sessions."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:172
+#: src/ui/preferences-dialog.blp:177
 msgid "Update Automatically"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:174
+#: src/ui/preferences-dialog.blp:179
 msgid ""
 "Download updates in the background and apply them the first time you use "
 "built-in dsh after restarting dsh-adw."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:179
+#: src/ui/preferences-dialog.blp:184
 msgid "Include Release Candidates"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:180
+#: src/ui/preferences-dialog.blp:185
 msgid "Release candidates may be less stable."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:188
+#: src/ui/preferences-dialog.blp:193
 msgid "Update Status"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:193 src/web/chrome.zig:297
+#: src/ui/preferences-dialog.blp:198 src/web/chrome.zig:297
 msgid "Retry"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:200
+#: src/ui/preferences-dialog.blp:205
 msgid "Ready to Use"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:213
+#: src/ui/preferences-dialog.blp:218
 msgid "Permissions"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:217
+#: src/ui/preferences-dialog.blp:222
 msgid "Clear All"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:228
+#: src/ui/preferences-dialog.blp:233
 msgid "No saved site permissions"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:229
+#: src/ui/preferences-dialog.blp:234
 msgid "Site permission decisions will appear here."
 msgstr ""
 
@@ -797,7 +819,7 @@ msgstr ""
 msgid "Tabs"
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:45 src/window.zig:447
+#: src/web/shortcuts_dialog.zig:45 src/window.zig:448
 msgid "New Tab"
 msgstr ""
 
@@ -829,18 +851,18 @@ msgstr ""
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:433
+#: src/window.zig:434
 msgid "Connect to Dsh"
 msgstr ""
 
-#: src/window.zig:671
+#: src/window.zig:672
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:678
+#: src/window.zig:679
 msgid "Zig GObject bindings"
 msgstr ""
 
-#: src/window.zig:764
+#: src/window.zig:765
 msgid "Default User dsh web"
 msgstr ""

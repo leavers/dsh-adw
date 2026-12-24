@@ -70,6 +70,11 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
           title: _("Show in the System Tray");
           subtitle: _("Keep dsh-adw running in the tray when the last window closes.");
         }
+
+        Adw.SwitchRow background_portal {
+          title: _("Run in the Background");
+          subtitle: _("Keep dsh-adw running when the last window closes, listed under GNOME's Background Apps.");
+        }
       }
 
       Adw.PreferencesGroup startup {
