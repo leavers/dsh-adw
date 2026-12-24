@@ -68,21 +68,35 @@ pub const Handlers = struct {
 pub const Session = struct {
     /// Private session-bus connection used for this portal exchange.
     connection: *gio.DBusConnection,
+    /// Cancels the in-flight `RequestBackground` call on `stop`.
+    cancellable: *gio.Cancellable,
     /// Signal subscription id for the pending `Response` signal.
     subscription: c_uint = 0,
     /// Object path whose `Response` signal resolves this request.
     expected_path: [:0]u8,
     /// Callback and context notified when `Response` arrives.
     handlers: Handlers,
+    /// True until `callFinish` has run on the main loop.
+    call_pending: bool = true,
     /// Set once `Response` has been delivered so late signals are ignored.
     answered: bool = false,
+    /// Set by `stop` so in-flight callbacks do nothing further for the caller.
+    stop_requested: bool = false,
+    /// True while `onSignal` is executing, so teardown waits for it to return.
+    in_signal: bool = false,
 
-    /// Subscribes to `Response` first, then calls `RequestBackground`.
+    /// Subscribes to `Response` first, then calls `RequestBackground` async.
     pub fn start(handlers: Handlers) !*Session {
         var err: ?*glib.Error = null;
-        const address = gio.dbusAddressGetForBusSync(.session, null, &err) orelse return error.NoSessionBus;
+        const address = gio.dbusAddressGetForBusSync(.session, null, &err) orelse {
+            reportBackgroundError(err);
+            return error.NoSessionBus;
+        };
         defer glib.free(address);
-        const connection = gio.DBusConnection.newForAddressSync(address, .{ .authentication_client = true, .message_bus_connection = true }, null, null, &err) orelse return error.NoSessionBus;
+        const connection = gio.DBusConnection.newForAddressSync(address, .{ .authentication_client = true, .message_bus_connection = true }, null, null, &err) orelse {
+            reportBackgroundError(err);
+            return error.NoSessionBus;
+        };
         errdefer gobject.Object.unref(@ptrCast(@alignCast(connection)));
 
         const unique = gio.DBusConnection.getUniqueName(connection) orelse return error.NoBusName;
@@ -90,24 +104,13 @@ pub const Session = struct {
         errdefer allocator.free(expected);
 
         const self = allocator.create(Session) catch return error.OutOfMemory;
-        errdefer allocator.destroy(self);
         self.* = .{
             .connection = connection,
+            .cancellable = gio.Cancellable.new(),
             .expected_path = expected,
             .handlers = handlers,
         };
-        self.subscription = gio.DBusConnection.signalSubscribe(
-            connection,
-            portal_name,
-            request_interface,
-            "Response",
-            expected.ptr,
-            null,
-            .{},
-            &onSignal,
-            self,
-            null,
-        );
+        self.subscribeResponse(expected.ptr);
 
         var builder: glib.VariantBuilder = undefined;
         glib.VariantBuilder.init(&builder, glib.VariantType.checked("a{sv}"));
@@ -118,79 +121,114 @@ pub const Session = struct {
         glib.VariantBuilder.add(&builder, "{sv}", "reason", glib.Variant.newString(reason.ptr));
         const options = glib.VariantBuilder.end(&builder);
 
-        const handle = try self.callPortal(options);
-        defer handle.unref();
-        const actual = handle.getString(null);
-        if (!std.mem.eql(u8, std.mem.span(actual), self.expected_path)) {
-            gio.DBusConnection.signalUnsubscribe(connection, self.subscription);
-            self.subscription = gio.DBusConnection.signalSubscribe(
-                connection,
-                portal_name,
-                request_interface,
-                "Response",
-                actual,
-                null,
-                .{},
-                &onSignal,
-                self,
-                null,
-            );
-        }
+        gio.DBusConnection.call(
+            self.connection,
+            portal_name,
+            portal_path,
+            background_interface,
+            "RequestBackground",
+            glib.Variant.new("(s@a{sv})", @as([*:0]const u8, ""), options),
+            null,
+            .{},
+            30_000,
+            self.cancellable,
+            &onCallDone,
+            self,
+        );
         return self;
     }
 
-    /// Invokes `RequestBackground` and returns the request handle variant.
-    fn callPortal(self: *Session, options: *glib.Variant) !*glib.Variant {
-        var err: ?*glib.Error = null;
-        const dest: [*:0]const u8 = portal_name;
-        const path: [*:0]const u8 = portal_path;
-        const iface: [*:0]const u8 = background_interface;
-        const params = glib.Variant.new("(s@a{sv})", @as([*:0]const u8, ""), options);
-        const result = gio.DBusConnection.callSync(self.connection, dest, path, iface, "RequestBackground", params, null, .{}, 30_000, null, &err) orelse {
-            reportBackgroundError(err);
-            return error.PortalRequestFailed;
-        };
-        defer result.unref();
-        return result.getChildValue(0);
+    /// Subscribes to the portal `Response` signal for the request handle path.
+    fn subscribeResponse(self: *Session, path: [*:0]const u8) void {
+        self.subscription = gio.DBusConnection.signalSubscribe(
+            self.connection,
+            portal_name,
+            request_interface,
+            "Response",
+            path,
+            null,
+            .{},
+            &onSignal,
+            self,
+            null,
+        );
     }
 
-    /// Cancels a pending request immediately from outside its response callback.
+    /// Cancels a pending request and releases bus resources; safe inside callbacks.
     pub fn stop(self: *Session) void {
-        self.teardown();
-    }
-
-    /// Frees the session after the current `Response` signal emission returns,
-    /// so GLib is not tearing down a subscription or connection mid-callback.
-    pub fn stopLater(self: *Session) void {
-        _ = glib.idleAddOnce(&teardownIdle, self);
-    }
-
-    /// Idle callback freeing a finished `Session`.
-    fn teardownIdle(context: ?*anyopaque) callconv(.c) void {
-        if (context) |raw| {
-            const self: *Session = @ptrCast(@alignCast(raw));
+        if (self.stop_requested) return;
+        self.stop_requested = true;
+        if (self.subscription != 0) gio.DBusConnection.signalUnsubscribe(self.connection, self.subscription);
+        self.subscription = 0;
+        self.cancellable.cancel();
+        if (self.in_signal or self.call_pending) {
+            _ = glib.idleAddOnce(&teardownIdle, self);
+        } else {
             self.teardown();
         }
+    }
+
+    /// Frees the session once neither its signal nor call callback is active.
+    fn teardownIdle(context: ?*anyopaque) callconv(.c) void {
+        const self: *Session = @ptrCast(@alignCast(context orelse return));
+        if (self.in_signal or self.call_pending) {
+            _ = glib.idleAddOnce(&teardownIdle, self);
+            return;
+        }
+        self.teardown();
     }
 
     /// Unsubscribes and closes the private connection, which also cancels a
     /// still-unanswered portal request through the portal's peer-disconnect watch.
     fn teardown(self: *Session) void {
         if (self.subscription != 0) gio.DBusConnection.signalUnsubscribe(self.connection, self.subscription);
-        self.subscription = 0;
         if (gio.DBusConnection.isClosed(self.connection) == 0) _ = gio.DBusConnection.closeSync(self.connection, null, null);
+        gobject.Object.unref(@ptrCast(@alignCast(self.cancellable)));
         gobject.Object.unref(@ptrCast(@alignCast(self.connection)));
         allocator.free(self.expected_path);
         allocator.destroy(self);
     }
 };
 
+/// Handles the async `RequestBackground` reply on the main loop.
+fn onCallDone(_: ?*gobject.Object, res: *gio.AsyncResult, data: ?*anyopaque) callconv(.c) void {
+    const self: *Session = @ptrCast(@alignCast(data orelse return));
+    self.call_pending = false;
+    var err: ?*glib.Error = null;
+    const result = gio.DBusConnection.callFinish(self.connection, res, &err);
+    if (self.stop_requested or self.answered) {
+        if (err) |detail| detail.free();
+        if (result) |reply| reply.unref();
+        return;
+    }
+    const reply = result orelse {
+        reportBackgroundError(err);
+        self.answered = true;
+        // Keep teardown deferred until this callback returns to the main loop.
+        self.call_pending = true;
+        defer self.call_pending = false;
+        self.handlers.answered(self.handlers.context, false);
+        return;
+    };
+    defer reply.unref();
+    const handle = reply.getChildValue(0);
+    defer handle.unref();
+    const actual = handle.getString(null);
+    if (!std.mem.eql(u8, std.mem.span(actual), self.expected_path)) {
+        gio.DBusConnection.signalUnsubscribe(self.connection, self.subscription);
+        self.subscription = 0;
+        self.subscribeResponse(actual);
+    }
+}
+
 /// Dispatches the portal's `Response` signal once.
 fn onSignal(_: *gio.DBusConnection, _: ?[*:0]const u8, _: [*:0]const u8, _: [*:0]const u8, _: [*:0]const u8, parameters: *glib.Variant, data: ?*anyopaque) callconv(.c) void {
     const self: *Session = @ptrCast(@alignCast(data orelse return));
-    if (self.answered) return;
+    if (self.answered or self.stop_requested) return;
     self.answered = true;
     const outcome = parseResponse(parameters);
+    self.in_signal = true;
+    defer self.in_signal = false;
     self.handlers.answered(self.handlers.context, outcome == .allowed);
 }
 

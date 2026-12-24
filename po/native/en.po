@@ -15,11 +15,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/application.zig:366
+#: src/application.zig:367
 msgid "Background permission was denied."
 msgstr "Background permission was denied."
 
-#: src/application.zig:368
+#: src/application.zig:369
 msgid "Allow it in system settings or use the system tray instead."
 msgstr "Allow it in system settings or use the system tray instead."
 
@@ -190,7 +190,7 @@ msgstr "Denied (Ask Again)"
 msgid "Never Allowed"
 msgstr "Never Allowed"
 
-#: src/session/background.zig:117
+#: src/session/background.zig:120
 msgid "Keep dsh-adw running in the background to keep the session open."
 msgstr "Keep dsh-adw running in the background to keep the session open."
 

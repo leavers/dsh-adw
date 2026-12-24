@@ -356,18 +356,18 @@ pub const Application = extern struct {
     fn onBackgroundAnswered(context: *anyopaque, allowed: bool) void {
         const self: *Self = @ptrCast(@alignCast(context));
         self.disableBackground();
-        if (allowed and !job.isStopping()) {
+        const store = if (private(self).store) |*s| s else return;
+        const wanted = !job.isStopping() and store.readBackground();
+        if (allowed and wanted) {
             background.active = true;
             gio.Application.hold(gobject.ext.as(gio.Application, self));
             private(self).background_held = true;
-        } else {
-            if (!allowed) {
-                const app = gobject.ext.as(gio.Application, self);
-                const note = gio.Notification.new(i18n._("Background permission was denied."));
-                defer gobject.Object.unref(@ptrCast(@alignCast(note)));
-                gio.Notification.setBody(note, i18n._("Allow it in system settings or use the system tray instead."));
-                gio.Application.sendNotification(app, "background-denied", note);
-            }
+        } else if (wanted) {
+            const app = gobject.ext.as(gio.Application, self);
+            const note = gio.Notification.new(i18n._("Background permission was denied."));
+            defer gobject.Object.unref(@ptrCast(@alignCast(note)));
+            gio.Notification.setBody(note, i18n._("Allow it in system settings or use the system tray instead."));
+            gio.Application.sendNotification(app, "background-denied", note);
             self.setBackgroundSetting(false);
         }
     }
@@ -377,8 +377,7 @@ pub const Application = extern struct {
         const data = private(self);
         if (data.background_session) |session| {
             data.background_session = null;
-            // Let the portal finish its response callback before tearing the bus down.
-            session.stopLater();
+            session.stop();
         }
         background.active = false;
         // If tray is also off, a hidden window would be unreachable.
@@ -511,7 +510,13 @@ pub const Application = extern struct {
 
     /// Forgets a window that no longer exists.
     fn onWindowRemoved(app: *gtk.Application, window: *gtk.Window, self: *Self) callconv(.c) void {
-        if (private(self).last_window == window) private(self).last_window = null;
+        if (private(self).last_window == window) {
+            const node: ?*glib.List = gtk.Application.getWindows(app);
+            private(self).last_window = if (node) |head|
+                if (head.f_data) |data| @ptrCast(@alignCast(data)) else null
+            else
+                null;
+        }
         if (app.getActiveWindow() == null and !background.active and !tray.active) self.beginShutdown();
     }
 
