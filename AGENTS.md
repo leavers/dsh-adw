@@ -95,7 +95,7 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
   the latest.
 - Do not edit `README.md` without the user's permission; it is user-facing.
 - The Flatpak image has its own rules: read [flatpak/AGENTS.md](flatpak/AGENTS.md) before changing the manifest, its npm sources, or any code that branches on `-Dflatpak=true`.
-- Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed. The exception is a manual usability check: `just app::run ubuntu` (or `fedora`) opens one window from a throwaway container on the host compositor; see `just app::run --help` for container isolation details.
+- Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed. The exception is a manual usability check: `just app::run --target ubuntu` (or `fedora`) opens one window from a throwaway container on the host compositor; see `just app::run --help` for container isolation details.
 
 ## Workflow
 
@@ -109,8 +109,8 @@ Design documents and implementation plans default to `.agents/local/docs/plans/<
 just app::build # compile and install into zig-out/
 just app::run # build, then run the installed binary
 just app::run --target flatpak # build the Flatpak image, install it, then run that
-just app::run ubuntu # open one window from a throwaway Ubuntu container
-just app::run fedora --image registry.fedoraproject.org/fedora:45 # another container image
+just app::run --target ubuntu # open one window from a throwaway Ubuntu container
+just app::run --target fedora --image registry.fedoraproject.org/fedora:45 # another container image
 just app::clean # remove .zig-cache, zig-out, zig-pkg, dist, and the Flatpak build trees
 just package::build deb [rpm|pacman|all] # build packages into dist/<format>/, in a container when needed
 just package::check deb # build, then assert the archives carry the right files

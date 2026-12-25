@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import shutil
+import signal
 import sys
+import time
 from pathlib import Path
 
 from .common.cli import (
@@ -17,6 +21,8 @@ from .common.cli import (
     run_cmd,
     simple_recipe,
 )
+
+APP_ID = "io.github.leavers.dsh-adw"
 
 CONTAINER_IMAGES = {
     "ubuntu": "ubuntu:26.10",
@@ -111,28 +117,177 @@ def _run_host() -> int:
     return run_cmd(["zig-out/bin/dsh-adw"]).returncode
 
 
-def _run_flatpak(root: Path, offline: bool = False) -> int:
-    """Build, user-install, and launch the Flatpak application."""
-    flatpak_dir = root / "flatpak"
-    # Persistent Zig caches mounted into the module sandbox, because the
-    # default module build dir (`build/dsh-adw-N`) changes on every build and
-    # loses both local and global Zig caches. Keep them under XDG_CACHE_HOME.
-    cache_base = (
-        Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-        / "dsh-adw"
-        / "zig-flatpak"
+def _manifest_runtime_version(manifest_text: str) -> str:
+    """Read the runtime version the Flatpak manifest builds against."""
+    match = re.search(r'^runtime-version:\s*"?([^"\s]+)"?', manifest_text, re.MULTILINE)
+    if match is None:
+        raise SystemExit("manifest runtime-version missing")
+    return match.group(1)
+
+
+def _ensure_zig_dependency_tarballs(root: Path, package_dir: Path) -> None:
+    """Copy host Zig dependency tarballs into the Flatpak global cache when missing."""
+    package_dir.mkdir(parents=True, exist_ok=True)
+    zon = (root / "build.zig.zon").read_text()
+    deps = re.findall(r'\.url\s*=\s*"([^"]+)"\s*,\s*\.hash\s*=\s*"([^"]+)"', zon)
+    cache_home = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    host_caches = (cache_home / "zig" / "p", Path.home() / ".cache" / "zig" / "p")
+    for _url, digest in deps:
+        if not digest or "/" in digest or "\\" in digest:
+            continue
+        target = package_dir / f"{digest}.tar.gz"
+        if target.exists():
+            continue
+        for host_cache in host_caches:
+            source = host_cache / target.name
+            if source.is_file():
+                shutil.copy2(source, target)
+                break
+
+
+def _flatpak_fast_path_ready(manifest_text: str) -> bool:
+    """Return whether the installed app and SDK extensions can host the fast path."""
+    if run_cmd(["flatpak", "info", "--user", APP_ID], capture=True).returncode != 0:
+        return False
+    runtime = run_cmd(
+        ["flatpak", "info", "--user", "--show-runtime", APP_ID], capture=True
     )
-    zig_global = cache_base / "global"
-    zig_local = cache_base / "local"
+    if runtime.returncode != 0:
+        return False
+    installed_version = runtime.stdout.strip().split("/")[-1]
+    if installed_version != _manifest_runtime_version(manifest_text):
+        return False
+    # Borrow the builder app's SDK extensions while overriding its runtime with
+    # the GNOME SDK, so blueprint-compiler and the extensions share one sandbox.
+    probe = "test -x /usr/lib/sdk/ziglang/zig && test -x /usr/lib/sdk/node26/bin/node"
+    result = run_cmd(
+        [
+            "flatpak",
+            "run",
+            "--runtime=org.gnome.Sdk",
+            f"--runtime-version={_manifest_runtime_version(manifest_text)}",
+            "--command=sh",
+            "org.flatpak.Builder",
+            "-c",
+            probe,
+        ],
+        capture=True,
+    )
+    return result.returncode == 0
+
+
+def _flatpak_instance_pids() -> set[int]:
+    """Return the PIDs of running instances that flatpak reports for the app id."""
+    running = run_cmd(["flatpak", "ps", "--columns=pid,app"], capture=True)
+    if running.returncode != 0:
+        return set()
+    pids: set[int] = set()
+    for line in running.stdout.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[-1] == APP_ID and fields[0].isdigit():
+            pids.add(int(fields[0]))
+    return pids
+
+
+def _bus_owner_pid() -> int | None:
+    """Return the host PID owning the app's session-bus name, if any."""
+    result = run_cmd(
+        [
+            "gdbus",
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            "org.freedesktop.DBus.GetConnectionUnixProcessID",
+            APP_ID,
+        ],
+        capture=True,
+    )
+    if result.returncode != 0:
+        return None
+    match = re.search(r"\b(\d+)\b", result.stdout)
+    if match is None:
+        return None
+    return int(match.group(1))
+
+
+def _stop_running_flatpak() -> None:
+    """Stop a running instance; a second GApplication hands its CLI to the old one."""
+    flatpak_pids = _flatpak_instance_pids()
+    if flatpak_pids:
+        run_cmd(["flatpak", "kill", APP_ID])
+    owner_pid = _bus_owner_pid()
+    if owner_pid is None or owner_pid in flatpak_pids:
+        return
+    try:
+        cmdline = Path(f"/proc/{owner_pid}/cmdline").read_bytes()
+    except OSError:
+        return
+    if b"dsh-adw" not in cmdline:
+        return
+    try:
+        os.kill(owner_pid, signal.SIGTERM)
+    except OSError:
+        return
+    for _ in range(20):
+        if not Path(f"/proc/{owner_pid}").exists():
+            return
+        time.sleep(0.1)
+    print(
+        f"app::run: warning: process {owner_pid} still holds {APP_ID} after SIGTERM",
+        file=sys.stderr,
+    )
+
+
+def _build_flatpak_fast(
+    root: Path, manifest_text: str, cache_base: Path, zig_global: Path
+) -> int:
+    """Compile the app inside the GNOME SDK sandbox into a per-worktree prefix."""
+    dev_dir = root / ".zig-cache" / "flatpak-dev"
+    install_prefix = dev_dir / "install"
+    local_cache = dev_dir / "cache"
+    dev_dir.mkdir(parents=True, exist_ok=True)
+    _ensure_zig_dependency_tarballs(root, zig_global / "p")
+    script = (
+        "export PATH=/usr/lib/sdk/ziglang:/usr/lib/sdk/node26/bin:$PATH\n"
+        f"export ZIG_GLOBAL_CACHE_DIR={shlex.quote(str(zig_global))}\n"
+        f"cd {shlex.quote(str(root))}\n"
+        "zig build -Dflatpak=true -Dcpu=baseline -Doptimize=ReleaseSafe "
+        f"--prefix {shlex.quote(str(install_prefix))} "
+        f"--cache-dir {shlex.quote(str(local_cache))}"
+    )
+    return run_cmd(
+        [
+            "flatpak",
+            "run",
+            "--runtime=org.gnome.Sdk",
+            f"--runtime-version={_manifest_runtime_version(manifest_text)}",
+            f"--filesystem={root}",
+            f"--filesystem={cache_base}",
+            "--command=sh",
+            "org.flatpak.Builder",
+            "-c",
+            script,
+        ]
+    ).returncode
+
+
+def _build_flatpak_full(
+    root: Path, manifest_text: str, cache_base: Path, offline: bool
+) -> int:
+    """Run the full flatpak-builder install with persistent Zig caches mounted."""
+    flatpak_dir = root / "flatpak"
+    zig_global = cache_base / "zig-flatpak" / "global"
+    zig_local = cache_base / "zig-flatpak" / "local"
     zig_global.mkdir(parents=True, exist_ok=True)
     zig_local.mkdir(parents=True, exist_ok=True)
-
     # Keep the temporary manifest next to the original so relative `path:`
     # sources resolve the same way, on its own cache branch so concurrent
     # worktrees do not evict each other's non-dir module cache entries.
-    manifest_src = flatpak_dir / "io.github.leavers.dsh-adw.yml"
     manifest_tmp = flatpak_dir / ".dsh-adw-run.manifest.yml"
-    manifest_text = manifest_src.read_text()
     env_line = (
         "      env:\n        ZIG_GLOBAL_CACHE_DIR: /run/build/dsh-adw/zig-cache-global"
     )
@@ -172,10 +327,44 @@ def _run_flatpak(root: Path, offline: bool = False) -> int:
         ).returncode
     finally:
         manifest_tmp.unlink(missing_ok=True)
+        shutil.rmtree(flatpak_dir / "build-dir", ignore_errors=True)
+    return rc
+
+
+def _run_flatpak(root: Path, offline: bool = False) -> int:
+    """Build and launch the Flatpak application, using the installed sandbox when ready."""
+    flatpak_dir = root / "flatpak"
+    manifest_text = (flatpak_dir / "io.github.leavers.dsh-adw.yml").read_text()
+    # Persistent Zig caches mounted into the module sandbox, because the
+    # default module build dir (`build/dsh-adw-N`) changes on every build and
+    # loses both local and global Zig caches. Keep them under XDG_CACHE_HOME.
+    cache_base = (
+        Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "dsh-adw"
+    )
+
+    if offline or not _flatpak_fast_path_ready(manifest_text):
+        rc = _build_flatpak_full(root, manifest_text, cache_base, offline)
+        if rc != 0:
+            return rc
+        _stop_running_flatpak()
+        return run_cmd(["flatpak", "run", APP_ID]).returncode
+
+    zig_global = cache_base / "zig-flatpak" / "global"
+    rc = _build_flatpak_fast(root, manifest_text, cache_base, zig_global)
     if rc != 0:
         return rc
-    shutil.rmtree(flatpak_dir / "build-dir", ignore_errors=True)
-    return run_cmd(["flatpak", "run", "io.github.leavers.dsh-adw"]).returncode
+    install_prefix = root / ".zig-cache" / "flatpak-dev" / "install"
+    _stop_running_flatpak()
+    return run_cmd(
+        [
+            "flatpak",
+            "run",
+            "--user",
+            f"--filesystem={install_prefix}:ro",
+            f"--command={install_prefix / 'bin' / 'dsh-adw'}",
+            APP_ID,
+        ]
+    ).returncode
 
 
 def _run_container(
@@ -246,27 +435,28 @@ def _run_handler(argv: list[str]) -> int:
                 "just app::run",
                 "just app::run --target flatpak",
                 "just app::run --target flatpak --offline",
-                "just app::run ubuntu",
-                "just app::run fedora --image registry.fedoraproject.org/fedora:45",
-                "DSH_ADW_CN_MIRROR=1 just app::run ubuntu",
+                "just app::run --target ubuntu",
+                "just app::run --target fedora --image registry.fedoraproject.org/fedora:45",
+                "DSH_ADW_CN_MIRROR=1 just app::run --target ubuntu",
             ),
             epilog_note=(
-                "Container runs draw on your Wayland compositor via software rendering while keeping\n"
-                "dconf, HOME, and the session bus isolated inside the container (no host tray or CJK fonts)."
+                "Flatpak builds incrementally inside an SDK sandbox and launches the fresh binary\n"
+                "in the installed app's sandbox; the first run, missing prerequisites, or --offline\n"
+                "runs the full flatpak-builder install. Container runs draw on your Wayland\n"
+                "compositor via software rendering while keeping dconf, HOME, and the session bus\n"
+                "isolated inside the container (no host tray or CJK fonts)."
             ),
         )
     )
     parser.add_argument(
-        "distro",
-        nargs="?",
-        choices=("ubuntu", "fedora"),
-        help="Run a manual container session on ubuntu (ubuntu:26.10) or fedora (fedora:43).",
-    )
-    parser.add_argument(
         "--target",
         choices=("host", "flatpak", "ubuntu", "fedora"),
-        default=None,
-        help="Execution target: host (default), flatpak, ubuntu, or fedora.",
+        default="host",
+        help=(
+            "Execution target: host (default), flatpak, ubuntu, or fedora. "
+            "flatpak builds incrementally in the SDK sandbox when ready, "
+            "else runs the full flatpak-builder install."
+        ),
     )
     parser.add_argument(
         "--image",
@@ -282,17 +472,17 @@ def _run_handler(argv: list[str]) -> int:
     parser.add_argument(
         "--offline",
         action="store_true",
-        help="With --target flatpak, pass --disable-download to flatpak-builder.",
+        help=(
+            "With --target flatpak, force the full flatpak-builder install with "
+            "--disable-download instead of the incremental sandbox build."
+        ),
     )
     args = parser.parse_args(argv)
 
-    if args.distro and args.target:
-        parser.error("pass either a positional distro or --target, not both")
-
     target = (
-        args.target
-        or args.distro
-        or ("container" if (args.image or args.install) else "host")
+        "container"
+        if args.target == "host" and (args.image or args.install)
+        else args.target
     )
     if target in ("host", "flatpak") and (args.image or args.install):
         parser.error(f"--image/--install cannot be combined with --target {target}")
