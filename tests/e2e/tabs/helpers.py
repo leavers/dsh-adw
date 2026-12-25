@@ -37,17 +37,6 @@ def set_button_layout(value: str):
     )
 
 
-def chord(desktop: Desktop, keysym: int, *modifiers: int):
-    """Press a key while holding every modifier, which `Desktop.chord` cannot."""
-    for modifier in modifiers:
-        desktop.notify("NotifyKeyboardKeysym", "ub", modifier, True)
-    try:
-        desktop.key(keysym)
-    finally:
-        for modifier in reversed(modifiers):
-            desktop.notify("NotifyKeyboardKeysym", "ub", modifier, False)
-
-
 def tabs(desktop: Desktop, root: Node, name: str | None = None) -> int:
     """Count the tabs the accessibility tree exposes."""
     return desktop.count(root, name, role="tab")

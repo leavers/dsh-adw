@@ -29,12 +29,12 @@ template $dsh-adw-new-tab-button: Gtk.Box {
 
   Adw.SplitButton {
     icon-name: "tab-new-symbolic";
-    tooltip-text: _("New Tab (Ctrl+T)");
+    tooltip-text: _("New Tab");
     dropdown-tooltip: _("Open a Connection");
     clicked => $on_main_clicked();
 
     accessibility {
-      label: _("New Tab (Ctrl+T)");
+      label: _("New Tab");
     }
 
     styles [

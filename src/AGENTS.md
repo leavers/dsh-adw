@@ -21,7 +21,7 @@ src/
 ├── host/
 │   ├── template.zig       # extern struct + GtkWidget template plumbing
 │   ├── soup.zig           # libsoup 3 ABI used by the probe and the installer
-│   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig
+│   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig and shortcut_bridge.zig
 ├── preferences/
 │   ├── dialog.zig         # font, header-bar, tray, startup, and permission controls
 │   ├── permission_row.zig # one saved permission row with revoke button
@@ -72,7 +72,8 @@ src/
 │   ├── header_bar.zig     # headerbar CSS node with `[start]`/`[mid]`/`[end]` slots
 │   ├── permission_store.zig # per-origin / per-dsh-home permission persistence
 │   ├── permissions.zig    # WebKit permission requests, state queries, notifications
-│   ├── shortcuts_dialog.zig # Adw.ShortcutsDialog built from action names
+│   ├── shortcut_bridge.zig # dsh desktop shortcut bridge backed by GSettings
+│   ├── shortcuts/         # injected shortcut protocol and module-loader bridge scripts
 │   ├── web_fonts.zig      # applies font preferences to WebKitGTK
 │   ├── web_view.zig       # WebKitGTK wrapper, view.* actions, title-changed signal
 │   └── zoom.zig           # Chromium-compatible page zoom steps

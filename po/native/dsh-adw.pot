@@ -16,11 +16,11 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/application.zig:371
+#: src/application.zig:359
 msgid "Background permission was denied."
 msgstr ""
 
-#: src/application.zig:373
+#: src/application.zig:361
 msgid "Allow it in system settings or use the system tray instead."
 msgstr ""
 
@@ -36,27 +36,27 @@ msgstr ""
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr ""
 
-#: src/connect/connect_content.zig:450
+#: src/connect/connect_content.zig:449
 msgid "Locating the Node.js release…"
 msgstr ""
 
-#: src/connect/connect_content.zig:451
+#: src/connect/connect_content.zig:450
 msgid "Downloading Node.js…"
 msgstr ""
 
-#: src/connect/connect_content.zig:452
+#: src/connect/connect_content.zig:451
 msgid "Unpacking Node.js…"
 msgstr ""
 
-#: src/connect/connect_content.zig:453
+#: src/connect/connect_content.zig:452
 msgid "Installing dsh…"
 msgstr ""
 
-#: src/connect/connect_content.zig:454
+#: src/connect/connect_content.zig:453
 msgid "Finishing the installation…"
 msgstr ""
 
-#: src/connect/connect_content.zig:464
+#: src/connect/connect_content.zig:463
 msgid "Preparing the built-in dsh web…"
 msgstr ""
 
@@ -89,7 +89,7 @@ msgid "The built-in runtime does not support this processor."
 msgstr ""
 
 #: src/connect/coordinator.zig:849 src/share/dialog.zig:265
-#: src/update/manager.zig:505
+#: src/update/manager.zig:436
 msgid "No free port available to start."
 msgstr ""
 
@@ -110,76 +110,50 @@ msgstr ""
 msgid "Not enough memory."
 msgstr ""
 
-#: src/connect/job.zig:573 src/window.zig:695
-msgid ""
-"This dsh version is not verified with this app version and may be "
-"incompatible"
-msgstr ""
-
-#: src/connect/job.zig:601
-msgid "Unverified dsh version"
-msgstr ""
-
-#: src/connect/job.zig:603 src/preferences/dialog.zig:265
-msgid "_Cancel"
-msgstr ""
-
-#: src/connect/job.zig:604
-msgid "_Continue"
-msgstr ""
-
-#: src/preferences/dialog.zig:125
+#: src/preferences/dialog.zig:122
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences/dialog.zig:154
+#: src/preferences/dialog.zig:151
 msgid "Show a tray icon to restore hidden windows."
 msgstr ""
 
-#: src/preferences/dialog.zig:188
-msgid "Development"
-msgstr ""
-
-#: src/preferences/dialog.zig:188
-msgid "Release candidate (RC)"
-msgstr ""
-
-#: src/preferences/dialog.zig:188
-msgid "Stable"
-msgstr ""
-
-#: src/preferences/dialog.zig:207
+#: src/preferences/dialog.zig:195
 msgid "Current Version"
 msgstr ""
 
-#: src/preferences/dialog.zig:207
+#: src/preferences/dialog.zig:195
 msgid "Last Launched Version"
 msgstr ""
 
-#: src/preferences/dialog.zig:219 src/ui/preferences-dialog.blp:211
+#: src/preferences/dialog.zig:207 src/ui/preferences-dialog.blp:210
 msgid "Restart Now"
 msgstr ""
 
-#: src/preferences/dialog.zig:219
+#: src/preferences/dialog.zig:207
 msgid "Start New Version Now"
 msgstr ""
 
-#: src/preferences/dialog.zig:262
+#: src/preferences/dialog.zig:224
 msgid "Use the New Version of Built-in dsh?"
 msgstr ""
 
-#: src/preferences/dialog.zig:263
+#: src/preferences/dialog.zig:225
 msgid ""
 "This affects all built-in dsh tabs in every window and stops sharing those "
 "tabs. Existing share links will stop working."
 msgstr ""
 
-#: src/preferences/dialog.zig:323 src/preferences/dialog.zig:337
+#: src/preferences/dialog.zig:227
+msgid "_Cancel"
+msgstr ""
+
+#: src/preferences/dialog.zig:285 src/preferences/dialog.zig:299
 msgid "Could not save the startup settings."
 msgstr ""
 
 #: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
-#: src/window.zig:859
+#: src/window.zig:758
 msgid "Built-in dsh web"
 msgstr ""
 
@@ -239,8 +213,7 @@ msgstr ""
 msgid "Sharing could not be started."
 msgstr ""
 
-#: src/tray.zig:453 src/ui/chrome.blp:56 src/ui/init-page.blp:19
-#: src/web/shortcuts_dialog.zig:32
+#: src/tray.zig:453 src/ui/chrome.blp:51 src/ui/init-page.blp:19
 msgid "Quit"
 msgstr ""
 
@@ -248,11 +221,11 @@ msgstr ""
 msgid "Show Window"
 msgstr ""
 
-#: src/ui/chrome.blp:20 src/web/shortcuts_dialog.zig:59
+#: src/ui/chrome.blp:20
 msgid "Fullscreen"
 msgstr ""
 
-#: src/ui/chrome.blp:27 src/web/shortcuts_dialog.zig:28
+#: src/ui/chrome.blp:27
 msgid "New Window"
 msgstr ""
 
@@ -261,39 +234,34 @@ msgid "Share via QR Code…"
 msgstr ""
 
 #: src/ui/chrome.blp:39 src/ui/preferences-dialog.blp:10
-#: src/web/shortcuts_dialog.zig:29
 msgid "Preferences"
 msgstr ""
 
-#: src/ui/chrome.blp:44 src/web/shortcuts_dialog.zig:30
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-#: src/ui/chrome.blp:51 src/ui/init-page.blp:14 src/web/shortcuts_dialog.zig:31
+#: src/ui/chrome.blp:46 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr ""
 
-#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:48
+#: src/ui/chrome.blp:103
 msgid "View Open Tabs"
 msgstr ""
 
-#: src/ui/chrome.blp:120 src/ui/chrome.blp:123 src/ui/init-page.blp:41
+#: src/ui/chrome.blp:115 src/ui/chrome.blp:118 src/ui/init-page.blp:41
 msgid "Main Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:57
+#: src/ui/chrome.blp:136
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:58
+#: src/ui/chrome.blp:149 src/ui/chrome.blp:157
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:56
+#: src/ui/chrome.blp:163
 msgid "Zoom In"
 msgstr ""
 
-#: src/ui/chrome.blp:185 src/ui/chrome.blp:230
+#: src/ui/chrome.blp:217
 msgid "Dismiss"
 msgstr ""
 
@@ -347,8 +315,8 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: src/ui/new-tab-button.blp:32 src/ui/new-tab-button.blp:37
-msgid "New Tab (Ctrl+T)"
+#: src/ui/new-tab-button.blp:32 src/ui/new-tab-button.blp:37 src/window.zig:446
+msgid "New Tab"
 msgstr ""
 
 #: src/ui/new-tab-button.blp:33
@@ -456,38 +424,38 @@ msgid ""
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:184
-msgid "Update channel"
+msgid "Include Release Candidates"
 msgstr ""
 
 #: src/ui/preferences-dialog.blp:185
-msgid "Choose which built-in dsh releases are installed."
+msgid "Release candidates may be less stable."
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:194
+#: src/ui/preferences-dialog.blp:193
 msgid "Update Status"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:199 src/web/chrome.zig:337
+#: src/ui/preferences-dialog.blp:198 src/web/chrome.zig:297
 msgid "Retry"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:206
+#: src/ui/preferences-dialog.blp:205
 msgid "Ready to Use"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:219
+#: src/ui/preferences-dialog.blp:218
 msgid "Permissions"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:223
+#: src/ui/preferences-dialog.blp:222
 msgid "Clear All"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:234
+#: src/ui/preferences-dialog.blp:233
 msgid "No saved site permissions"
 msgstr ""
 
-#: src/ui/preferences-dialog.blp:235
+#: src/ui/preferences-dialog.blp:234
 msgid "Site permission decisions will appear here."
 msgstr ""
 
@@ -565,187 +533,177 @@ msgstr ""
 msgid "Close _Other Tabs"
 msgstr ""
 
-#: src/update/manager.zig:197
+#: src/update/manager.zig:169
 msgid "Could not start built-in dsh."
 msgstr ""
 
-#: src/update/manager.zig:198
+#: src/update/manager.zig:170
 msgid "Update data is damaged. Using the bundled version."
 msgstr ""
 
-#: src/update/manager.zig:201 src/update/manager.zig:488
-#: src/update/manager.zig:528
+#: src/update/manager.zig:173 src/update/manager.zig:421
+#: src/update/manager.zig:459
 msgid "The update failed. Reverted to the previous version."
 msgstr ""
 
-#: src/update/manager.zig:262
+#: src/update/manager.zig:234
 msgid "Ready for the next application start."
 msgstr ""
 
-#: src/update/manager.zig:262
+#: src/update/manager.zig:234
 msgid "Ready. Automatic activation is paused."
 msgstr ""
 
-#: src/update/manager.zig:268
+#: src/update/manager.zig:240
 msgid "Automatic updates are off."
 msgstr ""
 
-#: src/update/manager.zig:269 src/update/manager.zig:333
+#: src/update/manager.zig:241 src/update/manager.zig:301
 msgid "Checking for updates…"
 msgstr ""
 
-#: src/update/manager.zig:269
+#: src/update/manager.zig:241
 msgid "Waiting for built-in dsh to start."
 msgstr ""
 
-#: src/update/manager.zig:340
+#: src/update/manager.zig:308
 msgid "Downloading and verifying the update…"
 msgstr ""
 
-#: src/update/manager.zig:489
-msgid ""
-"This version of dsh-adw is not listed in the compatibility matrix; automatic "
-"dsh updates are paused."
-msgstr ""
-
-#: src/update/manager.zig:490
-msgid "Compatibility data may be out of date."
-msgstr ""
-
-#: src/update/manager.zig:491
+#: src/update/manager.zig:422
 msgid "Already checked in the last 24 hours."
 msgstr ""
 
-#: src/update/manager.zig:492
+#: src/update/manager.zig:423
 msgid "No eligible update is available."
 msgstr ""
 
-#: src/update/manager.zig:498
+#: src/update/manager.zig:429
 msgid "Timed out"
 msgstr ""
 
-#: src/update/manager.zig:499
+#: src/update/manager.zig:430
 msgid "Authentication failed"
 msgstr ""
 
-#: src/update/manager.zig:500
+#: src/update/manager.zig:431
 msgid "Process exited"
 msgstr ""
 
-#: src/update/manager.zig:501
+#: src/update/manager.zig:432
 msgid "Could not start the process"
 msgstr ""
 
-#: src/update/manager.zig:502
+#: src/update/manager.zig:433
 msgid "Connection failed"
 msgstr ""
 
-#: src/update/manager.zig:503
+#: src/update/manager.zig:434
 msgid "Invalid installation"
 msgstr ""
 
-#: src/update/manager.zig:504
+#: src/update/manager.zig:435
 msgid "Unexpected server address"
 msgstr ""
 
-#: src/update/manager.zig:506
+#: src/update/manager.zig:437
 msgid "Runtime in use"
 msgstr ""
 
-#: src/update/manager.zig:507 src/update/manager.zig:526
+#: src/update/manager.zig:438 src/update/manager.zig:457
 msgid "Update cancelled."
 msgstr ""
 
-#: src/update/manager.zig:508
+#: src/update/manager.zig:439
 msgid "Startup failed"
 msgstr ""
 
-#: src/update/manager.zig:514
+#: src/update/manager.zig:445
 msgid "Failed on an earlier attempt"
 msgstr ""
 
-#: src/update/manager.zig:516
+#: src/update/manager.zig:447
 msgid "New version"
 msgstr ""
 
-#: src/update/manager.zig:516
+#: src/update/manager.zig:447
 msgid "Previous version"
 msgstr ""
 
-#: src/update/manager.zig:517
+#: src/update/manager.zig:448
 msgid ""
 "The update failed to start and the previous version could not be restarted."
 msgstr ""
 
-#: src/update/manager.zig:523
+#: src/update/manager.zig:454
 msgid "Another process is using the runtime. Try again later."
 msgstr ""
 
-#: src/update/manager.zig:524
+#: src/update/manager.zig:455
 msgid "Not enough disk space to prepare the update."
 msgstr ""
 
-#: src/update/manager.zig:525
+#: src/update/manager.zig:456
 msgid "The update timed out. Try again."
 msgstr ""
 
-#: src/update/manager.zig:527
+#: src/update/manager.zig:458
 msgid "Could not reach the npm registry."
 msgstr ""
 
-#: src/update/manager.zig:529
+#: src/update/manager.zig:460
 msgid "npm could not install the update."
 msgstr ""
 
-#: src/update/manager.zig:530
+#: src/update/manager.zig:461
 msgid "Could not verify the update. The current version is unchanged."
 msgstr ""
 
-#: src/web/chrome.zig:320
+#: src/web/chrome.zig:280
 msgid "Disconnected from dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:321
+#: src/web/chrome.zig:281
 msgid "Connecting to dsh web…"
 msgstr ""
 
-#: src/web/chrome.zig:322
+#: src/web/chrome.zig:282
 msgid "This address no longer serves dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:323
+#: src/web/chrome.zig:283
 msgid "Sign in to dsh web again"
 msgstr ""
 
-#: src/web/chrome.zig:324
+#: src/web/chrome.zig:284
 msgid "dsh web is not responding"
 msgstr ""
 
-#: src/web/chrome.zig:325
+#: src/web/chrome.zig:285
 msgid "dsh web is still not responding"
 msgstr ""
 
-#: src/web/chrome.zig:326
+#: src/web/chrome.zig:286
 msgid "dsh web has restarted"
 msgstr ""
 
-#: src/web/chrome.zig:327
+#: src/web/chrome.zig:287
 msgid "Could not connect to dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:328
+#: src/web/chrome.zig:288
 msgid "Could not load dsh web"
 msgstr ""
 
-#: src/web/chrome.zig:336
+#: src/web/chrome.zig:296
 msgid "Choose Connection"
 msgstr ""
 
-#: src/web/chrome.zig:338 src/web/shortcuts_dialog.zig:38
+#: src/web/chrome.zig:298
 msgid "Reload"
 msgstr ""
 
-#: src/web/chrome.zig:339
+#: src/web/chrome.zig:299
 msgid "Reconnect"
 msgstr ""
 
@@ -841,46 +799,6 @@ msgstr ""
 msgid "{s} wants to show desktop notifications."
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:26
-msgid "General"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:36
-msgid "Navigation"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:39
-msgid "Reload Bypassing Cache"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:43
-msgid "Tabs"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:45 src/window.zig:454
-msgid "New Tab"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:46
-msgid "Close Current Tab"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:47
-msgid "Reopen Closed Tab"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:49
-msgid "Move Current Tab Left"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:50
-msgid "Move Current Tab Right"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:54
-msgid "View"
-msgstr ""
-
 #: src/widgets/new_tab_button.zig:294
 msgid "Recent"
 msgstr ""
@@ -889,18 +807,18 @@ msgstr ""
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:440
+#: src/window.zig:432
 msgid "Connect to Dsh"
 msgstr ""
 
-#: src/window.zig:765
+#: src/window.zig:664
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:772
+#: src/window.zig:671
 msgid "Zig GObject bindings"
 msgstr ""
 
-#: src/window.zig:858
+#: src/window.zig:757
 msgid "Default User dsh web"
 msgstr ""

@@ -5,7 +5,7 @@ from time import sleep
 from common.desktop import Desktop, Node, wait_for
 
 HIDE_HEADER = "Hide the Header Bar"
-NEW_TAB = "New Tab (Ctrl+T)"
+NEW_TAB = "New Tab"
 
 
 def menu_items(desktop: Desktop, root: Node) -> list[Node]:

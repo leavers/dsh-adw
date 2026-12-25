@@ -113,6 +113,14 @@
       <default>'Monospace 10'</default>
       <summary>Monospace font description</summary>
     </key>
+    <key name="shortcut-bindings" type="s">
+      <default>''</default>
+      <summary>Custom dsh keyboard shortcut document (JSON)</summary>
+      <description>
+        Official ShortcutDocument JSON for the desktop:linux shortcut profile.
+        An empty string means unmodified defaults. Edited in the page's Ctrl+/ dialog.
+      </description>
+    </key>
   </schema>
 
   <schema id="io.github.leavers.dsh-adw.permissions">

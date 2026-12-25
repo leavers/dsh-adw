@@ -28,22 +28,9 @@ const choose_option = "choose";
 const new_window_option = "new-window";
 const version_option = "version";
 
-const reload_accels = [_]?[*:0]const u8{ "F5", null };
-const bypass_cache_accels = [_]?[*:0]const u8{ "<Control>F5", null };
-const zoom_in_accels = [_]?[*:0]const u8{ "<Control>equal", "<Control>plus", "<Control><Shift>plus", "<Control>KP_Add", null };
-const zoom_out_accels = [_]?[*:0]const u8{ "<Control>minus", "<Control>KP_Subtract", null };
-const zoom_reset_accels = [_]?[*:0]const u8{ "<Control>0", "<Control>KP_0", null };
+// Keep native accelerators minimal; page shortcuts belong to dsh's own catalog.
 const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
-const close_accels = [_]?[*:0]const u8{ "<Control>w", null };
-const new_tab_accels = [_]?[*:0]const u8{ "<Control>t", null };
-const restore_tab_accels = [_]?[*:0]const u8{ "<Control><Shift>t", null };
-const overview_accels = [_]?[*:0]const u8{ "<Control><Shift>o", null };
-const move_tab_left_accels = [_]?[*:0]const u8{ "<Control><Shift>Page_Up", null };
-const move_tab_right_accels = [_]?[*:0]const u8{ "<Control><Shift>Page_Down", null };
 const about_accels = [_]?[*:0]const u8{ "F1", null };
-const new_window_accels = [_]?[*:0]const u8{ "<Control>n", null };
-const preferences_accels = [_]?[*:0]const u8{ "<Control>comma", null };
-const shortcuts_accels = [_]?[*:0]const u8{ "<Control>question", null };
 const quit_accels = [_]?[*:0]const u8{ "<Control>q", null };
 
 /// Top-level `Adw.Application` managing resources, actions, and the main window.
@@ -530,22 +517,8 @@ pub const Application = extern struct {
     /// Installs application-wide keyboard accelerators for window actions.
     fn registerAccels(self: *Self) void {
         const app = gobject.ext.as(gtk.Application, self);
-        gtk.Application.setAccelsForAction(app, "win.reload", @ptrCast(&reload_accels));
-        gtk.Application.setAccelsForAction(app, "win.reload-bypass-cache", @ptrCast(&bypass_cache_accels));
-        gtk.Application.setAccelsForAction(app, "win.zoom-in", @ptrCast(&zoom_in_accels));
-        gtk.Application.setAccelsForAction(app, "win.zoom-out", @ptrCast(&zoom_out_accels));
-        gtk.Application.setAccelsForAction(app, "win.zoom-reset", @ptrCast(&zoom_reset_accels));
         gtk.Application.setAccelsForAction(app, "win.fullscreen", @ptrCast(&fullscreen_accels));
-        gtk.Application.setAccelsForAction(app, "win.close-current-view", @ptrCast(&close_accels));
-        gtk.Application.setAccelsForAction(app, "win.new-tab", @ptrCast(&new_tab_accels));
-        gtk.Application.setAccelsForAction(app, "win.restore-tab", @ptrCast(&restore_tab_accels));
-        gtk.Application.setAccelsForAction(app, "win.open-tab-overview", @ptrCast(&overview_accels));
-        gtk.Application.setAccelsForAction(app, "win.tab-move-left", @ptrCast(&move_tab_left_accels));
-        gtk.Application.setAccelsForAction(app, "win.tab-move-right", @ptrCast(&move_tab_right_accels));
         gtk.Application.setAccelsForAction(app, "win.about", @ptrCast(&about_accels));
-        gtk.Application.setAccelsForAction(app, "win.new-window", @ptrCast(&new_window_accels));
-        gtk.Application.setAccelsForAction(app, "win.preferences", @ptrCast(&preferences_accels));
-        gtk.Application.setAccelsForAction(app, "win.shortcuts", @ptrCast(&shortcuts_accels));
         gtk.Application.setAccelsForAction(app, "app.quit", @ptrCast(&quit_accels));
     }
 

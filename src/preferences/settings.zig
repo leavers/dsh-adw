@@ -20,6 +20,7 @@ const recent_capacity = 5;
 
 pub const hide_header_bar = "hide-header-bar";
 pub const system_tray = "system-tray";
+pub const shortcut_bindings = "shortcut-bindings";
 pub const background_portal = "background-portal";
 pub const custom_fonts = "use-custom-fonts";
 pub const serif_font = "serif-font";
@@ -41,6 +42,7 @@ const required_keys = [_][:0]const u8{
     key_recent_urls,
     hide_header_bar,
     system_tray,
+    shortcut_bindings,
 } ++ font_keys ++ update_keys ++ (if (build_options.flatpak) [_][:0]const u8{background_portal} else [_][:0]const u8{});
 
 /// Returns whether `schema` carries every key in `keys`.
