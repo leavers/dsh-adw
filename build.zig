@@ -167,6 +167,7 @@ pub fn build(b: *std.Build) void {
     const flatpak = b.option(bool, "flatpak", "Build for the Flatpak image") orelse false;
     const build_options = b.addOptions();
     build_options.addOption([:0]const u8, "version", manifestVersion(b));
+    build_options.addOption([:0]const u8, "dsh_baseline", dshBaseline(b));
     build_options.addOption([:0]const u8, "app_id", names.app_id);
     build_options.addOption(bool, "flatpak", flatpak);
     build_options.addOption(bool, "e2e", b.option(bool, "e2e", "Use only the local update registry fixture") orelse false);
@@ -227,7 +228,7 @@ pub fn build(b: *std.Build) void {
     install.has_side_effects = true;
     install.stdio = .inherit;
     b.step("e2e-runtime", "Prepare the built-in runtime in XDG_DATA_HOME").dependOn(&install.step);
-    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/dsh_path.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/preferences/settings.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig" };
+    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/dsh_path.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/preferences/settings.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/update/matrix.zig", "src/update/matrix_verify.zig" };
     for (test_roots) |root| {
         addUnitTest(b, test_step, root, .{
             .target = target,
@@ -285,7 +286,27 @@ fn createAppModule(b: *std.Build, deps: AppTestDeps, with_test_schemas: bool) *s
             .root_source_file = files.add("root.zig", "pub const compiled = @embedFile(\"gschemas.compiled\");\n"),
         });
     }
+    addMatrixSnapshot(b, mod);
     return mod;
+}
+
+/// Reads the built-in dsh version pinned in `src/connect/builtin_dsh.zig`.
+fn dshBaseline(b: *std.Build) [:0]const u8 {
+    const source = @embedFile("src/connect/builtin_dsh.zig");
+    const needle = "const dsh_version = \"";
+    const start = std.mem.indexOf(u8, source, needle) orelse @panic("missing dsh_version");
+    const rest = source[start + needle.len ..];
+    const end = std.mem.indexOfScalar(u8, rest, '"') orelse @panic("unterminated dsh_version");
+    return b.graph.arena.dupeSentinel(u8, rest[0..end], 0) catch unreachable;
+}
+
+/// Attaches the signed compatibility matrix snapshot bundled at build time.
+fn addMatrixSnapshot(b: *std.Build, mod: *std.Build.Module) void {
+    const files = b.addWriteFiles();
+    _ = files.addCopyFile(b.path("data/compact/matrix.json"), "matrix.json");
+    mod.addAnonymousImport("matrix_snapshot", .{
+        .root_source_file = files.add("matrix_snapshot.zig", "pub const json: []const u8 = @embedFile(\"matrix.json\");\n"),
+    });
 }
 
 /// Dependencies shared across standalone Zig unit test binaries.
@@ -317,6 +338,10 @@ fn addUnitTest(b: *std.Build, test_step: *std.Build.Step, root: []const u8, deps
     test_module.addImport("zio", deps.zio.module("zio"));
     test_module.addImport("soup_abi", deps.soup);
     test_module.addOptions("build_options", deps.build_options);
+    if (std.mem.endsWith(u8, root, "matrix.zig") or std.mem.endsWith(u8, root, "matrix_verify.zig")) {
+        test_module.linkSystemLibrary("c", .{});
+        addMatrixSnapshot(b, test_module);
+    }
     const tests = b.addTest(.{ .root_module = test_module });
     if (std.mem.eql(u8, root, "src/web/permission_store.zig") or std.mem.eql(u8, root, "src/preferences/settings.zig")) {
         const schema_files = b.addWriteFiles();

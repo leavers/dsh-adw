@@ -298,7 +298,7 @@ pub const Application = extern struct {
         const store = &data.store.?;
         updates.init(store, restartBuiltin);
         if (store.updatesSupported()) {
-            inline for (.{ settings.builtin_auto_update, settings.builtin_allow_rc }) |key| {
+            inline for (.{ settings.builtin_auto_update, settings.update_channel }) |key| {
                 _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ key, @ptrCast(&onUpdatesChanged), C.as(self, gobject.Object), .{});
             }
         }
@@ -324,11 +324,12 @@ pub const Application = extern struct {
         const window = app.getActiveWindow() orelse return;
         watch.switchBuiltin(true);
         coordinator.stop(.builtin);
-        job.start(gobject.ext.as(gtk.Widget, window), null, .builtin, &onRestarted, null);
+        job.start(.{ .widget = gobject.ext.as(gtk.Widget, window), .context = null, .request = .builtin, .callback = &onRestarted });
     }
 
     /// A later ordinary reconnect must leave other tabs alone.
-    fn onRestarted(_: ?*anyopaque, _: *const job.Outcome) callconv(.c) void {
+    fn onRestarted(_: ?*anyopaque, outcome: *const job.Outcome) callconv(.c) void {
+        if (outcome.* == .canceled or outcome.* == .user_incompatible) return;
         watch.switchBuiltin(false);
     }
 

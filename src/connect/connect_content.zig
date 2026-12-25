@@ -325,7 +325,7 @@ pub const ConnectContent = extern struct {
             return;
         };
         self.begin(.manual);
-        job.start(self.widget(), self, .{ .manual = copy }, &onOutcome, null);
+        job.start(.{ .widget = self.widget(), .context = self, .request = .{ .manual = copy }, .callback = &onOutcome });
     }
 
     /// Starts attaching to the default dsh web.
@@ -338,7 +338,7 @@ pub const ConnectContent = extern struct {
     fn connectDefault(self: *Self) void {
         if (private(self).busy != .idle) return;
         self.begin(.user);
-        job.start(self.widget(), self, .user, &onOutcome, null);
+        job.start(.{ .widget = self.widget(), .context = self, .request = .user, .callback = &onOutcome, .interactive = true });
     }
 
     /// Starts the built-in runtime, installing it when it is missing.
@@ -351,7 +351,7 @@ pub const ConnectContent = extern struct {
     fn connectBuiltin(self: *Self) void {
         if (private(self).busy != .idle) return;
         self.begin(.builtin);
-        job.start(self.widget(), self, .builtin, &onOutcome, &onProgress);
+        job.start(.{ .widget = self.widget(), .context = self, .request = .builtin, .callback = &onOutcome, .progress = &onProgress });
     }
 
     /// Updates the busy state and notifies the matching spinner property.
@@ -396,6 +396,7 @@ pub const ConnectContent = extern struct {
                 self.setBusy(.idle);
                 self.report(failure, busy);
             },
+            .canceled, .user_incompatible => self.setBusy(.idle),
         }
     }
 

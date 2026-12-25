@@ -12,6 +12,7 @@ import pytest
 from common import ci_guards
 from common.ci_guards import (
     DEFAULT_DURATION_LIMIT,
+    ci_config,
     current_ci_job,
     duration_limit,
     interactive_demo_enabled,
@@ -19,10 +20,8 @@ from common.ci_guards import (
     resolve_duration_limit,
     resolve_skip_reason,
     should_enforce_duration,
-    skip_in_ci,
-    skip_reason_for,
 )
-from common.marks import skip_in_ci as marks_skip_in_ci
+from common.marks import ci_config as marks_ci_config
 
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 
@@ -111,20 +110,32 @@ def test_environment_helpers_and_skip_matching() -> None:
     assert current_ci_job({}) is None
     assert current_ci_job({"GITHUB_JOB": "  e2e  "}) == "e2e"
     assert current_ci_job({"GITHUB_JOB": "   "}) is None
-
-    assert skip_reason_for((), "x", {}) is None
-    assert skip_reason_for((), "why", {"GITHUB_ACTIONS": "true"}) == "why"
-    assert skip_reason_for((), "", {"GITHUB_ACTIONS": "true"}) == "skipped in GitHub CI"
+    gha = {"GITHUB_ACTIONS": "true", "GITHUB_JOB": "matrix"}
+    assert resolve_skip_reason(None, environ={}) is None
+    assert resolve_skip_reason(None, environ={"GITHUB_ACTIONS": "true"}) is None
+    for env in (
+        {"GITHUB_ACTIONS": "true"},
+        {"GITHUB_ACTIONS": "true", "GITHUB_JOB": " "},
+        {"GITHUB_ACTIONS": "true", "GITHUB_JOB": "unit"},
+    ):
+        dec = ci_config(includes=["matrix"])
+        fn = dec(lambda: None)
+        if env.get("GITHUB_JOB", "").strip() == "matrix":
+            assert resolve_skip_reason(fn, environ=env) is None
+        else:
+            assert resolve_skip_reason(fn, environ=env) is not None
     assert (
-        skip_reason_for(("e2e",), "", {"GITHUB_ACTIONS": "true", "GITHUB_JOB": "e2e"})
-        == "skipped in GitHub CI job e2e"
+        resolve_skip_reason(ci_config(excludes=["matrix"])(lambda: None), environ=gha)
+        is not None
     )
     assert (
-        skip_reason_for(
-            ("e2e",), "reason", {"GITHUB_ACTIONS": "true", "GITHUB_JOB": "ui"}
+        resolve_skip_reason(
+            ci_config(excludes=["matrix"])(lambda: None),
+            environ={**gha, "GITHUB_JOB": "ui"},
         )
         is None
     )
+    assert gha  # GHA mapping inspected above
 
 
 def test_duration_enforcement_decisions() -> None:
@@ -146,30 +157,61 @@ def test_duration_enforcement_decisions() -> None:
 
 
 def test_decorators_validate_arguments_and_stack() -> None:
+    for bad in ([], (), "matrix", [""], [123]):
+        with pytest.raises(ValueError):
+            ci_config(includes=bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            ci_config(excludes=bad)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
-        skip_in_ci("")
-    with pytest.raises(ValueError):
-        skip_in_ci(123)  # type: ignore[arg-type]
-    with pytest.raises(ValueError):
-        skip_in_ci(reason=1)  # type: ignore[arg-type]
+        ci_config(reason=1)  # type: ignore[arg-type]
     for bad in (0, -1, float("nan"), float("inf"), True, "5"):
         with pytest.raises(ValueError):
             duration_limit(bad)  # type: ignore[arg-type]
 
-    @skip_in_ci("e2e", reason="only e2e")
-    @skip_in_ci(reason="all ci")
+    @ci_config(excludes=["e2e"], reason="e2e excluded")
+    @ci_config(includes=["ui"])
     def stacked() -> None:
         pass
 
-    assert marks_skip_in_ci is ci_guards.skip_in_ci
+    assert marks_ci_config is ci_guards.ci_config
+    assert (
+        resolve_skip_reason(
+            stacked, environ={"GITHUB_ACTIONS": "true", "GITHUB_JOB": "e2e"}
+        )
+        == "e2e excluded"
+    )
+    assert (
+        resolve_skip_reason(
+            stacked, environ={"GITHUB_ACTIONS": "true", "GITHUB_JOB": "other"}
+        )
+        is not None
+    )
     assert (
         resolve_skip_reason(
             stacked, environ={"GITHUB_ACTIONS": "true", "GITHUB_JOB": "ui"}
         )
-        == "all ci"
+        is None
+    )
+    assert (
+        resolve_skip_reason(
+            ci_config()(lambda: None),
+            environ={"GITHUB_ACTIONS": "true", "GITHUB_JOB": "ui"},
+        )
+        is None
+    )
+    assert (
+        resolve_skip_reason(
+            ci_config(includes=["matrix"])(lambda: None),
+            environ={"GITHUB_ACTIONS": "true"},
+        )
+        is not None
+    )
+    assert (
+        resolve_skip_reason(ci_config(includes=["matrix"])(lambda: None), environ={})
+        is None
     )
 
-    @skip_in_ci("e2e", reason="only e2e")
+    @ci_config(excludes=["e2e"], reason="only e2e")
     class Case:
         @duration_limit(3)
         def method(self) -> None:
@@ -193,14 +235,14 @@ def test_decorators_validate_arguments_and_stack() -> None:
 def test_pytest_skips_whole_suite_or_matching_job(tmp_path: Path) -> None:
     source = """
         import pytest
-        from common.marks import skip_in_ci
+        from common.marks import ci_config
 
-        @skip_in_ci()
+        @ci_config(includes=["__none__"])
         def test_all_ci():
             assert False
 
-        @skip_in_ci("e2e", reason="e2e only")
-        def test_e2e_only():
+        @ci_config(includes=["ui"], reason="ui only")
+        def test_ui_only():
             assert False
     """
     local = _run_pytest(tmp_path, source)
@@ -300,18 +342,18 @@ def test_unittest_runner_skips_and_checks_duration(tmp_path: Path) -> None:
     skipped = """
         import time
         import unittest
-        from common.ci_guards import duration_limit, skip_in_ci
+        from common.ci_guards import duration_limit, ci_config
 
         class Guarded(unittest.TestCase):
-            @skip_in_ci()
+            @ci_config(includes=["__none__"])
             def test_always(self):
                 self.fail("must be skipped in CI")
 
-            @skip_in_ci("e2e", reason="e2e only")
-            def test_e2e_only(self):
+            @ci_config(includes=["ui"], reason="ui only")
+            def test_ui_only(self):
                 self.fail("must be skipped in e2e")
 
-        @skip_in_ci("e2e", reason="class skip")
+        @ci_config(includes=["ui"], reason="ui class")
         class Suite(unittest.TestCase):
             @duration_limit(0.01)
             def test_slow(self):

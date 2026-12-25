@@ -323,3 +323,57 @@ pub extern fn webkit_notification_get_body(notification: *Notification) ?[*:0]co
 pub extern fn webkit_notification_clicked(notification: *Notification) void;
 /// Requests closing an active WebKit notification.
 pub extern fn webkit_notification_close(notification: *Notification) void;
+
+/// Returns non-zero when a JavaScriptCore value holds a string.
+extern fn jsc_value_is_string(value: ?*anyopaque) c_int;
+/// Converts a JavaScriptCore value to a newly allocated UTF-8 string.
+extern fn jsc_value_to_string(value: ?*anyopaque) ?[*:0]u8;
+/// Increments a GObject reference count.
+extern fn g_object_ref(object: *anyopaque) ?*anyopaque;
+/// Decrements a GObject reference count.
+extern fn g_object_unref(object: ?*anyopaque) void;
+
+/// Receives a page's dsh release version on the GTK main loop (borrowed for the call).
+pub const BootVersionCallback = *const fn (ctx: ?*anyopaque, version: ?[*:0]const u8) callconv(.c) void;
+
+/// Heap context for one in-flight JavaScript version evaluation.
+const EvalBox = struct {
+    /// Callback invoked once on completion.
+    cb: BootVersionCallback,
+    /// Opaque caller context forwarded to `cb`.
+    ctx: ?*anyopaque,
+    /// View retained until the callback finishes.
+    view: *WebView,
+};
+
+/// Evaluates `__DSH_BOOT__.release.version` asynchronously in `view`.
+pub fn evalBootVersion(view: *WebView, ctx: ?*anyopaque, cb: BootVersionCallback) void {
+    const script: [:0]const u8 = "globalThis.__DSH_BOOT__ && globalThis.__DSH_BOOT__.release ? String(globalThis.__DSH_BOOT__.release.version || '') : '';";
+    const box = std.heap.page_allocator.create(EvalBox) catch {
+        cb(ctx, null);
+        return;
+    };
+    box.* = .{ .cb = cb, .ctx = ctx, .view = view };
+    _ = g_object_ref(view);
+    webkit_web_view_evaluate_javascript(view, script.ptr, @intCast(script.len), null, null, null, &onEvalDone, box);
+}
+
+/// Releases the evaluation box and forwards the string result, if any.
+fn onEvalDone(_: ?*anyopaque, result: *anyopaque, user_data: ?*anyopaque) callconv(.c) void {
+    const box: *EvalBox = @ptrCast(@alignCast(user_data.?));
+    defer {
+        _ = g_object_unref(box.view);
+        std.heap.page_allocator.destroy(box);
+    }
+    if (webkit_web_view_evaluate_javascript_finish(box.view, result, null)) |value| {
+        defer _ = g_object_unref(value);
+        if (jsc_value_is_string(value) != 0) {
+            if (jsc_value_to_string(value)) |raw| {
+                defer glib.free(raw);
+                box.cb(box.ctx, std.mem.span(raw));
+                return;
+            }
+        }
+    }
+    box.cb(box.ctx, null);
+}

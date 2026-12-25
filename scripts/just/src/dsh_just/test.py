@@ -166,6 +166,28 @@ _HANDLERS = {
             "`--narrate` with `--show` for captions, `--step` for terminal stepping, `-k` to filter)."
         ),
     ),
+    "matrix": passthrough_recipe(
+        RecipeHelp(
+            "test",
+            "matrix",
+            "Run dsh compatibility matrix integration tests.",
+            examples=(
+                "just test::matrix",
+                "just test::matrix --sandbox direct",
+            ),
+        ),
+        [
+            "uv",
+            "run",
+            "--locked",
+            "pytest",
+            "tests/ci/test_matrix_compat.py",
+            "--sandbox",
+            "direct",
+        ],
+        arg_name="PYTEST_ARGS",
+        arg_help="Optional pytest flags.",
+    ),
     "flatpak-smoke": passthrough_recipe(
         RecipeHelp(
             "test",

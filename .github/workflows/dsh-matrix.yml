@@ -1,0 +1,226 @@
+name: dsh compatibility matrix
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      force_dsh:
+        description: Comma-separated dsh versions to re-test even if previously failed
+        type: string
+        default: ""
+      dry_run:
+        description: Run tests without opening a pull request
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+concurrency:
+  group: dsh-matrix
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      has_pairs: ${{ steps.plan.outputs.has_pairs }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan matrix test pairs
+        id: plan
+        env:
+          FORCE_DSH: ${{ github.event.inputs.force_dsh || '' }}
+        run: |
+          python3 scripts/ci/compat_matrix.py discover --out discover.json --max-pairs 24 --include-current --force-dsh "$FORCE_DSH"
+
+  matrix:
+    name: matrix (${{ matrix.client }} x ${{ matrix.dsh }})
+    needs: discover
+    if: ${{ needs.discover.outputs.has_pairs == 'true' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect runner CPU
+        id: cpu
+        run: |
+          model="$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n1)"
+          slug="$(printf '%s' "${model:-unknown}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
+      - name: Cache the downloaded dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+          key: >-
+            matrix-deps-v1-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', '**/uv.lock', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            matrix-deps-v1-
+            deps-ci-weston-
+      - name: Cache Zig host build objects
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/zig/b
+            ~/.cache/zig/h
+            ~/.cache/zig/o
+            ~/.cache/zig/z
+            .zig-cache
+          key: >-
+            matrix-zig-v1-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            matrix-zig-v1-
+      - run: sh scripts/ci/ci-setup.sh ci-weston
+      - name: Prepare uv dependencies
+        run: uv sync --locked
+      - name: Test candidate pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DSH_ADW_TARGET: prefix
+        run: >-
+          python3 scripts/ci/compat_matrix.py test
+          --client "${{ matrix.client }}"
+          --dsh "${{ matrix.dsh }}"
+          --ref "${{ matrix.ref }}"
+          --mode manual
+          --result-json "result-${{ matrix.client }}-${{ matrix.dsh }}.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: matrix-result-${{ matrix.client }}-${{ matrix.dsh }}
+          path: result-${{ matrix.client }}-${{ matrix.dsh }}.json
+          if-no-files-found: error
+          retention-days: 3
+
+  collect:
+    needs: [discover, matrix]
+    if: always() && needs.discover.result == 'success' && needs.matrix.result != 'cancelled'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.MATRIX_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          persist-credentials: false
+      - name: Create results directory
+        run: mkdir -p results
+      - uses: actions/download-artifact@v8
+        if: needs.matrix.result != 'skipped'
+        continue-on-error: true
+        with:
+          pattern: matrix-result-*
+          path: results/
+          merge-multiple: true
+      - name: Apply results and sign the matrix
+        env:
+          MATRIX_SIGNING_KEY: ${{ secrets.MATRIX_SIGNING_KEY }}
+          PUSH_TOKEN: ${{ secrets.MATRIX_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.MATRIX_BOT_TOKEN || secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          AUTO_MERGE: ${{ vars.MATRIX_AUTO_MERGE != 'false' && 'true' || 'false' }}
+          HAS_BOT_TOKEN: ${{ secrets.MATRIX_BOT_TOKEN != '' && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MATRIX_SIGNING_KEY:-}" ]; then
+            echo "::warning::MATRIX_SIGNING_KEY is not set; skipping matrix signing and pull request."
+            exit 0
+          fi
+          KEY_FILE="$(mktemp)"
+          chmod 600 "$KEY_FILE"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s' "$MATRIX_SIGNING_KEY" | base64 -d > "$KEY_FILE" 2>/dev/null || printf '%s' "$MATRIX_SIGNING_KEY" > "$KEY_FILE"
+          shopt -s nullglob
+          result_files=(results/result-*.json)
+          if [ "${#result_files[@]}" -eq 0 ]; then
+            echo "no pair results downloaded; matrix unchanged"
+            exit 0
+          fi
+          python3 scripts/ci/compat_matrix.py apply --results-dir results/ --key-file "$KEY_FILE"
+          python3 scripts/ci/compat_matrix.py verify-matrix
+          if [ -f results/issues.json ] && [ "$DRY_RUN" != "true" ]; then
+            python3 - "$PUSH_TOKEN" <<'PY'
+          import json, os, subprocess, sys
+          token = sys.argv[1]
+          env = {**os.environ, "GH_TOKEN": token}
+          issues = json.load(open("results/issues.json", encoding="utf-8"))["failed"]
+          subprocess.run(["gh", "label", "create", "dsh-compat-failure", "--color", "d73a4a", "--force"], env=env, check=False)
+          for item in issues:
+              found = subprocess.run(
+                  ["gh", "issue", "list", "--state", "all", "--label", "dsh-compat-failure",
+                   "--search", item["title"], "--json", "number,state,title,body"],
+                  capture_output=True, text=True, env=env, check=True,
+              )
+              matches = [i for i in json.loads(found.stdout) if i["title"] == item["title"]]
+              clients_text = " ".join(c["client"] for c in item["clients"])
+              if not matches:
+                  subprocess.run(["gh", "issue", "create", "--title", item["title"],
+                                  "--label", "dsh-compat-failure", "--body", item["body"]],
+                                 env=env, check=True)
+              else:
+                  number = matches[0]["number"]
+                  if matches[0]["state"] != "OPEN":
+                      subprocess.run(["gh", "issue", "reopen", str(number)], env=env, check=True)
+                  comments = subprocess.run(
+                      ["gh", "api", f"repos/{{owner}}/{{repo}}/issues/{number}/comments", "--paginate", "--jq", ".[].body"],
+                      capture_output=True, text=True, env=env, check=False,
+                  ).stdout
+                  fresh = [c for c in item["clients"] if c["client"] not in (matches[0].get("body") or "") and c["client"] not in comments]
+                  if fresh:
+                      body = "\n".join(f"- client `{c['client']}`: {c['reason']}" for c in fresh)
+                      subprocess.run(["gh", "issue", "comment", str(number), "--body", body],
+                                     env=env, check=True)
+          PY
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            exit 0
+          fi
+          if git diff --quiet -- data/compact/matrix.json data/compact/matrix.json.sig compat/attempted.json; then
+            echo "matrix unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B compat/auto-update
+          git add data/compact/matrix.json data/compact/matrix.json.sig compat/attempted.json
+          git commit -m "chore(matrix): update dsh compatibility matrix"
+          PUSH_URL="https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch "$PUSH_URL" compat/auto-update 2>/dev/null || true
+          OLD_SHA="$(git rev-parse --verify -q FETCH_HEAD || true)"
+          if [ -n "$OLD_SHA" ]; then
+            git push --force-with-lease=refs/heads/compat/auto-update:"$OLD_SHA" "$PUSH_URL" compat/auto-update:compat/auto-update
+          else
+            git push "$PUSH_URL" compat/auto-update:compat/auto-update
+          fi
+          PR_NUMBER="$(gh pr list --head compat/auto-update --state open --json number --jq '.[0].number')"
+          if [ -z "$PR_NUMBER" ]; then
+            PR_URL="$(gh pr create --base main --head compat/auto-update --title 'chore(matrix): update dsh compatibility matrix' --body 'Automated compatibility matrix update.')"
+            PR_NUMBER="${PR_URL##*/}"
+          fi
+          if [ "$AUTO_MERGE" = "true" ] && [ "$HAS_BOT_TOKEN" = "true" ]; then
+            gh pr merge "$PR_NUMBER" --auto --squash || echo "::warning::Could not enable auto-merge; leaving PR open."
+          elif [ "$HAS_BOT_TOKEN" != "true" ]; then
+            echo "::warning::MATRIX_BOT_TOKEN is not set; leaving PR open for manual review because GITHUB_TOKEN PRs do not trigger required pull_request checks."
+            gh workflow run checks.yml --ref compat/auto-update || echo "::warning::Could not dispatch checks workflow manually."
+          fi

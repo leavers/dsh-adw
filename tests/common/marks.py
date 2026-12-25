@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 
 from common.ci_guards import (
-    duration_limit as duration_limit,
+    ci_config as ci_config,
 )
 from common.ci_guards import (
-    skip_in_ci as skip_in_ci,
+    duration_limit as duration_limit,
 )
 
 DEFAULT_SANDBOX = "podman"

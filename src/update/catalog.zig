@@ -17,29 +17,69 @@ pub const Candidate = struct {
     /// SHA-512 SRI value pinned before npm resolves any dependencies.
     integrity: [:0]const u8,
 
-    /// Releases both strings returned by select.
+    /// Releases both strings returned by findExact.
     pub fn deinit(self: Candidate, allocator: Allocator) void {
         allocator.free(self.version);
         allocator.free(self.integrity);
     }
 };
 
-/// Only stable releases and numbered RCs are eligible, including as the current version.
-fn parseVersion(text: []const u8) ?std.SemanticVersion {
-    // Zig's unsigned integer parser allows underscores in the version core.
-    if (std.mem.findScalar(u8, text, '_') != null) return null;
+/// Parses a canonical semantic version without build metadata up to 95 bytes.
+pub fn parseVersion(text: []const u8) ?std.SemanticVersion {
+    if (text.len == 0 or text.len > 95 or std.mem.findScalar(u8, text, '_') != null) return null;
     const version = std.SemanticVersion.parse(text) catch return null;
     if (version.build != null) return null;
     if (version.pre) |pre| {
-        if (!std.mem.startsWith(u8, pre, "rc.")) return null;
-        for (pre[3..]) |c| if (!std.ascii.isDigit(c)) return null;
+        if (std.mem.startsWith(u8, pre, "rc")) {
+            if (!std.mem.startsWith(u8, pre, "rc.") or pre.len <= 3) return null;
+            for (pre[3..]) |c| if (!std.ascii.isDigit(c)) return null;
+        }
     }
     return version;
+}
+
+/// Classifies a version into the compatibility matrix release channel.
+pub fn channelOf(version: []const u8) []const u8 {
+    const parsed = parseVersion(version) orelse return "dev";
+    const pre = parsed.pre orelse return "stable";
+    const first = if (std.mem.indexOfScalar(u8, pre, '.')) |dot| pre[0..dot] else pre;
+    if (std.mem.eql(u8, first, "rc")) return "rc";
+    if (std.mem.eql(u8, first, "alpha")) return "alpha";
+    if (std.mem.eql(u8, first, "beta")) return "beta";
+    return "dev";
+}
+
+/// Reports whether the given update channel allows versions like `version`.
+pub fn channelAllows(channel: []const u8, version: []const u8) bool {
+    if (std.mem.eql(u8, channel, "development")) return true;
+    const kind = channelOf(version);
+    if (std.mem.eql(u8, kind, "stable")) return true;
+    if (std.mem.eql(u8, channel, "stable")) return false;
+    return std.mem.eql(u8, kind, "rc");
 }
 
 /// Validates a version read from disk before using it in an install request.
 pub fn validVersion(text: []const u8) bool {
     return parseVersion(text) != null;
+}
+
+/// Finds the exact version entry in npm registry metadata and verifies its tarball and SRI.
+pub fn findExact(allocator: Allocator, metadata: []const u8, version: []const u8) !?Candidate {
+    if (metadata.len > metadata_limit) return error.MetadataTooLarge;
+    _ = parseVersion(version) orelse return error.InvalidVersion;
+    const document = std.json.parseFromSlice(Registry, allocator, metadata, json_options) catch return error.InvalidMetadata;
+    defer document.deinit();
+    if (!std.mem.eql(u8, name, document.value.name)) return error.InvalidMetadata;
+    const versions = document.value.versions.map;
+    const index = for (versions.keys(), 0..) |key, i| {
+        if (std.mem.eql(u8, key, version)) break i;
+    } else return null;
+    const entry = versions.values()[index];
+    if (!std.mem.eql(u8, versions.keys()[index], entry.version) or !std.mem.eql(u8, entry.name orelse name, name) or
+        !validRelease(entry.version, entry.dist.tarball, entry.dist.integrity)) return error.InvalidMetadata;
+    const owned_version = try allocator.dupeSentinel(u8, entry.version, 0);
+    errdefer allocator.free(owned_version);
+    return .{ .version = owned_version, .integrity = try allocator.dupeSentinel(u8, entry.dist.integrity, 0) };
 }
 
 /// Fields retained from the npm abbreviated metadata document.
@@ -70,31 +110,6 @@ fn validIntegrity(value: []const u8) bool {
     if ((decoder.calcSizeForSlice(encoded) catch return false) != digest.len) return false;
     decoder.decode(&digest, encoded) catch return false;
     return true;
-}
-
-/// Returns the highest eligible upgrade or null when the current channel has none.
-pub fn select(allocator: Allocator, metadata: []const u8, current: []const u8, allow_rc: bool) !?Candidate {
-    if (metadata.len > metadata_limit) return error.MetadataTooLarge;
-    var best = parseVersion(current) orelse return error.InvalidVersion;
-    const document = std.json.parseFromSlice(Registry, allocator, metadata, json_options) catch return error.InvalidMetadata;
-    defer document.deinit();
-    if (!std.mem.eql(u8, name, document.value.name)) return error.InvalidMetadata;
-    var selected: ?usize = null;
-    const versions = document.value.versions.map;
-    for (versions.keys(), 0..) |key, index| {
-        const version = parseVersion(key) orelse continue;
-        if (!allow_rc and version.pre != null) continue;
-        if (version.order(best) != .gt) continue;
-        selected = index;
-        best = version;
-    }
-    const index = selected orelse return null;
-    const entry = versions.values()[index];
-    if (!std.mem.eql(u8, entry.name orelse name, name) or !std.mem.eql(u8, versions.keys()[index], entry.version) or
-        !validRelease(entry.version, entry.dist.tarball, entry.dist.integrity)) return error.InvalidMetadata;
-    const version = try allocator.dupeSentinel(u8, entry.version, 0);
-    errdefer allocator.free(version);
-    return .{ .version = version, .integrity = try allocator.dupeSentinel(u8, entry.dist.integrity, 0) };
 }
 
 /// Identity fields from the installed package.json.
@@ -243,27 +258,53 @@ fn release(comptime version: []const u8) []const u8 {
     return "\"" ++ version ++ "\":{\"version\":\"" ++ version ++ "\",\"dist\":{\"tarball\":\"https://registry.npmjs.org/@deepseek-ai/dsh/-/dsh-" ++ version ++ ".tgz\",\"integrity\":\"" ++ fixture_digest ++ "\"}}";
 }
 
-test "select ignores latest, compares rc numerically and ranks a final release above its RC" {
-    const metadata = comptime "{\"name\":\"@deepseek-ai/dsh\",\"dist-tags\":{\"latest\":\"1.2.4-rc.9\"},\"versions\":{" ++
-        release("1.2.4-rc.10") ++ "," ++ release("1.2.3") ++ "," ++ release("1.2.4-rc.9") ++ "}}";
-    const stable = (try select(testing.allocator, metadata, "1.2.3-rc.99", false)).?;
-    defer stable.deinit(testing.allocator);
-    try testing.expectEqualStrings("1.2.3", stable.version);
-    const rc = (try select(testing.allocator, metadata, "1.2.4-rc.9", true)).?;
-    defer rc.deinit(testing.allocator);
-    try testing.expectEqualStrings("1.2.4-rc.10", rc.version);
-    try testing.expectEqualStrings(fixture_digest, rc.integrity);
-    try testing.expect(try select(testing.allocator, metadata, "1.2.4", true) == null);
+test "findExact rejects oversized responses, malformed JSON, foreign tarballs and malformed digests" {
+    const oversized = try testing.allocator.alloc(u8, metadata_limit + 1);
+    defer testing.allocator.free(oversized);
+    try testing.expectError(error.MetadataTooLarge, findExact(testing.allocator, oversized, "0.1.0"));
+    try testing.expectError(error.InvalidMetadata, findExact(testing.allocator, "{", "0.1.0"));
+    try testing.expectError(error.InvalidVersion, findExact(testing.allocator, "{}", "bad_version"));
+    const metadata = comptime "{\"name\":\"@deepseek-ai/dsh\",\"versions\":{" ++ release("2.0.0") ++ "}}";
+    for ([_][]const u8{ "registry.npmjs.org", "sha512-", "dsh-2.0.0.tgz", fixture_digest }) |invalid| {
+        const modified = try std.mem.replaceOwned(u8, testing.allocator, metadata, invalid, "bad");
+        defer testing.allocator.free(modified);
+        try testing.expectError(error.InvalidMetadata, findExact(testing.allocator, modified, "2.0.0"));
+    }
 }
 
-test "validVersion rejects unsafe or noncanonical versions, including overflows" {
+test "validVersion rejects unsafe or noncanonical versions and accepts prereleases" {
     for ([_][]const u8{
-        "01.0.0",      "1_2.0.0",      "1.2.3+abc",                     "1.2.3-alpha.1",
-        "1.2.3-rc",    "1.2.3-rc.",    "1.2.3-rc.-1",                   "1.2.3-rc.01",
-        "1.2.3-rc.1a", "1.2.3-rc.1.0", "1.2.3-rc.18446744073709551616", "18446744073709551616.0.1",
+        "01.0.0",                        "1_2.0.0",                  "1.2.3+abc",   "1.2.3-rc.",
+        "1.2.3-rc.-1",                   "1.2.3-rc.01",              "1.2.3-rc.1a", "1.2.3-rc.1.0",
+        "1.2.3-rc.18446744073709551616", "18446744073709551616.0.1", "1.2.3-..",    "123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890.0.0",
     }) |text| {
         try testing.expect(!validVersion(text));
     }
+    try testing.expect(validVersion("0.4.0-alpha.1"));
+    try testing.expect(validVersion("0.4.0-beta.2"));
+    try testing.expectEqualStrings("alpha", channelOf("0.4.0-alpha.1"));
+    try testing.expectEqualStrings("beta", channelOf("0.4.0-beta"));
+    try testing.expectEqualStrings("rc", channelOf("0.3.0-rc.5"));
+    try testing.expectEqualStrings("stable", channelOf("0.3.0"));
+    try testing.expectEqualStrings("dev", channelOf("0.3.0-nightly.1"));
+    try testing.expectEqualStrings("dev", channelOf("bad"));
+    try testing.expect(channelAllows("stable", "1.0.0"));
+    try testing.expect(!channelAllows("stable", "1.0.0-rc.1"));
+    try testing.expect(channelAllows("rc", "1.0.0-rc.1"));
+    try testing.expect(!channelAllows("rc", "1.0.0-alpha.1"));
+    try testing.expect(channelAllows("development", "1.0.0-alpha.1"));
+}
+
+test "findExact returns only the requested verified release" {
+    const metadata = comptime "{\"name\":\"@deepseek-ai/dsh\",\"versions\":{" ++
+        release("1.2.4-rc.10") ++ "," ++ release("1.2.3") ++ "," ++ release("0.4.0-alpha.1") ++ "}}";
+    const alpha = (try findExact(testing.allocator, metadata, "0.4.0-alpha.1")).?;
+    defer alpha.deinit(testing.allocator);
+    try testing.expectEqualStrings("0.4.0-alpha.1", alpha.version);
+    try testing.expect(try findExact(testing.allocator, metadata, "9.9.9") == null);
+    const bad = try std.mem.replaceOwned(u8, testing.allocator, metadata, fixture_digest, "sha512-bad");
+    defer testing.allocator.free(bad);
+    try testing.expectError(error.InvalidMetadata, findExact(testing.allocator, bad, "1.2.3"));
 }
 
 test "installedVersion verifies the package at the supplied installation root" {
@@ -313,18 +354,5 @@ test "validateLock binds the exact dsh tarball and verifies all dependency sourc
         defer testing.allocator.free(modified);
         try tmp.dir.writeFile(testing.io, .{ .sub_path = "package-lock.json", .data = modified });
         try testing.expectError(error.InvalidLock, validateLock(testing.allocator, tmp.dir, candidate));
-    }
-}
-
-test "select rejects oversized responses, malformed JSON, foreign tarballs and malformed digests" {
-    const oversized = try testing.allocator.alloc(u8, metadata_limit + 1);
-    defer testing.allocator.free(oversized);
-    try testing.expectError(error.MetadataTooLarge, select(testing.allocator, oversized, "0.1.0", true));
-    try testing.expectError(error.InvalidMetadata, select(testing.allocator, "{", "0.1.0", true));
-    const metadata = comptime "{\"name\":\"@deepseek-ai/dsh\",\"versions\":{" ++ release("2.0.0") ++ "}}";
-    for ([_][]const u8{ "registry.npmjs.org", "sha512-", "dsh-2.0.0.tgz", fixture_digest }) |invalid| {
-        const modified = try std.mem.replaceOwned(u8, testing.allocator, metadata, invalid, "bad");
-        defer testing.allocator.free(modified);
-        try testing.expectError(error.InvalidMetadata, select(testing.allocator, modified, "0.1.0", true));
     }
 }

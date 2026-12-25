@@ -94,6 +94,7 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
   that does not become `latest`; any other tag, including `-post1`, becomes
   the latest.
 - Do not edit `README.md` without the user's permission; it is user-facing.
+- The signed compatibility matrix lives in `data/compact/matrix.json` (CI failure ledger in `compat/attempted.json`); keep its signature, public-key anchor, and built-in/Flatpak pins aligned (`python3 scripts/ci/compat_matrix.py verify-release`). See `data/compact/README.md`.
 - The Flatpak image has its own rules: read [flatpak/AGENTS.md](flatpak/AGENTS.md) before changing the manifest, its npm sources, or any code that branches on `-Dflatpak=true`.
 - Test UI, one-off checks included, in the isolated Wayland session under [tests/e2e](tests/e2e/). Avoid Xvfb, `xdotool`, and other X11 tooling: without a window manager, drag and tile behaviour cannot be observed. The exception is a manual usability check: `just app::run ubuntu` (or `fedora`) opens one window from a throwaway container on the host compositor; see `just app::run --help` for container isolation details.
 
@@ -115,6 +116,8 @@ just app::clean # remove .zig-cache, zig-out, zig-pkg, dist, and the Flatpak bui
 just package::build deb [rpm|pacman|all] # build packages into dist/<format>/, in a container when needed
 just package::check deb # build, then assert the archives carry the right files
 just package::smoke # install each package and render the built-in page; slow
+just release::bump-dsh # bump built-in and Flatpak dsh pin from the signed matrix and re-sign
+just test::matrix # run dsh compatibility matrix integration tests
 just format::all # format sources, scripts, YAML, the Dockerfiles, and justfiles; requires dockerfmt and pnpm
 just check::format # verify formatting without modifying files
 just check::health check # run the repository structure checker

@@ -38,7 +38,7 @@ def _test_targets(item: pytest.Item) -> tuple[object | None, type | None]:
 
 
 def pytest_runtest_setup(item: pytest.Item) -> None:
-    """Skip a test when any of its `@skip_in_ci` rules matches this job."""
+    """Skip a test when any of its `@ci_config` rules matches this job."""
     function, cls = _test_targets(item)
     reason = resolve_skip_reason(function, cls)
     if reason is not None:

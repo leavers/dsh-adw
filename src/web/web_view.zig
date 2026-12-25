@@ -115,6 +115,8 @@ pub const WebView = extern struct {
         pub const authentication_required = gobject.ext.defineSignal("authentication-required", Self, &.{}, void);
         /// Emitted when the bound target appears, changes, or is cleared.
         pub const source_changed = gobject.ext.defineSignal("source-changed", Self, &.{}, void);
+        /// Emitted on load start (`false`) or finish (`true`).
+        pub const load_changed = gobject.ext.defineSignal("load-changed", Self, &.{bool}, void);
         /// Emitted whenever the loaded page's `title` property changes.
         pub const title_changed = struct {
             /// GObject signal name.
@@ -168,6 +170,7 @@ pub const WebView = extern struct {
         signals.source_changed.register(.{});
         signals.snapshot_ready.register(.{});
         signals.authentication_required.register(.{});
+        signals.load_changed.register(.{});
         gobject.ext.registerProperties(class, &.{
             properties.@"zoom-percent",
             properties.connection,
@@ -799,7 +802,7 @@ pub const WebView = extern struct {
             allocator.destroy(pending);
             return self.setConnection(.failed);
         };
-        job.start(self.widget(), pending, .{ .reconnect = .{ .target = request, .session = session } }, &onOutcome, null);
+        job.start(.{ .widget = self.widget(), .context = pending, .request = .{ .reconnect = .{ .target = request, .session = session } }, .callback = &onOutcome });
     }
 
     /// Copy the authenticated link into the action before the launch job releases it.
@@ -824,6 +827,7 @@ pub const WebView = extern struct {
                 error.Offline, error.Refused => self.setConnection(if (pending.recheck) .still_unresponsive else .retry_failed),
                 else => self.setConnection(.failed),
             },
+            .canceled, .user_incompatible => {},
         }
     }
 
@@ -916,6 +920,7 @@ pub const WebView = extern struct {
         }
         switch (event) {
             .started => {
+                signals.load_changed.emit(self, null, .{false}, null);
                 state.tls_failure = false;
                 if (state.connection.busy()) {
                     state.serial +%= 1;
@@ -928,7 +933,8 @@ pub const WebView = extern struct {
                     self.setConnection(.online);
                 } else if (state.connection == .remote) self.setConnection(.online);
             },
-            .redirected, .finished => {},
+            .redirected => {},
+            .finished => signals.load_changed.emit(self, null, .{true}, null),
         }
     }
 

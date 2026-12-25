@@ -113,6 +113,143 @@ pub fn check(allocator: std.mem.Allocator, target: [:0]const u8, cookie: ?[]cons
     return classify(reply);
 }
 
+/// Fetches a page with optional cookie header and returns `__DSH_BOOT__.release.version`.
+pub fn fetchBootVersion(allocator: std.mem.Allocator, target: [:0]const u8, cookie: ?[]const u8, limits: Limits) ?[:0]u8 {
+    const reply = request(allocator, target, cookie, limits) catch return null;
+    defer reply.deinit(allocator);
+    if (reply.status != 200) return null;
+    return bootVersion(allocator, reply.body);
+}
+
+/// `release` sub-object inside `__DSH_BOOT__`.
+const BootRelease = struct {
+    /// Reported release version string.
+    version: ?[]const u8 = null,
+};
+
+/// Minimal JSON view of the `__DSH_BOOT__` global.
+const RawBoot = struct {
+    /// Optional `release` object inside `__DSH_BOOT__`.
+    release: ?BootRelease = null,
+};
+
+/// Incremental string/escape/brace state for scanning one JSON object literal.
+const JsonScan = struct {
+    /// Open-brace nesting depth.
+    depth: usize = 0,
+    /// Whether the cursor is inside a quoted string.
+    in_string: bool = false,
+    /// Whether the previous character inside a string was a backslash.
+    escaped: bool = false,
+};
+
+/// Feeds one byte to the scanner and returns true at the matching closing brace.
+/// Updates escape/in-string flags for a byte inside a JSON string literal.
+fn scanStringByte(scan: *JsonScan, ch: u8) void {
+    if (scan.escaped) scan.escaped = false else if (ch == '\\') scan.escaped = true else if (ch == '"') scan.in_string = false;
+}
+
+/// Feeds one byte to the scanner and returns true at the matching closing brace.
+fn scanJsonByte(scan: *JsonScan, ch: u8) bool {
+    if (scan.in_string) {
+        scanStringByte(scan, ch);
+        return false;
+    }
+    switch (ch) {
+        '"' => scan.in_string = true,
+        '{' => scan.depth += 1,
+        '}' => {
+            scan.depth -|= 1;
+            return scan.depth == 0;
+        },
+        else => {},
+    }
+    return false;
+}
+
+/// Finds the closing brace of the JSON object starting at `body[open]` (`'{'`), skipping strings.
+fn objectEnd(body: []const u8, open: usize) ?usize {
+    var scan: JsonScan = .{};
+    for (body[open..], 0..) |ch, idx| {
+        if (scanJsonByte(&scan, ch)) return open + idx + 1;
+    }
+    return null;
+}
+
+/// Extracts `__DSH_BOOT__.release.version` from HTML and returns an owned copy.
+pub fn bootVersion(allocator: std.mem.Allocator, body: []const u8) ?[:0]u8 {
+    const marker = std.mem.indexOf(u8, body, "__DSH_BOOT__") orelse return null;
+    const open = std.mem.indexOfScalarPos(u8, body, marker, '{') orelse return null;
+    const end = objectEnd(body, open) orelse return null;
+    var parsed = std.json.parseFromSlice(RawBoot, allocator, body[open..end], .{ .ignore_unknown_fields = true }) catch return null;
+    defer parsed.deinit();
+    const version = (parsed.value.release orelse return null).version orelse return null;
+    return cleanVersion(allocator, version);
+}
+
+/// Duplicates a plausible non-empty dsh version string, or returns null.
+fn cleanVersion(allocator: std.mem.Allocator, version: []const u8) ?[:0]u8 {
+    if (version.len == 0 or version.len > 95) return null;
+    for (version) |ch| if (ch <= 0x20 or ch == 0x7f) return null;
+    return allocator.dupeSentinel(u8, version, 0) catch null;
+}
+
+/// Parsed `name` and `version` fields from a `package.json` file.
+const PackageInfo = struct {
+    /// Package name, if present.
+    name: ?[]const u8 = null,
+    /// Package version, if present.
+    version: ?[]const u8 = null,
+};
+
+/// Outcome of reading one directory's `package.json`.
+const PackageMatch = union(enum) {
+    /// Directory is the `@deepseek-ai/dsh` package with this version.
+    found: [:0]u8,
+    /// Directory is a different named package; stop walking upward.
+    stop,
+    /// No readable package manifest here; keep walking upward.
+    absent,
+};
+
+/// Classifies one `package.json`: dsh version, unrelated package, or unparsable.
+fn matchDshPackage(allocator: std.mem.Allocator, bytes: []const u8) PackageMatch {
+    var parsed = std.json.parseFromSlice(PackageInfo, allocator, bytes, .{ .ignore_unknown_fields = true }) catch return .absent;
+    defer parsed.deinit();
+    const name = parsed.value.name orelse return .absent;
+    if (!std.mem.eql(u8, name, "@deepseek-ai/dsh")) return .stop;
+    const v = cleanVersion(allocator, parsed.value.version orelse return .stop) orelse return .stop;
+    return .{ .found = v };
+}
+
+/// Walks up from `start_dir` to read the enclosing `@deepseek-ai/dsh` package version.
+pub fn packageDshVersion(allocator: std.mem.Allocator, start_dir: []const u8) ?[:0]u8 {
+    if (start_dir.len == 0 or start_dir[0] != '/') return null;
+    var threaded: std.Io.Threaded = .init_single_threaded;
+    defer threaded.deinit();
+    const io = threaded.io();
+    var dir: []const u8 = start_dir;
+    var steps: usize = 0;
+    while (steps < 32) : (steps += 1) {
+        const path = std.fmt.allocPrint(allocator, "{s}/package.json", .{dir}) catch return null;
+        const m: PackageMatch = blk: {
+            defer allocator.free(path);
+            const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(256 * 1024)) catch break :blk .absent;
+            defer allocator.free(bytes);
+            break :blk matchDshPackage(allocator, bytes);
+        };
+        switch (m) {
+            .found => |v| return v,
+            .stop => return null,
+            .absent => {},
+        }
+        const parent = std.fs.path.dirname(dir) orelse return null;
+        if (parent.len == dir.len) return null;
+        dir = parent;
+    }
+    return null;
+}
+
 /// Requests a bounded page, using a borrowed cancellation token.
 fn request(allocator: std.mem.Allocator, target: [:0]const u8, cookie: ?[]const u8, limits: Limits) !soup.Response {
     const header = if (cookie) |pair| try allocator.dupeSentinel(u8, pair, 0) else null;
@@ -303,6 +440,29 @@ test "check distinguishes a refused connection from an offline server" {
     const target = try std.fmt.bufPrintSentinel(&buf, "http://{f}/", .{server.socket.address}, 0);
     server.deinit(std.testing.io);
     try std.testing.expectEqual(Status.refused, check(std.testing.allocator, target, null, .{}));
+}
+
+test "bootVersion and packageDshVersion read dsh release metadata safely" {
+    const alloc = std.testing.allocator;
+    const html = "<script>globalThis.__DSH_BOOT__ = {\"name\":\"a } \\\" b\",\"release\":{\"version\":\"0.4.0-alpha.1\"}};</script>";
+    const v = bootVersion(alloc, html).?;
+    defer alloc.free(v);
+    try std.testing.expectEqualStrings("0.4.0-alpha.1", v);
+    try std.testing.expect(bootVersion(alloc, "__DSH_BOOT__ = {release:{version:''}};") == null);
+
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(std.testing.io, "node_modules/@deepseek-ai/dsh/lib/bin");
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "package.json", .data = "{\"name\":\"outer\",\"version\":\"9.9.9\"}" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "node_modules/@deepseek-ai/dsh/package.json", .data = "{\"name\":\"@deepseek-ai/dsh\",\"version\":\"0.3.0-rc.5\"}" });
+    const bin_path = try tmp.dir.realPathFileAlloc(std.testing.io, "node_modules/@deepseek-ai/dsh/lib/bin", alloc);
+    defer alloc.free(bin_path);
+    const found = packageDshVersion(alloc, bin_path).?;
+    defer alloc.free(found);
+    try std.testing.expectEqualStrings("0.3.0-rc.5", found);
+    const lib_path = bin_path[0 .. bin_path.len - 4];
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "node_modules/@deepseek-ai/dsh/lib/package.json", .data = "{\"name\":\"other\",\"version\":\"1.0.0\"}" });
+    try std.testing.expect(packageDshVersion(alloc, lib_path) == null);
 }
 
 test "get has a total deadline without a GTK main loop and does not cancel its caller" {

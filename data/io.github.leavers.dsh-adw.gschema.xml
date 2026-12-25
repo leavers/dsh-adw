@@ -62,9 +62,14 @@
         prepared update on first use after restarting dsh-adw.
       </description>
     </key>
-    <key name="builtin-allow-rc" type="b">
-      <default>false</default>
-      <summary>Include release candidates in built-in dsh updates</summary>
+    <key name="update-channel" type="s">
+      <default>'rc'</default>
+      <choices>
+        <choice value="stable"/>
+        <choice value="rc"/>
+        <choice value="development"/>
+      </choices>
+      <summary>Built-in dsh update channel</summary>
     </key>
     <key name="hide-header-bar" type="b">
       <default>false</default>
