@@ -10,7 +10,7 @@ from subprocess import Popen
 from time import sleep
 
 from common.a11y import spawn
-from common.desktop import COMPOSER, Desktop, Node, launch_app, open_workspace, wait_for
+from common.desktop import COMPOSER, Desktop, Node, launch_app, press, wait_for
 from common.dsh_runtime import resolve_host_runtime
 from common.target import AppTarget
 
@@ -87,19 +87,48 @@ def stored_bindings(env: dict[str, str]) -> dict:
 
 
 def dismiss_onboarding(desktop: Desktop, root: Node) -> bool:
-    """Close Preview Notice / Get started modals when visible."""
+    """Close Preview Notice, Get started, or API-key setup modals when visible."""
     if desktop.do_action(root, "Continue"):
         sleep(0.2)
         return True
-    started = desktop.find(root, "Get started")
-    if started is not None and desktop.do_action(started, "Close"):
-        sleep(0.2)
-        return True
+    for heading in ("Get started", "Add API Key"):
+        node = desktop.find(root, heading)
+        if node is not None and desktop.do_action(node, "Close"):
+            sleep(0.2)
+            return True
     return False
 
 
+def preset_manual_url(env: dict[str, str], url: str) -> None:
+    """Configure manual mode with `url` so a fresh process connects without clicking."""
+    AppTarget.current().gsettings(env, "set", SCHEMA, "default-mode", "manual")
+    AppTarget.current().gsettings(env, "set", SCHEMA, "manual-url", url)
+
+
+def open_workspace_resilient(desktop: Desktop, root: Node) -> None:
+    """Pick the `workspace` folder and open it, closing any API-key modal on the way."""
+    wait_for(lambda: desktop.find(root, "Choose workspace"), "Choose workspace")
+    desktop.do_action(root, "Choose workspace")
+    wait_for(lambda: desktop.find(root, "Open"), "workspace dialog")
+    press(desktop, root, "workspace")
+    press(desktop, root, "Open")
+    for _ in range(40):
+        if desktop.find(root, COMPOSER) is not None and not dialog_open(root, desktop):
+            dismiss_onboarding(desktop, root)
+            if desktop.find(root, COMPOSER) is not None:
+                break
+        dismiss_onboarding(desktop, root)
+        sleep(0.25)
+    wait_for(lambda: desktop.find(root, COMPOSER), "workspace composer", timeout=30)
+    focus_composer(desktop, root)
+
+
 def connect_manual(desktop: Desktop, root: Node, url: str) -> None:
-    """Connect to a manual dsh URL if not already connected, or finish onboarding."""
+    """Connect to a manual dsh URL (or resume the auto-connected session)."""
+    dismiss_onboarding(desktop, root)
+    if desktop.find(root, COMPOSER) is not None:
+        focus_composer(desktop, root)
+        return
 
     def landed() -> bool:
         dismiss_onboarding(desktop, root)
@@ -110,13 +139,16 @@ def connect_manual(desktop: Desktop, root: Node, url: str) -> None:
         )
 
     wait_for(landed, "dsh page or connect form", timeout=45)
-    if desktop.find(root, "dsh web URL") is not None and (
+    if (
         desktop.find(root, COMPOSER) is None
         and desktop.find(root, "Choose workspace") is None
+        and desktop.find(root, "dsh web URL") is not None
     ):
         entry = desktop.find(root, "dsh web URL")
         assert entry is not None
         desktop.click(entry)
+        desktop.chord(ord("a"), CONTROL)
+        desktop.key(0xFF08)  # Backspace clears the entry.
         desktop.type_text(url)
         desktop.key(RETURN)
 
@@ -129,7 +161,7 @@ def connect_manual(desktop: Desktop, root: Node, url: str) -> None:
 
     wait_for(reached, "workspace prompt or composer", timeout=45)
     if desktop.find(root, COMPOSER) is None:
-        open_workspace(desktop, root)
+        open_workspace_resilient(desktop, root)
     focus_composer(desktop, root)
 
 
@@ -336,6 +368,7 @@ def test_dsh_shortcuts_bridge_edit_and_persist(desktop: Desktop, tmp_path: Path)
     env = dsh_env(tmp_path)
     with ExitStack() as stack:
         url = stack.enter_context(dsh_server(stack, env))
+        preset_manual_url(env, url)
         with launch_app(desktop, env, "shortcut-bridge") as first:
             root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
             connect_manual(desktop, root, url)
