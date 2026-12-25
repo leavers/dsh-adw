@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 class FlatpakRunRecipe(unittest.TestCase):
-    def test_shared_state_dir_offline_and_target_guard(self) -> None:
+    def test_offline_flag_and_target_guard(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             home = base / "home"
@@ -41,7 +41,7 @@ class FlatpakRunRecipe(unittest.TestCase):
                         "--project",
                         "scripts/just",
                         "-m",
-                        "dsh_just",
+                        "just",
                         "app",
                         "run",
                         *args,
@@ -52,13 +52,11 @@ class FlatpakRunRecipe(unittest.TestCase):
                     capture_output=True,
                 )
 
-            state_dir = str(home / ".cache/dsh-adw/flatpak-builder")
             result = run("--target", "flatpak")
             self.assertEqual(result.returncode, 0, result.stderr)
             text = (base / "calls").read_text()
-            self.assertIn(f"--state-dir '{state_dir}'", text)
+            self.assertIn("flatpak-builder --user --install --force-clean ", text)
             self.assertNotIn("--disable-download", text)
-            self.assertTrue((home / ".cache/dsh-adw/flatpak-builder").is_dir())
 
             result = run("--target", "flatpak", "--offline")
             self.assertEqual(result.returncode, 0, result.stderr)

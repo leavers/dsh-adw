@@ -52,7 +52,7 @@ Delete `flatpak/build-dir` (about 1.4 GB) afterwards; `just check::format` walks
 
 ## 5. Checking it without seizing the screen
 
-Never run the image on the user's desktop. `scripts/just/src/dsh_just/flatpak_session.sh <mode> [command]` starts a private headless GNOME Shell on its own bus and private `HOME`, links only `~/.local/share/flatpak` in, and runs the image against it. It prints the window classes and the app's CRITICAL count, and runs `command` while the app is up.
+Never run the image on the user's desktop. `scripts/just/src/just/flatpak_session.sh <mode> [command]` starts a private headless GNOME Shell on its own bus and private `HOME`, links only `~/.local/share/flatpak` in, and runs the image against it. It prints the window classes and the app's CRITICAL count, and runs `command` while the app is up.
 
 ```sh
 just test::flatpak-smoke # none mode: the init page, window classes, CRITICAL count

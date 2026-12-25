@@ -7,36 +7,36 @@ set working-directory := "../.."
 # Format Zig, Blueprint, Python, TOML, YAML, shell, Dockerfile, and justfile sources.
 [linux]
 all *args:
-    @uv run --locked --project scripts/just -m dsh_just format all "$@"
+    @uv run --locked --project scripts/just -m just format all "$@"
 
 # Format all Zig sources.
 zig *args:
-    @uv run --locked --project scripts/just -m dsh_just format zig "$@"
+    @uv run --locked --project scripts/just -m just format zig "$@"
 
 # Format GTK Blueprint UI files.
 blp *args:
-    @uv run --locked --project scripts/just -m dsh_just format blp "$@"
+    @uv run --locked --project scripts/just -m just format blp "$@"
 
 # Format Python sources in the helper packages and E2E tests.
 py *args:
-    @uv run --locked --project scripts/just -m dsh_just format py "$@"
+    @uv run --locked --project scripts/just -m just format py "$@"
 
 # Format Python project files and the code-health config.
 toml *args:
-    @uv run --locked --project scripts/just -m dsh_just format toml "$@"
+    @uv run --locked --project scripts/just -m just format toml "$@"
 
 # Format tracked YAML workflow and config files.
 yaml *args:
-    @uv run --locked --project scripts/just -m dsh_just format yaml "$@"
+    @uv run --locked --project scripts/just -m just format yaml "$@"
 
 # Format shell scripts and Git hooks.
 sh *args:
-    @uv run --locked --project scripts/just -m dsh_just format sh "$@"
+    @uv run --locked --project scripts/just -m just format sh "$@"
 
 # Format the root justfile and all module files.
 just *args:
-    @uv run --locked --project scripts/just -m dsh_just format just "$@"
+    @uv run --locked --project scripts/just -m just format just "$@"
 
 # Format the E2E and CI Dockerfiles.
 dockerfile *args:
-    @uv run --locked --project scripts/just -m dsh_just format dockerfile "$@"
+    @uv run --locked --project scripts/just -m just format dockerfile "$@"

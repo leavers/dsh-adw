@@ -114,15 +114,13 @@ def _run_host() -> int:
 def _run_flatpak(root: Path, offline: bool = False) -> int:
     """Build, user-install, and launch the Flatpak application."""
     flatpak_dir = root / "flatpak"
-    # Share content-addressed downloads across worktrees; `just app::clean` still drops local build trees.
-    state_dir = Path.home() / ".cache" / "dsh-adw" / "flatpak-builder"
-    state_dir.mkdir(parents=True, exist_ok=True)
     disable_download = " --disable-download" if offline else ""
     # FLATPAK_BINARY=flatpak prevents baking /app/bin/flatpak into the exported desktop entry.
+    # State stays in ./.flatpak-builder, which may be a symlink to a shared cache.
     builder_cmd = (
         f"export FLATPAK_USER_DIR=~/.local/share/flatpak && cd '{flatpak_dir}' && "
-        f"flatpak-builder --user --install --force-clean --state-dir '{state_dir}'"
-        f"{disable_download} build-dir io.github.leavers.dsh-adw.yml"
+        f"flatpak-builder --user --install --force-clean{disable_download} "
+        "build-dir io.github.leavers.dsh-adw.yml"
     )
     rc = run_cmd(
         [
