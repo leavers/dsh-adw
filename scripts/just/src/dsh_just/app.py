@@ -111,13 +111,18 @@ def _run_host() -> int:
     return run_cmd(["zig-out/bin/dsh-adw"]).returncode
 
 
-def _run_flatpak(root: Path) -> int:
+def _run_flatpak(root: Path, offline: bool = False) -> int:
     """Build, user-install, and launch the Flatpak application."""
     flatpak_dir = root / "flatpak"
+    # Share content-addressed downloads across worktrees; `just app::clean` still drops local build trees.
+    state_dir = Path.home() / ".cache" / "dsh-adw" / "flatpak-builder"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    disable_download = " --disable-download" if offline else ""
     # FLATPAK_BINARY=flatpak prevents baking /app/bin/flatpak into the exported desktop entry.
     builder_cmd = (
         f"export FLATPAK_USER_DIR=~/.local/share/flatpak && cd '{flatpak_dir}' && "
-        "flatpak-builder --user --install --force-clean build-dir io.github.leavers.dsh-adw.yml"
+        f"flatpak-builder --user --install --force-clean --state-dir '{state_dir}'"
+        f"{disable_download} build-dir io.github.leavers.dsh-adw.yml"
     )
     rc = run_cmd(
         [
@@ -204,6 +209,7 @@ def _run_handler(argv: list[str]) -> int:
             examples=(
                 "just app::run",
                 "just app::run --target flatpak",
+                "just app::run --target flatpak --offline",
                 "just app::run ubuntu",
                 "just app::run fedora --image registry.fedoraproject.org/fedora:45",
                 "DSH_ADW_CN_MIRROR=1 just app::run ubuntu",
@@ -237,6 +243,11 @@ def _run_handler(argv: list[str]) -> int:
         default=None,
         help="Container package manager override (apt or dnf).",
     )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="With --target flatpak, pass --disable-download to flatpak-builder.",
+    )
     args = parser.parse_args(argv)
 
     if args.distro and args.target:
@@ -249,12 +260,14 @@ def _run_handler(argv: list[str]) -> int:
     )
     if target in ("host", "flatpak") and (args.image or args.install):
         parser.error(f"--image/--install cannot be combined with --target {target}")
+    if args.offline and target != "flatpak":
+        parser.error("--offline is only supported with --target flatpak")
 
     root = repo_root()
     if target == "host":
         return _run_host()
     if target == "flatpak":
-        return _run_flatpak(root)
+        return _run_flatpak(root, offline=args.offline)
     container_distro = target if target in ("ubuntu", "fedora") else None
     return _run_container(root, container_distro, args.image, args.install)
 
