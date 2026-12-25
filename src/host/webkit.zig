@@ -108,7 +108,6 @@ pub extern fn webkit_user_script_new(
 ) *UserScript;
 /// Adds a user script for pages loaded next; the manager keeps its own reference.
 pub extern fn webkit_user_content_manager_add_script(manager: *UserContentManager, script: *UserScript) void;
-/// Removes a previously added user script from the manager.
 /// Drops a reference taken by `webkit_user_script_new`.
 pub extern fn webkit_user_script_unref(script: *UserScript) void;
 /// Registers a named `webkit.messageHandlers.<name>.postMessage` channel with replies.

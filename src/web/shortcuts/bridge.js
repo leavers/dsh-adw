@@ -5,7 +5,9 @@ let bridgeRecordingCount = 0;
 
 /** Send one JSON request to the native Zig handler and await its string reply. */
 function postBridge(payload) {
-	return window.webkit.messageHandlers.dshShortcuts.postMessage(JSON.stringify(payload));
+	return window.webkit.messageHandlers.dshShortcuts.postMessage(
+		JSON.stringify({ ...payload, token: bridgeToken })
+	);
 }
 
 const bridgeKeyboard = {
@@ -97,7 +99,7 @@ function makePatchedClass(Original) {
 			}
 		}
 
-		/** Close the active tab or window via the bridge without native state checks. */
+		/** Close the active tab or window via the bridge (native guards apply). */
 		closeWindow() {
 			return bridgeKeyboard.closeWindow();
 		}
@@ -116,7 +118,12 @@ function makePatchedClass(Original) {
 /** Wrap the shortcuts client module factory so it exports PatchedShortcutsService. */
 function wrapRegistration(registration) {
 	if (!registration || typeof registration.factory !== "function") return registration;
-	if (registration.chunk !== undefined) return registration;
+	if (registration.chunk !== undefined) {
+		if (registration.id === "@deepseek-ai/dsh-client-shortcuts") {
+			console.warn("dsh-adw shortcut bridge skipped chunked shortcuts module");
+		}
+		return registration;
+	}
 	if (registration.id !== "@deepseek-ai/dsh-client-shortcuts") return registration;
 	if (wrappedFactories.has(registration.factory)) return registration;
 	const originalFactory = registration.factory;

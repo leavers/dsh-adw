@@ -10,10 +10,14 @@ const settings = @import("../preferences/settings.zig");
 
 const allocator = std.heap.page_allocator;
 const channel_name = "dshShortcuts";
-const script_source = "(function(){\n\"use strict\";\n" ++
+const script_head = "(function(){\n\"use strict\";\nconst bridgeToken = \"";
+const script_tail = "\";\n" ++
     @embedFile("shortcuts/protocol.js") ++ "\n" ++
     @embedFile("shortcuts/bridge.js") ++ "\n})();\n";
 const external_reload_js = "window.__dshAdwShortcutsExternal && window.__dshAdwShortcutsExternal()";
+
+/// Linux getrandom(2) for the per-view bridge authentication token.
+extern fn getrandom(buf: [*]u8, buflen: usize, flags: c_uint) isize;
 
 const no_accels = [_]?[*:0]const u8{null};
 
@@ -27,6 +31,51 @@ pub const quit_accels = [_]?[*:0]const u8{ "<Control>q", null };
 /// Recording bridges process-wide; native accelerators pause while nonzero.
 var recording_views: usize = 0;
 
+/// Encodes 32 random bytes as 64 lowercase hex characters.
+fn hexEncode(bytes: [32]u8) [64]u8 {
+    const digits = "0123456789abcdef";
+    var out: [64]u8 = undefined;
+    for (bytes, 0..) |b, i| {
+        out[i * 2] = digits[b >> 4];
+        out[i * 2 + 1] = digits[b & 0x0f];
+    }
+    return out;
+}
+
+/// Matches the accepted top-level shape of upstream ShortcutDocument.
+fn validShortcutDocument(value: std.json.Value) bool {
+    if (value != .object) return false;
+    const profiles = value.object.get("profiles") orelse return false;
+    if (profiles != .object) return false;
+    if (value.object.get("schemaVersion")) |version| {
+        if (version != .integer or (version.integer != 1 and version.integer != 2)) return false;
+    }
+    return true;
+}
+
+test "hexEncode and validShortcutDocument guard bridge inputs" {
+    var input: [32]u8 = @splat(0);
+    input[0] = 0x0a;
+    input[1] = 0xff;
+    const encoded = hexEncode(input);
+    try std.testing.expectEqualStrings("0aff", encoded[0..4]);
+
+    var good = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, "{\"schemaVersion\":2,\"profiles\":{\"desktop:linux\":{}}}", .{});
+    defer good.deinit();
+    try std.testing.expect(validShortcutDocument(good.value));
+
+    for ([_][]const u8{
+        "{\"profiles\":null}",
+        "{\"schemaVersion\":99,\"profiles\":{}}",
+        "{\"schemaVersion\":1}",
+        "[]",
+    }) |raw| {
+        var bad = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, raw, .{});
+        defer bad.deinit();
+        try std.testing.expect(!validShortcutDocument(bad.value));
+    }
+}
+
 /// One decoded bridge message from the injected script.
 const Request = struct {
     /// Operation name: get, write, recording, or closeWindow.
@@ -35,6 +84,8 @@ const Request = struct {
     raw: ?[]const u8 = null,
     /// Recording flag for recording requests.
     active: ?bool = null,
+    /// Per-view token injected only into the trusted top-frame script.
+    token: ?[]const u8 = null,
 };
 
 /// One bridge attached to one WebKit view; GTK main-loop thread only.
@@ -59,6 +110,10 @@ pub const Bridge = struct {
     recording: bool = false,
     /// Set once deinit runs so late callbacks become no-ops.
     disposed: bool = false,
+    /// Hex-encoded per-view secret injected into the top-frame bridge script.
+    token: [64]u8 = undefined,
+    /// Concatenated script source containing the per-view token.
+    script_source: ?[:0]u8 = null,
 
     /// Registers the script handler and injects the bridge script at document start.
     pub fn init(
@@ -74,7 +129,26 @@ pub const Bridge = struct {
             .context = context,
             .is_trusted = is_trusted,
         };
+        var raw_bytes: [32]u8 = undefined;
+        var filled: usize = 0;
+        while (filled < raw_bytes.len) {
+            const n = getrandom(raw_bytes[filled..].ptr, raw_bytes.len - filled, 0);
+            if (n <= 0) return;
+            filled += @intCast(n);
+        }
+        self.token = hexEncode(raw_bytes);
+        self.script_source = std.fmt.allocPrintSentinel(
+            allocator,
+            "{s}{s}{s}",
+            .{ script_head, &self.token, script_tail },
+            0,
+        ) catch {
+            self.script_source = null;
+            return;
+        };
         if (webkit.webkit_user_content_manager_register_script_message_handler_with_reply(manager, channel_name, null) == 0) {
+            allocator.free(self.script_source.?);
+            self.script_source = null;
             return;
         }
         self.message_handler = gobject.signalConnectData(
@@ -94,7 +168,7 @@ pub const Bridge = struct {
             .{},
         );
         const script = webkit.webkit_user_script_new(
-            script_source,
+            self.script_source.?.ptr,
             webkit.inject_top_frame,
             webkit.inject_at_document_start,
             null,
@@ -103,7 +177,11 @@ pub const Bridge = struct {
         webkit.webkit_user_content_manager_add_script(manager, script);
         webkit.webkit_user_script_unref(script);
 
-        const store = settings.Store.open() catch return;
+        var store = settings.Store.open() catch return;
+        if (!store.shortcuts_available) {
+            store.deinit();
+            return;
+        }
         self.settings_handler = gobject.signalConnectData(
             @ptrCast(@alignCast(store.settings)),
             "changed::" ++ settings.shortcut_bindings,
@@ -120,6 +198,10 @@ pub const Bridge = struct {
         if (self.disposed) return;
         self.disposed = true;
         self.setRecording(false);
+        if (self.script_source) |src| {
+            allocator.free(src);
+            self.script_source = null;
+        }
         if (self.message_handler != 0) {
             gobject.signalHandlerDisconnect(@ptrCast(@alignCast(self.manager)), self.message_handler);
             _ = webkit.webkit_user_content_manager_unregister_script_message_handler(self.manager, channel_name, null);
@@ -153,9 +235,10 @@ pub const Bridge = struct {
     /// Writes one validated override document to GSettings and flushes it.
     fn writeBindings(self: *Bridge, raw: []const u8) bool {
         const store = self.store orelse return false;
+        if (!store.shortcuts_available) return false;
         var doc = std.json.parseFromSlice(std.json.Value, allocator, raw, .{}) catch return false;
         defer doc.deinit();
-        if (doc.value != .object or doc.value.object.get("profiles") == null) return false;
+        if (!validShortcutDocument(doc.value)) return false;
         const value = allocator.dupeSentinel(u8, raw, 0) catch return false;
         defer allocator.free(value);
         if (gio.Settings.setString(store.settings, settings.shortcut_bindings, value.ptr) == 0) return false;
@@ -190,6 +273,10 @@ pub const Bridge = struct {
     fn handleRequest(self: *Bridge, req: Request, value: *anyopaque, reply_obj: *webkit.ScriptMessageReply) c_int {
         if (std.mem.eql(u8, req.type, "get")) {
             if (self.store) |store| {
+                if (!store.shortcuts_available) {
+                    replyString(value, reply_obj, "");
+                    return 1;
+                }
                 const stored = gio.Settings.getString(store.settings, settings.shortcut_bindings);
                 defer glib.free(stored);
                 replyString(value, reply_obj, stored);
@@ -224,15 +311,20 @@ pub const Bridge = struct {
         reply_obj: *webkit.ScriptMessageReply,
         user_data: ?*anyopaque,
     ) callconv(.c) c_int {
-        const self: *Bridge = @ptrCast(@alignCast(user_data orelse return 0));
-        if (self.disposed or webkit.jsc_value_is_string(value) == 0) return 0;
+        const self: *Bridge = @ptrCast(@alignCast(user_data orelse return 1));
+        if (self.disposed) return replyError(reply_obj, "Bridge disposed");
+        if (webkit.jsc_value_is_string(value) == 0) return replyError(reply_obj, "Expected string payload");
         if (!self.is_trusted(self.context)) return replyError(reply_obj, "Untrusted page");
-        const raw_z = webkit.jsc_value_to_string(value) orelse return 1;
+        const raw_z = webkit.jsc_value_to_string(value) orelse return replyError(reply_obj, "Unreadable payload");
         defer glib.free(raw_z);
         var parsed = std.json.parseFromSlice(Request, allocator, std.mem.span(raw_z), .{
             .ignore_unknown_fields = true,
         }) catch return replyError(reply_obj, "Invalid bridge request");
         defer parsed.deinit();
+        const token = parsed.value.token orelse return replyError(reply_obj, "Missing bridge token");
+        if (token.len != self.token.len or !std.crypto.timing_safe.eql([64]u8, token[0..64].*, self.token)) {
+            return replyError(reply_obj, "Invalid bridge token");
+        }
         return self.handleRequest(parsed.value, value, reply_obj);
     }
 
@@ -246,7 +338,7 @@ pub const Bridge = struct {
     /// Refreshes the page's shortcut snapshot when GSettings changes externally.
     fn onSettingsChanged(_: *gio.Settings, _: [*:0]const u8, user_data: ?*anyopaque) callconv(.c) void {
         const self: *Bridge = @ptrCast(@alignCast(user_data orelse return));
-        if (self.disposed) return;
+        if (self.disposed or !self.is_trusted(self.context)) return;
         webkit.webkit_web_view_evaluate_javascript(self.web_view, external_reload_js, -1, null, null, null, null, null);
     }
 };

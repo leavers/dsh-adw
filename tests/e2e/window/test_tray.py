@@ -78,8 +78,6 @@ def test_a_second_window_still_closes_for_real(desktop: Desktop, app: Popen[byte
 
     desktop.activate("new-window")
     wait_for(lambda: desktop.count(root, role="window") == 2, "a second window")
-    second = wait_for(lambda: desktop.count(root, role="window") == 2, "second window")
-    assert second
     desktop.activate("close", object_path="/io/github/leavers/dsh_adw/window/2")
     wait_for(lambda: desktop.count(root, role="window") == 1, "one window left")
     assert app.poll() is None
