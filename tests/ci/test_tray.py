@@ -28,7 +28,7 @@ def test_tray_export_hide_restore_and_quit(desktop: Desktop, tmp_path: Path) -> 
     routes = {"/": (200, dsh_html("TRAY_PAGE"))}
     env = ci_env(tmp_path)
     if AppTarget.current().is_flatpak:
-        # Flatpak nests the tray switch under Run in the Background.
+        # Flatpak gates the tray switch on Run in the Background.
         from .flatpak.test_flatpak_background import _prepare_portals
 
         _prepare_portals(desktop, env)

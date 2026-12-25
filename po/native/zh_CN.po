@@ -113,27 +113,27 @@ msgstr "内存不足。"
 msgid "Settings are unavailable."
 msgstr "无法读取设置。"
 
-#: src/preferences/dialog.zig:193
+#: src/preferences/dialog.zig:194
 msgid "Current Version"
 msgstr "当前版本"
 
-#: src/preferences/dialog.zig:193
+#: src/preferences/dialog.zig:194
 msgid "Last Launched Version"
 msgstr "上次启动版本"
 
-#: src/preferences/dialog.zig:205 src/ui/preferences-dialog.blp:210
+#: src/preferences/dialog.zig:206 src/ui/preferences-dialog.blp:210
 msgid "Restart Now"
 msgstr "立即重启"
 
-#: src/preferences/dialog.zig:205
+#: src/preferences/dialog.zig:206
 msgid "Start New Version Now"
 msgstr "立即启动新版"
 
-#: src/preferences/dialog.zig:222
+#: src/preferences/dialog.zig:223
 msgid "Use the New Version of Built-in dsh?"
 msgstr "使用新版内置 dsh？"
 
-#: src/preferences/dialog.zig:223
+#: src/preferences/dialog.zig:224
 msgid ""
 "This affects all built-in dsh tabs in every window and stops sharing those "
 "tabs. Existing share links will stop working."
@@ -141,11 +141,11 @@ msgstr ""
 "所有窗口中的内置 dsh 标签页都将重新加载。这些标签页的分享会停止，原有分享链接"
 "将失效。"
 
-#: src/preferences/dialog.zig:225
+#: src/preferences/dialog.zig:226
 msgid "_Cancel"
 msgstr "取消(_C)"
 
-#: src/preferences/dialog.zig:283 src/preferences/dialog.zig:297
+#: src/preferences/dialog.zig:284 src/preferences/dialog.zig:298
 msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 

@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from common.a11y import call, wait_for
+from common.a11y import Node, call, wait_for
 from common.desktop import Desktop, launch_app, win_action
 from common.marks import compositor, requires
 from common.target import APP_ID, AppTarget
@@ -200,10 +200,18 @@ def test_flatpak_background_portal_and_monitor(
         proc.wait(timeout=15)
 
 
-def test_flatpak_tray_nests_and_turns_off_with_background(
+def _tray_sensitive(desktop: Desktop, root: Node) -> bool:
+    """Return True when the tray row is present and AT-SPI marks it sensitive."""
+    tray = desktop.find(root, "Show in the System Tray")
+    return tray is not None and bool(
+        desktop.get(tray, "Accessible.GetState")[0] & (1 << 24)  # ATSPI_STATE_SENSITIVE
+    )
+
+
+def test_flatpak_tray_greys_out_and_turns_off_with_background(
     desktop: Desktop, tmp_path: Path
 ) -> None:
-    """Tray row hides when background is off and is disabled with it."""
+    """Tray row is greyed out until background is on, and turns off with it."""
     env = ci_env(tmp_path)
     _prepare_portals(desktop, env)
 
@@ -213,7 +221,11 @@ def test_flatpak_tray_nests_and_turns_off_with_background(
     ):
         root = wait_for(desktop.application, "dsh-adw application")
         _open_background_prefs(desktop, root)
-        assert desktop.find(root, "Show in the System Tray") is None
+        assert desktop.find(root, "Show in the System Tray") is not None
+        wait_for(
+            lambda: not _tray_sensitive(desktop, root),
+            "tray row greyed out while background is off",
+        )
 
         assert desktop.do_action(root, "Run in the Background")
         wait_for(
@@ -222,8 +234,8 @@ def test_flatpak_tray_nests_and_turns_off_with_background(
             timeout=20,
         )
         wait_for(
-            lambda: desktop.find(root, "Show in the System Tray"),
-            "tray suboption shown once background is on",
+            lambda: _tray_sensitive(desktop, root),
+            "tray row sensitive once background is on",
         )
 
         assert desktop.do_action(root, "Show in the System Tray")
@@ -245,8 +257,11 @@ def test_flatpak_tray_nests_and_turns_off_with_background(
             timeout=20,
         )
         wait_for(
-            lambda: desktop.find(root, "Show in the System Tray") is None,
-            "tray suboption hidden again",
+            lambda: (
+                desktop.find(root, "Show in the System Tray") is not None
+                and not _tray_sensitive(desktop, root)
+            ),
+            "tray row still visible but greyed out after background is off",
         )
         wait_for(lambda: find_tray_item(desktop) is None, "tray item unregistered")
 

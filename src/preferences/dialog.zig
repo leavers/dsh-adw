@@ -141,14 +141,15 @@ pub const PreferencesDialog = extern struct {
             gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, background_portal), 0);
         } else {
             gio.Settings.bind(store.settings, settings.background_portal, gobject.ext.as(gobject.Object, background_portal), "active", .{});
-            gio.Settings.bind(store.settings, settings.background_portal, gobject.ext.as(gobject.Object, system_tray), "visible", .{});
-            gtk.Widget.setMarginStart(gobject.ext.as(gtk.Widget, system_tray), 18);
         }
 
         if (!store.tray_available) {
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, system_tray), 0);
         } else {
             gio.Settings.bind(store.settings, settings.system_tray, gobject.ext.as(gobject.Object, system_tray), "active", .{});
+            if (store.backgroundSupported()) {
+                gio.Settings.bind(store.settings, settings.background_portal, gobject.ext.as(gobject.Object, system_tray), "sensitive", .{ .get = true, .no_sensitivity = true });
+            }
         }
 
         if (store.updatesSupported()) self.bindUpdates(store);

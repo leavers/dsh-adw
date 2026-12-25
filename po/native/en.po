@@ -113,27 +113,27 @@ msgstr "Not enough memory."
 msgid "Settings are unavailable."
 msgstr "Settings are unavailable."
 
-#: src/preferences/dialog.zig:193
+#: src/preferences/dialog.zig:194
 msgid "Current Version"
 msgstr "Current Version"
 
-#: src/preferences/dialog.zig:193
+#: src/preferences/dialog.zig:194
 msgid "Last Launched Version"
 msgstr "Last Launched Version"
 
-#: src/preferences/dialog.zig:205 src/ui/preferences-dialog.blp:210
+#: src/preferences/dialog.zig:206 src/ui/preferences-dialog.blp:210
 msgid "Restart Now"
 msgstr "Restart Now"
 
-#: src/preferences/dialog.zig:205
+#: src/preferences/dialog.zig:206
 msgid "Start New Version Now"
 msgstr "Start New Version Now"
 
-#: src/preferences/dialog.zig:222
+#: src/preferences/dialog.zig:223
 msgid "Use the New Version of Built-in dsh?"
 msgstr "Use the New Version of Built-in dsh?"
 
-#: src/preferences/dialog.zig:223
+#: src/preferences/dialog.zig:224
 msgid ""
 "This affects all built-in dsh tabs in every window and stops sharing those "
 "tabs. Existing share links will stop working."
@@ -141,11 +141,11 @@ msgstr ""
 "This affects all built-in dsh tabs in every window and stops sharing those "
 "tabs. Existing share links will stop working."
 
-#: src/preferences/dialog.zig:225
+#: src/preferences/dialog.zig:226
 msgid "_Cancel"
 msgstr "_Cancel"
 
-#: src/preferences/dialog.zig:283 src/preferences/dialog.zig:297
+#: src/preferences/dialog.zig:284 src/preferences/dialog.zig:298
 msgid "Could not save the startup settings."
 msgstr "Could not save the startup settings."
 

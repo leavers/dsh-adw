@@ -37,8 +37,16 @@ def test_background_row_hidden_outside_flatpak(
             "tray switch in preferences",
         )
         assert desktop.find(root, "Run in the Background") is None
+        tray = desktop.find(root, "Show in the System Tray")
+        assert tray is not None
+        sensitive = 1 << 24  # ATSPI_STATE_SENSITIVE
+        assert desktop.get(tray, "Accessible.GetState")[0] & sensitive
 
         gsettings(env, "set", APP_ID, "background-portal", "true")
+        wait_for(
+            lambda: desktop.get(tray, "Accessible.GetState")[0] & sensitive,
+            "tray switch remains sensitive when background-portal changes",
+        )
         win_action(desktop, "close")
         wait_for(
             lambda: not desktop.find(root, "Show in the System Tray"),
