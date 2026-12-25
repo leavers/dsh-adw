@@ -475,11 +475,23 @@ def _reap_detached_servers(tmp_path: Path) -> Iterator[None]:
     for pid in victims:
         with suppress(ProcessLookupError):
             os.kill(pid, signal.SIGTERM)
+
+    def alive(pid: int) -> bool:
+        """Return True while `pid` is a live (non-zombie) process."""
+        try:
+            # Field 3 of /proc/<pid>/stat is 'Z' once the process is a zombie.
+            return (
+                Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+                != "Z"
+            )
+        except OSError:
+            return False
+
     deadline = monotonic() + 3
     remaining = victims
     while remaining and monotonic() < deadline:
         sleep(0.1)
-        remaining = [pid for pid in remaining if Path(f"/proc/{pid}").exists()]
+        remaining = [pid for pid in remaining if alive(pid)]
     for pid in remaining:
         with suppress(ProcessLookupError):
             os.kill(pid, signal.SIGKILL)

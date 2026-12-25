@@ -21,6 +21,7 @@ const tray = @import("tray.zig");
 const url = @import("connect/url.zig");
 const permissions = @import("web/permissions.zig");
 const permission_store = @import("web/permission_store.zig");
+const shortcut_bridge = @import("web/shortcut_bridge.zig");
 const Window = @import("window.zig").Window;
 const resources = @import("native_resources");
 
@@ -29,9 +30,9 @@ const new_window_option = "new-window";
 const version_option = "version";
 
 // Keep native accelerators minimal; page shortcuts belong to dsh's own catalog.
-const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
-const about_accels = [_]?[*:0]const u8{ "F1", null };
-const quit_accels = [_]?[*:0]const u8{ "<Control>q", null };
+const fullscreen_accels = shortcut_bridge.fullscreen_accels;
+const about_accels = shortcut_bridge.about_accels;
+const quit_accels = shortcut_bridge.quit_accels;
 
 /// Top-level `Adw.Application` managing resources, actions, and the main window.
 pub const Application = extern struct {

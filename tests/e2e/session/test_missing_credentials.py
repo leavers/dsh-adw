@@ -26,23 +26,18 @@ def test_builtin_dsh_rejects_message_without_credentials(
     wait_for(lambda: not desktop.find(root, "Get started"), "onboarding dismissal")
     open_workspace(desktop, root)
     composer = COMPOSER
-    press(desktop, root, composer, 0xFFE1)  # Focus the composer without typing.
 
     def composer_height():
         node = desktop.find(root, composer)
         return desktop.get(node, "Component.GetExtents", "u", 1)[3] if node else 0
 
+    # Native Ctrl+=/Ctrl+0 belong to dsh's own font-size shortcuts now; browser
+    # page zoom still runs through the GTK zoom actions.
     original_height = wait_for(composer_height, "the composer layout")
-    for key, expected in (
-        (ord("="), lambda height: height > original_height),
-        (ord("0"), lambda height: height == original_height),
-    ):
-        desktop.notify("NotifyKeyboardKeysym", "ub", 0xFFE3, True)  # Control_L
-        try:
-            desktop.key(key)
-        finally:
-            desktop.notify("NotifyKeyboardKeysym", "ub", 0xFFE3, False)
-        wait_for(lambda: expected(composer_height()), "browser zoom to change")
+    desktop.activate("zoom-in", object_path="/io/github/leavers/dsh_adw/window/1")
+    wait_for(lambda: composer_height() > original_height, "browser zoom in")
+    desktop.activate("zoom-reset", object_path="/io/github/leavers/dsh_adw/window/1")
+    wait_for(lambda: composer_height() == original_height, "browser zoom reset")
 
     for char in "Hello":
         desktop.key(ord(char))

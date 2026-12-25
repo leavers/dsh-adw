@@ -16,9 +16,13 @@ const script_source = "(function(){\n\"use strict\";\n" ++
 const external_reload_js = "window.__dshAdwShortcutsExternal && window.__dshAdwShortcutsExternal()";
 
 const no_accels = [_]?[*:0]const u8{null};
-const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
-const about_accels = [_]?[*:0]const u8{ "F1", null };
-const quit_accels = [_]?[*:0]const u8{ "<Control>q", null };
+
+/// Native accelerators that stay bound while dsh owns every other shortcut.
+pub const fullscreen_accels = [_]?[*:0]const u8{ "F11", null };
+/// Native accelerators for the About window.
+pub const about_accels = [_]?[*:0]const u8{ "F1", null };
+/// Native accelerators for quitting the application.
+pub const quit_accels = [_]?[*:0]const u8{ "<Control>q", null };
 
 /// Recording bridges process-wide; native accelerators pause while nonzero.
 var recording_views: usize = 0;
@@ -43,7 +47,7 @@ pub const Bridge = struct {
     context: *anyopaque,
     /// Predicate returning whether the view is on a trusted dsh origin.
     is_trusted: *const fn (*anyopaque) bool,
-    /// GSettings handle when the schema carries shortcut-bindings.
+    /// GSettings handle for persisted shortcut bindings.
     store: ?settings.Store = null,
     /// Signal id for GSettings change notifications.
     settings_handler: c_ulong = 0,
@@ -99,11 +103,7 @@ pub const Bridge = struct {
         webkit.webkit_user_content_manager_add_script(manager, script);
         webkit.webkit_user_script_unref(script);
 
-        var store = settings.Store.open() catch return;
-        if (!store.shortcuts_available) {
-            store.deinit();
-            return;
-        }
+        const store = settings.Store.open() catch return;
         self.settings_handler = gobject.signalConnectData(
             @ptrCast(@alignCast(store.settings)),
             "changed::" ++ settings.shortcut_bindings,
@@ -166,6 +166,7 @@ pub const Bridge = struct {
     /// Runs `win.close-current-view` on the active GTK window that owns this view.
     fn closeCurrentWindow(self: *Bridge) void {
         if (self.recording) return;
+        if (gtk.Widget.getMapped(@ptrCast(@alignCast(self.web_view))) == 0) return;
         const root = gtk.Widget.getRoot(@ptrCast(@alignCast(self.web_view))) orelse return;
         if (gtk.Window.isActive(@ptrCast(@alignCast(root))) == 0) return;
         _ = gtk.Widget.activateAction(@ptrCast(@alignCast(root)), "win.close-current-view", null);
@@ -236,9 +237,8 @@ pub const Bridge = struct {
     }
 
     /// Releases recording if navigation replaces a document that never reported stopping.
-    fn onLoadChanged(_: *webkit.WebView, event: c_uint, _: c_uint, user_data: ?*anyopaque) callconv(.c) void {
-        // WEBKIT_LOAD_COMMITTED (2): the old document's unload handlers cannot reach this page.
-        if (event != 2) return;
+    fn onLoadChanged(_: *webkit.WebView, event: webkit.LoadEvent, user_data: ?*anyopaque) callconv(.c) void {
+        if (event != .committed) return;
         const self: *Bridge = @ptrCast(@alignCast(user_data orelse return));
         if (!self.disposed) self.setRecording(false);
     }

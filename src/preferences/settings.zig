@@ -492,4 +492,5 @@ test "Store keeps fonts available when the schema lacks an update key" {
     try std.testing.expect(!store.updates_available);
     try std.testing.expectEqualStrings("rc", store.readUpdateChannel());
     try std.testing.expect(store.fonts_available);
+    try std.testing.expect(!schemaHasAllKeys(schema, &required_keys));
 }

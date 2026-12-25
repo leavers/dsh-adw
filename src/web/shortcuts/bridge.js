@@ -1,6 +1,7 @@
 // Bridge glue concatenated after protocol.js inside one IIFE by shortcut_bridge.zig.
 const bridgeSubscribers = new Set();
 let persistenceInstance = null;
+let bridgeRecordingCount = 0;
 
 /** Send one JSON request to the native Zig handler and await its string reply. */
 function postBridge(payload) {
@@ -20,18 +21,20 @@ const bridgeKeyboard = {
 
 /** Create the desktop shortcuts adapter backed by GSettings via ShortcutPersistence. */
 function createDesktopStorage() {
-	const persistence = new ShortcutPersistence({
-		storage: {
-			/** Read the persisted document string from GSettings, or null for defaults. */
-			async read() {
-				const raw = await postBridge({ type: "get" });
-				return typeof raw === "string" && raw !== "" ? raw : null;
-			},
-			/** Persist the serialized ShortcutDocument into GSettings. */
-			async write(raw) {
-				await postBridge({ type: "write", raw });
-			}
+	const storage = {
+		/** Read the persisted document string from GSettings, or null for defaults. */
+		async read() {
+			const raw = await postBridge({ type: "get" });
+			return typeof raw === "string" && raw !== "" ? raw : null;
 		},
+		/** Persist the serialized ShortcutDocument into GSettings. */
+		async write(raw) {
+			await postBridge({ type: "write", raw });
+		}
+	};
+	// shortcut: simultaneous edits within the same millisecond across two tabs can still overwrite; rereadBeforeWrite plus GSettings changed notifications bound the window.
+	const persistence = new ShortcutPersistence({
+		storage,
 		runtime: "desktop",
 		platform: "linux",
 		rereadBeforeWrite: true,
@@ -47,7 +50,7 @@ function createDesktopStorage() {
 			return persistence.readCurrent();
 		},
 		/** Apply one validated edit transaction to the persisted document. */
-		async edit(edit, revision) {
+		edit(edit, revision) {
 			return persistence.edit(edit, revision);
 		},
 		/** Subscribe to configuration snapshots published by persistence. */
@@ -55,9 +58,10 @@ function createDesktopStorage() {
 			bridgeSubscribers.add(listener);
 			return () => bridgeSubscribers.delete(listener);
 		},
-		/** Notify native code when shortcut recording starts or stops. */
+		/** Notify native code when shortcut recording starts or stops (refcounted per view). */
 		async recording(active) {
-			await postBridge({ type: "recording", active: Boolean(active) });
+			bridgeRecordingCount = Math.max(0, bridgeRecordingCount + (active ? 1 : -1));
+			await postBridge({ type: "recording", active: bridgeRecordingCount > 0 });
 		}
 	};
 }
@@ -139,6 +143,9 @@ function wrapLoad(loader) {
 /** Hook the page's __ModuleLoader__ facade to intercept the shortcuts module. */
 function wrapLoader(loader) {
 	if (!loader || loader.__dshAdwShortcutHooked) return loader;
+	if (typeof loader.load !== "function" && typeof loader.create !== "function") {
+		return loader;
+	}
 	Object.defineProperty(loader, "__dshAdwShortcutHooked", { value: true });
 	if (Array.isArray(loader.pendingQueue)) {
 		for (let i = 0; i < loader.pendingQueue.length; i++) {
@@ -146,6 +153,7 @@ function wrapLoader(loader) {
 		}
 	}
 	wrapLoad(loader);
+	if (typeof loader.create !== "function") return loader;
 	const originalCreate = loader.create.bind(loader);
 	loader.create = (options) => {
 		const nextOptions = Array.isArray(options?.staticModules)

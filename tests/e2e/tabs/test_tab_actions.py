@@ -4,7 +4,7 @@ from subprocess import Popen
 
 from common.desktop import Desktop, Node, wait_for, win_action
 
-from .helpers import PAGE, activate, tabs
+from .helpers import CONTROL, PAGE, SHIFT, activate, chord, tabs, window_title
 
 
 def test_new_tab_action_opens_a_tab(browser: Node, desktop: Desktop):
@@ -41,6 +41,19 @@ def test_restore_tab_action_restores_the_closed_tab(browser: Node, desktop: Desk
     wait_for(lambda: tabs(desktop, browser) == 1, "the tab to close")
     win_action(desktop, "restore-tab")
     wait_for(lambda: tabs(desktop, browser, PAGE) == 2, "the restored tab")
+
+
+def test_ctrl_tab_cycles_through_the_tabs(browser: Node, desktop: Desktop):
+    """Ctrl+Tab and Ctrl+Shift+Tab still cycle GTK tabs (handled by AdwTabView)."""
+    activate(desktop, "load-uri", ("s", "data:text/html,<title>Second</title>"))
+    wait_for(lambda: tabs(desktop, browser, "Second") == 1, "a tab titled Second")
+    assert wait_for(
+        lambda: window_title(desktop, browser) == "Second", "Second's title"
+    )
+    chord(desktop, 0xFF09, CONTROL)  # Ctrl+Tab wraps to the first tab.
+    wait_for(lambda: window_title(desktop, browser) == PAGE, "the first tab's title")
+    chord(desktop, 0xFF09, CONTROL, SHIFT)  # Ctrl+Shift+Tab wraps back.
+    wait_for(lambda: window_title(desktop, browser) == "Second", "Second's title again")
 
 
 def test_move_tab_to_new_window_opens_the_browser(browser: Node, desktop: Desktop):
