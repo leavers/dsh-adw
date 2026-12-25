@@ -7,11 +7,13 @@ from pathlib import Path
 from common.a11y import wait_for
 from common.desktop import Desktop, call, launch_app, win_action
 from common.marks import compositor
+from common.target import APP_ID, AppTarget
 
 from .helpers import (
     ci_env,
     dsh_html,
     find_tray_item,
+    gsettings,
     start_html_server,
 )
 
@@ -25,6 +27,12 @@ def test_tray_export_hide_restore_and_quit(desktop: Desktop, tmp_path: Path) -> 
     """Enabling tray hides on close, restores on `Activate`, and exits on menu quit."""
     routes = {"/": (200, dsh_html("TRAY_PAGE"))}
     env = ci_env(tmp_path)
+    if AppTarget.current().is_flatpak:
+        # Flatpak nests the tray switch under Run in the Background.
+        from .flatpak.test_flatpak_background import _prepare_portals
+
+        _prepare_portals(desktop, env)
+        gsettings(env, "set", APP_ID, "background-portal", "true")
     with (
         start_html_server(routes) as base,
         launch_app(desktop, env, "tray", f"{base}/") as proc,

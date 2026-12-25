@@ -316,6 +316,10 @@ pub const Application = extern struct {
                 _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ key, @ptrCast(&onUpdatesChanged), C.as(self, gobject.Object), .{});
             }
         }
+        // Flatpak nests tray under background running; stale tray-only settings must not linger.
+        if (store.tray_available and store.backgroundSupported() and !store.readBackground() and store.readTray()) {
+            _ = gio.Settings.setBoolean(store.settings, settings.system_tray, 0);
+        }
         if (store.tray_available) {
             _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ settings.system_tray, @ptrCast(&onTraySettingChanged), C.as(self, gobject.Object), .{});
             if (store.readTray()) self.startTray();
@@ -333,7 +337,14 @@ pub const Application = extern struct {
     /// Starts or stops background running as the preference changes.
     fn onBackgroundSettingChanged(store: *gio.Settings, _: [*:0]const u8, self: *Self) callconv(.c) void {
         if (job.isStopping()) return;
-        if (gio.Settings.getBoolean(store, settings.background_portal) != 0) self.requestBackground() else self.disableBackground();
+        if (gio.Settings.getBoolean(store, settings.background_portal) != 0) {
+            self.requestBackground();
+        } else {
+            self.disableBackground();
+            if (gio.Settings.getBoolean(store, settings.system_tray) != 0) {
+                _ = gio.Settings.setBoolean(store, settings.system_tray, 0);
+            }
+        }
     }
 
     /// Requests background permission from the portal; permission can prompt.

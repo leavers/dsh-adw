@@ -12,7 +12,7 @@ from common.desktop import Desktop, launch_app, win_action
 from common.marks import compositor, requires
 from common.target import APP_ID, AppTarget
 
-from ..helpers import ci_env, dsh_html, gsettings, start_html_server
+from ..helpers import ci_env, dsh_html, find_tray_item, gsettings, start_html_server
 
 pytestmark = [
     compositor("gnome-shell"),
@@ -196,6 +196,61 @@ def test_flatpak_background_portal_and_monitor(
         )
 
         # Closing the last window with background mode off now quits.
+        win_action(desktop, "close")
+        proc.wait(timeout=15)
+
+
+def test_flatpak_tray_nests_and_turns_off_with_background(
+    desktop: Desktop, tmp_path: Path
+) -> None:
+    """Tray row hides when background is off and is disabled with it."""
+    env = ci_env(tmp_path)
+    _prepare_portals(desktop, env)
+
+    with (
+        start_html_server({"/": (200, dsh_html("BG_TRAY"))}) as base,
+        launch_app(desktop, env, "background-tray", f"{base}/") as proc,
+    ):
+        root = wait_for(desktop.application, "dsh-adw application")
+        _open_background_prefs(desktop, root)
+        assert desktop.find(root, "Show in the System Tray") is None
+
+        assert desktop.do_action(root, "Run in the Background")
+        wait_for(
+            lambda: gsettings(env, "get", APP_ID, "background-portal") == "true",
+            "background-portal enabled",
+            timeout=20,
+        )
+        wait_for(
+            lambda: desktop.find(root, "Show in the System Tray"),
+            "tray suboption shown once background is on",
+        )
+
+        assert desktop.do_action(root, "Show in the System Tray")
+        wait_for(
+            lambda: gsettings(env, "get", APP_ID, "system-tray") == "true",
+            "system-tray enabled",
+        )
+        address = wait_for(lambda: find_tray_item(desktop), "exported tray item")
+        assert address is not None
+
+        # Turning off Run in the Background must also turn off the tray.
+        assert desktop.do_action(root, "Run in the Background")
+        wait_for(
+            lambda: (
+                gsettings(env, "get", APP_ID, "background-portal") == "false"
+                and gsettings(env, "get", APP_ID, "system-tray") == "false"
+            ),
+            "disabling background also disables system-tray",
+            timeout=20,
+        )
+        wait_for(
+            lambda: desktop.find(root, "Show in the System Tray") is None,
+            "tray suboption hidden again",
+        )
+        wait_for(lambda: find_tray_item(desktop) is None, "tray item unregistered")
+
+        _close_background_prefs(desktop, root)
         win_action(desktop, "close")
         proc.wait(timeout=15)
 

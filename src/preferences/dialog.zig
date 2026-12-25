@@ -136,17 +136,19 @@ pub const PreferencesDialog = extern struct {
         } else {
             gio.Settings.bind(store.settings, settings.hide_header_bar, gobject.ext.as(gobject.Object, hide_header), "active", .{});
         }
+        if (!store.backgroundSupported()) {
+            // Outside Flatpak the monitor never lists the app; keep tray standalone.
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, background_portal), 0);
+        } else {
+            gio.Settings.bind(store.settings, settings.background_portal, gobject.ext.as(gobject.Object, background_portal), "active", .{});
+            gio.Settings.bind(store.settings, settings.background_portal, gobject.ext.as(gobject.Object, system_tray), "visible", .{});
+            gtk.Widget.setMarginStart(gobject.ext.as(gtk.Widget, system_tray), 18);
+        }
+
         if (!store.tray_available) {
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, system_tray), 0);
         } else {
             gio.Settings.bind(store.settings, settings.system_tray, gobject.ext.as(gobject.Object, system_tray), "active", .{});
-        }
-
-        if (!store.backgroundSupported()) {
-            // Outside Flatpak the monitor never lists the app, so hide the row.
-            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, background_portal), 0);
-        } else {
-            gio.Settings.bind(store.settings, settings.background_portal, gobject.ext.as(gobject.Object, background_portal), "active", .{});
         }
 
         if (store.updatesSupported()) self.bindUpdates(store);
