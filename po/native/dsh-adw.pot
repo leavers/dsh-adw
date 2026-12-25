@@ -16,11 +16,11 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/application.zig:378
+#: src/application.zig:371
 msgid "Background permission was denied."
 msgstr ""
 
-#: src/application.zig:380
+#: src/application.zig:373
 msgid "Allow it in system settings or use the system tray instead."
 msgstr ""
 
@@ -114,37 +114,41 @@ msgstr ""
 msgid "Settings are unavailable."
 msgstr ""
 
-#: src/preferences/dialog.zig:194
+#: src/preferences/dialog.zig:151
+msgid "Show a tray icon to restore hidden windows."
+msgstr ""
+
+#: src/preferences/dialog.zig:195
 msgid "Current Version"
 msgstr ""
 
-#: src/preferences/dialog.zig:194
+#: src/preferences/dialog.zig:195
 msgid "Last Launched Version"
 msgstr ""
 
-#: src/preferences/dialog.zig:206 src/ui/preferences-dialog.blp:210
+#: src/preferences/dialog.zig:207 src/ui/preferences-dialog.blp:210
 msgid "Restart Now"
 msgstr ""
 
-#: src/preferences/dialog.zig:206
+#: src/preferences/dialog.zig:207
 msgid "Start New Version Now"
 msgstr ""
 
-#: src/preferences/dialog.zig:223
+#: src/preferences/dialog.zig:224
 msgid "Use the New Version of Built-in dsh?"
 msgstr ""
 
-#: src/preferences/dialog.zig:224
+#: src/preferences/dialog.zig:225
 msgid ""
 "This affects all built-in dsh tabs in every window and stops sharing those "
 "tabs. Existing share links will stop working."
 msgstr ""
 
-#: src/preferences/dialog.zig:226
+#: src/preferences/dialog.zig:227
 msgid "_Cancel"
 msgstr ""
 
-#: src/preferences/dialog.zig:284 src/preferences/dialog.zig:298
+#: src/preferences/dialog.zig:285 src/preferences/dialog.zig:299
 msgid "Could not save the startup settings."
 msgstr ""
 

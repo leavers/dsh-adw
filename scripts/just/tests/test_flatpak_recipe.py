@@ -25,6 +25,25 @@ class FlatpakRunRecipe(unittest.TestCase):
                 + str(calls_log)
                 + '"\n'
             )
+            # Log the temporary manifest too, since the recipe unlinks it
+            # once flatpak exits.
+            fake_flatpak.write_text(
+                "#!/bin/sh\n"
+                'for a in "$@"; do printf \'%s\\n\' "$a"; done >> "'
+                + str(calls_log)
+                + '"\n'
+                'case " $* " in\n'
+                '  *" -c "*)\n'
+                '    for last in "$@"; do :; done\n'
+                "    mf=${last##* }\n"
+                '    cat "'
+                + str(ROOT)
+                + '/flatpak/$mf" >> "'
+                + str(calls_log)
+                + '" 2>/dev/null || true\n'
+                "    ;;\n"
+                "esac\n"
+            )
             fake_flatpak.chmod(0o755)
             env = {
                 **os.environ,
@@ -57,6 +76,8 @@ class FlatpakRunRecipe(unittest.TestCase):
             text = (base / "calls").read_text()
             self.assertIn("flatpak-builder --user --install --force-clean ", text)
             self.assertNotIn("--disable-download", text)
+            self.assertIn("--bind-mount=/run/zig-global=", text)
+            self.assertIn("ZIG_LOCAL_CACHE_DIR: /run/zig-local", text)
 
             result = run("--target", "flatpak", "--offline")
             self.assertEqual(result.returncode, 0, result.stderr)

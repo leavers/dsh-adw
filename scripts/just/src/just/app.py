@@ -114,26 +114,64 @@ def _run_host() -> int:
 def _run_flatpak(root: Path, offline: bool = False) -> int:
     """Build, user-install, and launch the Flatpak application."""
     flatpak_dir = root / "flatpak"
+    # Persistent Zig caches mounted into the module sandbox, because the
+    # default module build dir (`build/dsh-adw-N`) changes on every build and
+    # loses both local and global Zig caches. Keep them under XDG_CACHE_HOME.
+    cache_base = (
+        Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        / "dsh-adw"
+        / "zig-flatpak"
+    )
+    zig_global = cache_base / "global"
+    zig_local = cache_base / "local"
+    zig_global.mkdir(parents=True, exist_ok=True)
+    zig_local.mkdir(parents=True, exist_ok=True)
+
+    # Keep the temporary manifest next to the original so relative `path:`
+    # sources resolve the same way, on its own cache branch so concurrent
+    # worktrees do not evict each other's non-dir module cache entries.
+    manifest_src = flatpak_dir / "io.github.leavers.dsh-adw.yml"
+    manifest_tmp = flatpak_dir / ".dsh-adw-run.manifest.yml"
+    manifest_text = manifest_src.read_text()
+    env_line = (
+        "      env:\n        ZIG_GLOBAL_CACHE_DIR: /run/build/dsh-adw/zig-cache-global"
+    )
+    assert env_line in manifest_text, "manifest ZIG_GLOBAL_CACHE_DIR block missing"
+    manifest_text = manifest_text.replace(
+        env_line,
+        "      build-args:\n"
+        f"        - --bind-mount=/run/zig-global={zig_global}\n"
+        f"        - --bind-mount=/run/zig-local={zig_local}\n"
+        "      env:\n"
+        "        ZIG_GLOBAL_CACHE_DIR: /run/zig-global\n"
+        "        ZIG_LOCAL_CACHE_DIR: /run/zig-local",
+        1,
+    )
+    manifest_tmp.write_text(manifest_text)
+
     disable_download = " --disable-download" if offline else ""
     # FLATPAK_BINARY=flatpak prevents baking /app/bin/flatpak into the exported desktop entry.
     # State stays in ./.flatpak-builder, which may be a symlink to a shared cache.
     builder_cmd = (
         f"export FLATPAK_USER_DIR=~/.local/share/flatpak && cd '{flatpak_dir}' && "
         f"flatpak-builder --user --install --force-clean{disable_download} "
-        "build-dir io.github.leavers.dsh-adw.yml"
+        f"build-dir {manifest_tmp.name}"
     )
-    rc = run_cmd(
-        [
-            "flatpak",
-            "run",
-            "--env=FLATPAK_BINARY=flatpak",
-            "--command=sh",
-            "org.flatpak.Builder",
-            "-c",
-            builder_cmd,
-        ],
-        cwd=flatpak_dir,
-    ).returncode
+    try:
+        rc = run_cmd(
+            [
+                "flatpak",
+                "run",
+                "--env=FLATPAK_BINARY=flatpak",
+                "--command=sh",
+                "org.flatpak.Builder",
+                "-c",
+                builder_cmd,
+            ],
+            cwd=flatpak_dir,
+        ).returncode
+    finally:
+        manifest_tmp.unlink(missing_ok=True)
     if rc != 0:
         return rc
     shutil.rmtree(flatpak_dir / "build-dir", ignore_errors=True)

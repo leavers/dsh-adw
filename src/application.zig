@@ -316,10 +316,6 @@ pub const Application = extern struct {
                 _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ key, @ptrCast(&onUpdatesChanged), C.as(self, gobject.Object), .{});
             }
         }
-        // Flatpak gates tray on background running; stale tray-only settings must not linger.
-        if (store.tray_available and store.backgroundSupported() and !store.readBackground() and store.readTray()) {
-            _ = gio.Settings.setBoolean(store.settings, settings.system_tray, 0);
-        }
         if (store.tray_available) {
             _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ settings.system_tray, @ptrCast(&onTraySettingChanged), C.as(self, gobject.Object), .{});
             if (store.readTray()) self.startTray();
@@ -341,9 +337,6 @@ pub const Application = extern struct {
             self.requestBackground();
         } else {
             self.disableBackground();
-            if (gio.Settings.getBoolean(store, settings.system_tray) != 0) {
-                _ = gio.Settings.setBoolean(store, settings.system_tray, 0);
-            }
         }
     }
 

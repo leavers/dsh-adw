@@ -148,6 +148,7 @@ pub const PreferencesDialog = extern struct {
         } else {
             gio.Settings.bind(store.settings, settings.system_tray, gobject.ext.as(gobject.Object, system_tray), "active", .{});
             if (store.backgroundSupported()) {
+                adw.ActionRow.setSubtitle(@ptrCast(@alignCast(system_tray)), i18n._("Show a tray icon to restore hidden windows."));
                 gio.Settings.bind(store.settings, settings.background_portal, gobject.ext.as(gobject.Object, system_tray), "sensitive", .{ .get = true, .no_sensitivity = true });
             }
         }

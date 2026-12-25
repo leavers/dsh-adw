@@ -208,10 +208,10 @@ def _tray_sensitive(desktop: Desktop, root: Node) -> bool:
     )
 
 
-def test_flatpak_tray_greys_out_and_turns_off_with_background(
+def test_flatpak_tray_greys_out_without_turning_off(
     desktop: Desktop, tmp_path: Path
 ) -> None:
-    """Tray row is greyed out until background is on, and turns off with it."""
+    """Tray row is greyed out while background is off, but keeps its value."""
     env = ci_env(tmp_path)
     _prepare_portals(desktop, env)
 
@@ -246,16 +246,15 @@ def test_flatpak_tray_greys_out_and_turns_off_with_background(
         address = wait_for(lambda: find_tray_item(desktop), "exported tray item")
         assert address is not None
 
-        # Turning off Run in the Background must also turn off the tray.
+        # Turning off Run in the Background greys out the tray row without
+        # changing system-tray or unregistering the exported tray item.
         assert desktop.do_action(root, "Run in the Background")
         wait_for(
-            lambda: (
-                gsettings(env, "get", APP_ID, "background-portal") == "false"
-                and gsettings(env, "get", APP_ID, "system-tray") == "false"
-            ),
-            "disabling background also disables system-tray",
+            lambda: gsettings(env, "get", APP_ID, "background-portal") == "false",
+            "background-portal disabled",
             timeout=20,
         )
+        assert gsettings(env, "get", APP_ID, "system-tray") == "true"
         wait_for(
             lambda: (
                 desktop.find(root, "Show in the System Tray") is not None
@@ -263,11 +262,16 @@ def test_flatpak_tray_greys_out_and_turns_off_with_background(
             ),
             "tray row still visible but greyed out after background is off",
         )
-        wait_for(lambda: find_tray_item(desktop) is None, "tray item unregistered")
+        assert find_tray_item(desktop) is not None, "tray item must stay exported"
 
         _close_background_prefs(desktop, root)
+        # With the tray still active, closing the window hides it and the tray
+        # restores it.
         win_action(desktop, "close")
-        proc.wait(timeout=15)
+        wait_for(lambda: desktop.count(root, role="window") == 0, "window to hide")
+        assert proc.poll() is None, "app exited while tray is active"
+        call(desktop.session, address, "Activate", "ii", 0, 0)
+        wait_for(lambda: desktop.count(root, role="window") == 1, "window to restore")
 
 
 def test_flatpak_background_revoke_and_denial(desktop: Desktop, tmp_path: Path) -> None:
