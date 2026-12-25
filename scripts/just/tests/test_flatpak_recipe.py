@@ -146,9 +146,15 @@ def _workspace_snapshot() -> tuple[str, bool, int | None, bool]:
 
 def _spawn_sleeper(base: Path, name: str) -> subprocess.Popen[bytes]:
     """Start a process whose cmdline contains `name` and reap it asynchronously."""
-    link = base / name
-    link.symlink_to(shutil.which("sleep") or "/bin/sleep")
-    proc = subprocess.Popen([str(link), "30"])
+    script = base / name
+    script.write_text("#!/bin/sh\nwhile :; do sleep 1; done\n")
+    script.chmod(0o755)
+    proc = subprocess.Popen(
+        [str(script)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     threading.Thread(target=proc.wait, daemon=True).start()
     return proc
 
