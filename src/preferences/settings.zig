@@ -20,6 +20,7 @@ const recent_capacity = 5;
 
 pub const hide_header_bar = "hide-header-bar";
 pub const system_tray = "system-tray";
+pub const background_portal = "background-portal";
 pub const custom_fonts = "use-custom-fonts";
 pub const serif_font = "serif-font";
 pub const sans_font = "sans-serif-font";
@@ -40,7 +41,7 @@ const required_keys = [_][:0]const u8{
     key_recent_urls,
     hide_header_bar,
     system_tray,
-} ++ font_keys ++ update_keys;
+} ++ font_keys ++ update_keys ++ (if (build_options.flatpak) [_][:0]const u8{background_portal} else [_][:0]const u8{});
 
 /// Returns whether `schema` carries every key in `keys`.
 fn schemaHasAllKeys(schema: *gio.SettingsSchema, keys: []const [:0]const u8) bool {
@@ -121,6 +122,8 @@ pub const Store = struct {
     header_available: bool,
     /// Whether the schema carries the system-tray key.
     tray_available: bool,
+    /// Whether the schema carries the background-portal key.
+    background_available: bool,
     /// Whether the schema carries the user-dsh-path key.
     user_dsh_path_available: bool,
     /// Whether the schema carries the detected-dsh-path key.
@@ -152,6 +155,7 @@ pub const Store = struct {
             .remember_available = gio.SettingsSchema.hasKey(schema, key_remember) != 0,
             .header_available = gio.SettingsSchema.hasKey(schema, hide_header_bar) != 0,
             .tray_available = gio.SettingsSchema.hasKey(schema, system_tray) != 0,
+            .background_available = gio.SettingsSchema.hasKey(schema, background_portal) != 0,
             .user_dsh_path_available = gio.SettingsSchema.hasKey(schema, key_user_dsh_path) != 0,
             .detected_dsh_path_available = gio.SettingsSchema.hasKey(schema, key_detected_dsh_path) != 0,
         };
@@ -315,6 +319,16 @@ pub const Store = struct {
     /// Returns whether the tray icon is enabled, storing `false` when absent.
     pub fn readTray(self: *const Store) bool {
         return self.tray_available and gio.Settings.getBoolean(self.settings, system_tray) != 0;
+    }
+
+    /// Returns whether GNOME Background Apps support can be requested.
+    pub fn backgroundSupported(self: *const Store) bool {
+        return build_options.flatpak and self.background_available;
+    }
+
+    /// Returns whether background running is enabled.
+    pub fn readBackground(self: *const Store) bool {
+        return self.backgroundSupported() and gio.Settings.getBoolean(self.settings, background_portal) != 0;
     }
 };
 

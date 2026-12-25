@@ -14,7 +14,8 @@ __pycache__/
 .pytest_cache/
 .gtrconfig
 /.worktreeinclude
-.flatpak-builder/
+.flatpak-builder
+flatpak/.dsh-adw-run.manifest.yml
 build-dir/
 node_modules/
 pnpm-workspace.yaml

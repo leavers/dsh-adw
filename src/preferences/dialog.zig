@@ -82,7 +82,7 @@ pub const PreferencesDialog = extern struct {
         }
         // `getTemplateChild` only finds children this class bound, so every
         // child `init` looks up needs its own entry.
-        inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "hide_header", "system_tray", "startup", "manual_url", "user_dsh_row", "sandbox_hint" }) |name| {
+        inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "hide_header", "system_tray", "background_portal", "startup", "manual_url", "user_dsh_row", "sandbox_hint" }) |name| {
             class.bindTemplateChild(name);
         }
         inline for (.{ "builtin_updates", "auto_update", "allow_rc", "current_version", "update_status", "retry_update", "pending_version", "activate_update" }) |name| {
@@ -110,12 +110,14 @@ pub const PreferencesDialog = extern struct {
         const mono_font = C.templateChild(self, "mono_font", gtk.FontDialogButton);
         const hide_header = C.templateChild(self, "hide_header", adw.SwitchRow);
         const system_tray = C.templateChild(self, "system_tray", adw.SwitchRow);
+        const background_portal = C.templateChild(self, "background_portal", adw.SwitchRow);
         const startup = C.templateChild(self, "startup", adw.PreferencesGroup);
         const manual_url = C.templateChild(self, "manual_url", adw.EntryRow);
         data.store = settings.Store.open() catch {
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, custom_fonts), 0);
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, hide_header), 0);
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, system_tray), 0);
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, background_portal), 0);
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, startup), 0);
             self.showStatus(i18n._("Settings are unavailable."));
             return;
@@ -134,10 +136,21 @@ pub const PreferencesDialog = extern struct {
         } else {
             gio.Settings.bind(store.settings, settings.hide_header_bar, gobject.ext.as(gobject.Object, hide_header), "active", .{});
         }
+        if (!store.backgroundSupported()) {
+            // Outside Flatpak the monitor never lists the app; keep tray standalone.
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, background_portal), 0);
+        } else {
+            gio.Settings.bind(store.settings, settings.background_portal, gobject.ext.as(gobject.Object, background_portal), "active", .{});
+        }
+
         if (!store.tray_available) {
             gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, system_tray), 0);
         } else {
             gio.Settings.bind(store.settings, settings.system_tray, gobject.ext.as(gobject.Object, system_tray), "active", .{});
+            if (store.backgroundSupported()) {
+                adw.ActionRow.setSubtitle(@ptrCast(@alignCast(system_tray)), i18n._("Show a tray icon to restore hidden windows."));
+                gio.Settings.bind(store.settings, settings.background_portal, gobject.ext.as(gobject.Object, system_tray), "sensitive", .{ .get = true, .no_sensitivity = true });
+            }
         }
 
         if (store.updatesSupported()) self.bindUpdates(store);

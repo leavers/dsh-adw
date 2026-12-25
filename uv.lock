@@ -5,7 +5,7 @@ requires-python = "==3.15.*"
 [[package]]
 name = "code-health"
 version = "0.1.0"
-source = { git = "https://github.com/leavers/code-health.git?branch=main#f395ecfea1b1afe11d3881f340ba70e68e8424cf" }
+source = { git = "https://github.com/leavers/code-health.git?branch=main#4e61511f52a35b296f9b4ef73952a75a94966b1a" }
 dependencies = [
     { name = "flexexecutor" },
     { name = "fluentmap" },

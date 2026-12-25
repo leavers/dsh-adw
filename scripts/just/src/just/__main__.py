@@ -1,4 +1,4 @@
-"""Entry point for `uv run --locked --project scripts/just -m dsh_just`."""
+"""Entry point for `uv run --locked --project scripts/just -m just`."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     """Dispatch `<module> <recipe> [args...]` from a `scripts/just/*.just` module."""
     args = sys.argv[1:] if argv is None else argv
     if len(args) < 2:
-        print("usage: dsh_just <module> <recipe> [args...]", file=sys.stderr)
+        print("usage: just <module> <recipe> [args...]", file=sys.stderr)
         return 2
     module, recipe, *rest = args
     handler = _MODULES.get(module)

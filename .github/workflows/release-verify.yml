@@ -230,6 +230,19 @@ jobs:
           tests/ci/test_qr_share.py
           -n 0 --sandbox direct
 
+      - name: Install GNOME Shell and GNOME portal for Background Apps test
+        run: >-
+          sudo apt-get -o Dpkg::Options::=--force-unsafe-io -y
+          --no-install-recommends install
+          gnome-shell xdg-desktop-portal xdg-desktop-portal-gnome
+
+      - name: Run Flatpak Background Apps portal test
+        timeout-minutes: 3
+        run: >-
+          uv run --locked pytest
+          tests/ci/flatpak/test_flatpak_background.py
+          -n 0 --sandbox direct
+
       - name: Upload Flatpak test diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
