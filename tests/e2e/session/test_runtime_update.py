@@ -82,7 +82,7 @@ def write_matrix(
     import time
     from base64 import b64encode
 
-    from common.dsh_runtime import runtime_versions
+    from common.dsh_runtime import app_version, runtime_versions
 
     cache = runtime.home / "cache/dsh-adw/compat-matrix"
     cache.mkdir(parents=True, exist_ok=True)
@@ -97,7 +97,7 @@ def write_matrix(
         return core, (0, parts)
 
     entries = sorted(set([baseline, *versions]), key=_semver_key)
-    client = "0.0.9" if include_client else "0.0.8"
+    client = app_version() if include_client else "0.0.8"
     raw = json.dumps(
         {
             "schema": 1,
