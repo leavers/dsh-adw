@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@deepseek-ai/dsh": "0.2.2-rc.5"
+    "@deepseek-ai/dsh": "0.3.0-rc.5"
   },
   "name": "dsh-adw-runtime",
   "version": "0.0.0",

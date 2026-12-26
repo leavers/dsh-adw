@@ -11,6 +11,7 @@ from threading import Thread
 import pytest
 from common.compositors import BaseCompositor
 from common.desktop import Desktop, Node, launch_app, wait_for, win_action
+from common.dsh_runtime import app_version
 from common.narration import NarrationCue
 from common.target import AppTarget
 from runtime_fixture import ed25519_keypair, ed25519_sign
@@ -144,7 +145,7 @@ def test_default_dsh_compat_modal(
     """Interactive Default dsh unverified prompts; Cancel blocks, Continue runs once."""
     dsh_bin, log = write_fake_dsh(tmp_path / "pkg", UNVERIFIED)
     env = isolated_env(tmp_path, dsh_bin.parent)
-    env["DSH_ADW_MATRIX_PUBKEY"] = seed_matrix(Path(env["HOME"]), "0.0.9")
+    env["DSH_ADW_MATRIX_PUBKEY"] = seed_matrix(Path(env["HOME"]), app_version())
 
     with launch_app(desktop, env, f"default_compat_{choice}"):
         root = wait_for(desktop.application, "dsh-adw application")
@@ -262,7 +263,7 @@ def dismiss_manual_banner(desktop: Desktop, root: Node, title: str) -> None:
 def test_manual_url_compat_banner(desktop: Desktop, tmp_path: Path) -> None:
     """Manual URL shows a non-modal Adw.Banner; Dismiss hides it until navigation."""
     env = isolated_env(tmp_path)
-    env["DSH_ADW_MATRIX_PUBKEY"] = seed_matrix(Path(env["HOME"]), "0.0.9")
+    env["DSH_ADW_MATRIX_PUBKEY"] = seed_matrix(Path(env["HOME"]), app_version())
     BootHandler.compatible = False
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), BootHandler)

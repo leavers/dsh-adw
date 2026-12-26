@@ -58,6 +58,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.0.10" date="2026-12-27">
+      <description>
+        <p>Drove dsh upgrades with a signed compatibility matrix, aligned Linux shortcuts with the DSH desktop catalog, and added GNOME Background Apps mode for Flatpak.</p>
+      </description>
+    </release>
     <release version="0.0.9" date="2026-12-24">
       <description>
         <p>Added a New Tab dropdown and per-origin tab sharing, left-aligned tab titles with source tooltips, clearer token error toasts, and kept the header bar visible under tab context menus.</p>
