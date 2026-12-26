@@ -28,19 +28,22 @@ PACKAGE = "@deepseek-ai/dsh"
 PACKUMENT_URL = "https://registry.npmjs.org/@deepseek-ai%2fdsh"
 GITHUB_REPO = "leavers/dsh-adw"
 SEMVER_RE = re.compile(
-    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\Z"
 )
+RC_PRE_RE = re.compile(r"^rc\.(0|[1-9]\d*)\Z")
+MAX_UINT64 = (1 << 64) - 1
 PUBKEY_PREFIX = bytes.fromhex("302a300506032b6570032100")
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MATRIX = "data/compact/matrix.json"
 DEFAULT_SIG = "data/compact/matrix.json.sig"
 DEFAULT_PUBKEY = "data/compact/public_key.b64"
-DEFAULT_ATTEMPTED = "compat/attempted.json"
-DEFAULT_ARCHIVE = "compat/archive/matrix.json"
-ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_ATTEMPTED = str(ROOT / "compat/attempted.json")
+DEFAULT_ARCHIVE = str(ROOT / "compat/archive/matrix.json")
 MATRIX_PATH = str(ROOT / DEFAULT_MATRIX)
 SIG_PATH = str(ROOT / DEFAULT_SIG)
 PUBKEY_PATH = str(ROOT / DEFAULT_PUBKEY)
-ATTEMPTED_PATH = str(ROOT / DEFAULT_ATTEMPTED)
+ATTEMPTED_PATH = DEFAULT_ATTEMPTED
+ARCHIVE_PATH = DEFAULT_ARCHIVE
 BUILTIN_PATH = ROOT / "src/connect/builtin_dsh.zig"
 FLATPAK_PKG_PATH = ROOT / "flatpak/package.json"
 FLATPAK_LOCK_PATH = ROOT / "flatpak/package-lock.json"
@@ -55,26 +58,51 @@ def utc_now() -> str:
 
 
 def semver_key(version: str) -> tuple:
-    """Parse a canonical semver string into a sortable key tuple."""
-    if not isinstance(version, str) or not (1 <= len(version.encode("utf-8")) <= 95):
-        raise ValueError(f"invalid version length: {version!r}")
+    """Parse a canonical semver string matching Zig catalog.parseVersion rules."""
+    if (
+        not isinstance(version, str)
+        or not (1 <= len(version.encode("utf-8")) <= 95)
+        or "_" in version
+    ):
+        raise ValueError(f"invalid version length or char: {version!r}")
     match = SEMVER_RE.match(version)
     if not match:
         raise ValueError(f"invalid semver: {version!r}")
     core = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    if any(part > MAX_UINT64 for part in core):
+        raise ValueError(f"semver component out of u64 range: {version!r}")
     pre = match.group(4)
     if pre is None:
         return core, (1,)
+    if pre.startswith("rc") and not RC_PRE_RE.match(pre):
+        raise ValueError(f"invalid rc prerelease: {version!r}")
     parts = pre.split(".")
     for part in parts:
-        if part.isdigit() and len(part) > 1 and part.startswith("0"):
-            raise ValueError(f"leading zero in prerelease: {version!r}")
+        if part.isdigit():
+            if len(part) > 1 and part.startswith("0"):
+                raise ValueError(f"leading zero in prerelease: {version!r}")
+            if int(part) > MAX_UINT64:
+                raise ValueError(f"prerelease integer out of u64 range: {version!r}")
     return core, (0, tuple((0, int(p)) if p.isdigit() else (1, p) for p in parts))
+
+
+def _is_valid_semver(version: object) -> bool:
+    """Return whether version passes semver_key validation."""
+    if not isinstance(version, str):
+        return False
+    try:
+        semver_key(version)
+    except ValueError:
+        return False
+    return True
 
 
 def channel_of(version: str) -> str:
     """Classify a version into stable/rc/beta/alpha/dev."""
-    semver_key(version)
+    try:
+        semver_key(version)
+    except ValueError:
+        return "dev"
     pre = version.split("-", 1)[1] if "-" in version else None
     if pre is None:
         return "stable"
@@ -248,7 +276,7 @@ def normalize_matrix(data: dict) -> dict[str, list[str]]:
             "matrix top-level keys must be schema, updated_at, transpose, clients, dsh"
         )
     schema = data["schema"]
-    if isinstance(schema, bool) or schema != SCHEMA:
+    if type(schema) is not int or schema != SCHEMA:
         raise ValueError("schema must be integer 1")
     if not _valid_timestamp(data["updated_at"]):
         raise ValueError("invalid updated_at timestamp")
@@ -353,15 +381,35 @@ def apply_rolling_window(
     return retained, evicted_sorted
 
 
+def load_archive(path: str | Path | None = None) -> dict[str, list[str]]:
+    """Load archived `(client, dsh)` entries, returning `{}` if absent."""
+    target = Path(path or DEFAULT_ARCHIVE)
+    if not target.exists():
+        return {}
+    loaded = load_json_strict(target.read_bytes())
+    if (
+        not isinstance(loaded, dict)
+        or type(loaded.get("schema")) is not int
+        or loaded["schema"] != SCHEMA
+    ):
+        raise ValueError("archive schema must be integer 1")
+    clients = loaded.get("clients")
+    if not isinstance(clients, dict):
+        raise ValueError("archive clients must be an object")
+    out: dict[str, list[str]] = {}
+    for client, vers in clients.items():
+        if not isinstance(client, str) or not isinstance(vers, list):
+            raise ValueError("archive client entries must be string lists")
+        out[client] = [str(v) for v in vers]
+    return out
+
+
 def merge_archive(archive_path: str | Path, evicted: dict[str, list[str]]) -> None:
     """Merge evicted `(client, dsh)` entries into the archive file when non-empty."""
     if not evicted:
         return
     target = Path(archive_path)
-    existing: dict[str, list[str]] = {}
-    if target.exists():
-        loaded = load_json_strict(target.read_bytes())
-        existing = {c: list(vers) for c, vers in loaded.get("clients", {}).items()}
+    existing = load_archive(target)
     for client, vers in evicted.items():
         existing[client] = sorted(
             set(existing.get(client, [])) | set(vers), key=semver_key
@@ -783,23 +831,24 @@ def cmd_discover(args: argparse.Namespace) -> int:
     """Handle discover: emit unverified (client, dsh) pairs."""
     data = verify_matrix(args.matrix, args.sig, args.pubkey)
     mapping = normalize_matrix(data)
+    archived = load_archive(getattr(args, "archive", None))
     attempted = load_attempted(getattr(args, "attempted", None))
     clients, all_tags = target_clients(args.include_current)
     force = {v.strip() for v in args.force_dsh.split(",") if v.strip()}
     candidates = {
-        v for v in fetch_json(PACKUMENT_URL).get("versions", {}) if semver_key(v)
+        v for v in fetch_json(PACKUMENT_URL).get("versions", {}) if _is_valid_semver(v)
     }
     current = build_zon_version()
     by_client: dict[str, list[str]] = {}
     for client in clients:
-        in_matrix = set(mapping.get(client, []))
+        known = set(mapping.get(client, [])) | (set(archived.get(client, [])) - force)
         failed = {
             f["dsh"]
             for f in attempted["failed"]
             if f["client"] == client and f["dsh"] not in force
         }
         by_client[client] = sorted(
-            candidates - in_matrix - failed, key=semver_key, reverse=True
+            candidates - known - failed, key=semver_key, reverse=True
         )
     total_todo = sum(len(v) for v in by_client.values())
     all_pairs: list[dict] = []
@@ -937,9 +986,10 @@ def cmd_apply(args: argparse.Namespace) -> int:
     )
     sign_matrix(args.matrix, args.sig, args.pubkey, args.key_file)
     write_atomic(
-        DEFAULT_ATTEMPTED, (json.dumps(attempted, indent=2) + "\n").encode("utf-8")
+        getattr(args, "attempted", None) or DEFAULT_ATTEMPTED,
+        (json.dumps(attempted, indent=2) + "\n").encode("utf-8"),
     )
-    merge_archive(DEFAULT_ARCHIVE, evicted)
+    merge_archive(getattr(args, "archive", None) or DEFAULT_ARCHIVE, evicted)
     return 0
 
 
@@ -997,6 +1047,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disc.add_argument("--force-dsh", default="")
     p_disc.add_argument("--include-current", action="store_true")
     p_disc.add_argument("--attempted", default=None)
+    p_disc.add_argument("--archive", default=None)
     p_disc.set_defaults(func=cmd_discover)
 
     p_test = sub.add_parser("test", help="Test one (client, dsh) pair end-to-end")
@@ -1016,6 +1067,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("--key-file")
     p_apply.add_argument("--dry-run", action="store_true")
     p_apply.add_argument("--attempted", default=None)
+    p_apply.add_argument("--archive", default=None)
     p_apply.set_defaults(func=cmd_apply)
     return parser
 

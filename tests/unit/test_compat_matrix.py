@@ -54,10 +54,17 @@ def test_semver_and_channel_rules() -> None:
     assert cm.channel_of("0.4.0-beta") == "beta"
     assert cm.channel_of("0.3.0-nightly.2") == "dev"
     assert cm.channel_of("0.3.0-rc2") == "dev"
-    with pytest.raises(ValueError):
-        cm.semver_key("1.2.3-rc.01")
-    with pytest.raises(ValueError):
-        cm.semver_key("1.2.3+build")
+    for bad in (
+        "1.2.3-rc.01",
+        "1.2.3+build",
+        "1.2.3\n",
+        "0.3.0-rc2",
+        "0.3.0-rc.1.2",
+        "18446744073709551616.0.1",
+        "0.3.0-rc.18446744073709551616",
+    ):
+        with pytest.raises(ValueError):
+            cm.semver_key(bad)
 
 
 def test_selector_half_open_prerelease_negation_and_compaction() -> None:
@@ -127,6 +134,8 @@ def test_transpose_round_trip_and_schema_rejection() -> None:
         {**doc_t, "extra": 1},
         # Boolean schema
         {**doc_t, "schema": True},
+        # Float schema
+        {**doc_t, "schema": 1.0},
         # Unsorted columns
         {**doc_t, "dsh": list(reversed(doc_t["dsh"]))},
         # Empty selector
@@ -298,13 +307,34 @@ def _run_discover(tmp_path: Path, pub: Path, *extra: str) -> tuple[int, dict]:
     return rc, json.loads(out.read_text())
 
 
+def _seed_discover_env(
+    tmp_path: Path,
+    keypair: tuple,
+    monkeypatch: pytest.MonkeyPatch,
+    candidate: str,
+) -> Path:
+    monkeypatch.chdir(ROOT)
+    key, _, pub = keypair
+    monkeypatch.setattr(cm, "DEFAULT_ARCHIVE", str(tmp_path / "archive.json"))
+    monkeypatch.setattr(cm, "DEFAULT_ATTEMPTED", str(tmp_path / "attempted.json"))
+    monkeypatch.setattr(
+        cm, "target_clients", lambda include_current: (["0.0.9"], ["0.0.9"])
+    )
+    mp, sp = write_matrix(tmp_path, {"0.0.9": ["0.2.2-rc.5"]})
+    cm.sign_matrix(str(mp), str(sp), str(pub), str(key))
+    monkeypatch.setattr(
+        cm,
+        "fetch_json",
+        lambda url, timeout=60: {"versions": {candidate: {}, "0.2.2-rc.5": {}}},
+    )
+    return pub
+
+
 def test_discover_respects_attempted_and_force_dsh(
     tmp_path: Path, keypair: tuple, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.chdir(ROOT)
-    key, _, pub = keypair
-    ledger = tmp_path / "attempted.json"
-    ledger.write_text(
+    pub = _seed_discover_env(tmp_path, keypair, monkeypatch, "0.9.9-rc.1")
+    (tmp_path / "attempted.json").write_text(
         json.dumps(
             {
                 "schema": 1,
@@ -319,17 +349,6 @@ def test_discover_respects_attempted_and_force_dsh(
             }
         )
     )
-    monkeypatch.setattr(cm, "DEFAULT_ATTEMPTED", str(ledger))
-    monkeypatch.setattr(
-        cm, "target_clients", lambda include_current: (["0.0.9"], ["0.0.9"])
-    )
-    mp, sp = write_matrix(tmp_path, {"0.0.9": ["0.2.2-rc.5"]})
-    cm.sign_matrix(str(mp), str(sp), str(pub), str(key))
-    monkeypatch.setattr(
-        cm,
-        "fetch_json",
-        lambda url, timeout=60: {"versions": {"0.9.9-rc.1": {}, "0.2.2-rc.5": {}}},
-    )
     rc, payload = _run_discover(tmp_path, pub)
     assert rc == 0
     assert not [
@@ -341,3 +360,60 @@ def test_discover_respects_attempted_and_force_dsh(
     assert any(
         p["client"] == "0.0.9" and p["dsh"] == "0.9.9-rc.1" for p in payload["pairs"]
     )
+
+
+def test_discover_skips_archived_entries_unless_forced(
+    tmp_path: Path, keypair: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pub = _seed_discover_env(tmp_path, keypair, monkeypatch, "0.1.0")
+    cm.merge_archive(tmp_path / "archive.json", {"0.0.9": ["0.1.0"]})
+    rc, payload = _run_discover(tmp_path, pub)
+    assert rc == 0
+    assert payload["pairs"] == []
+    _, payload = _run_discover(tmp_path, pub, "--force-dsh", "0.1.0")
+    assert any(p["dsh"] == "0.1.0" for p in payload["pairs"])
+
+
+def test_apply_writes_custom_attempted_and_archive_paths(
+    tmp_path: Path, keypair: tuple
+) -> None:
+    key, _, pub = keypair
+    mp, sp = write_matrix(tmp_path, {f"0.0.{i}": ["0.2.2-rc.5"] for i in range(1, 11)})
+    cm.sign_matrix(str(mp), str(sp), str(pub), str(key))
+    results_dir = tmp_path / "results"
+    results_dir.mkdir()
+    (results_dir / "pass.json").write_text(
+        json.dumps(
+            {
+                "client": "0.0.11",
+                "dsh": "0.2.2-rc.5",
+                "ok": True,
+                "reason": "",
+                "tested_at": "2026-12-24T01:00:00Z",
+            }
+        )
+    )
+    attempted = tmp_path / "custom-attempted.json"
+    archive = tmp_path / "custom-archive.json"
+    rc = cm.main(
+        [
+            "apply",
+            "--matrix",
+            str(mp),
+            "--sig",
+            str(sp),
+            "--pubkey",
+            str(pub),
+            "--results-dir",
+            str(results_dir),
+            "--key-file",
+            str(key),
+            "--attempted",
+            str(attempted),
+            "--archive",
+            str(archive),
+        ]
+    )
+    assert rc == 0
+    assert attempted.exists()
+    assert cm.load_archive(archive) == {"0.0.1": ["0.2.2-rc.5"]}

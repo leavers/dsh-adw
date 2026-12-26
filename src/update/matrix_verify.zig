@@ -255,7 +255,7 @@ fn lessMaskedRow(_: void, a: MaskedRow, b: MaskedRow) bool {
 
 /// Evaluates a selector array against `columns`; negative tokens always win and empty results fail.
 fn parseSelectorMask(scratch: std.mem.Allocator, value: std.json.Value, columns: [][]const u8, col_vers: []const std.SemanticVersion) ?[]bool {
-    if (value != .array or value.array.items.len == 0) return null;
+    if (value != .array or value.array.items.len == 0 or value.array.items.len > max_rows * 2) return null;
     const tokens = scratch.alloc(SelectorToken, value.array.items.len) catch return null;
     for (value.array.items, 0..) |item, idx| {
         if (item != .string) return null;
