@@ -145,14 +145,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Detect runner CPU
-        id: cpu
-        run: |
-          model="$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n1)"
-          slug="$(printf '%s' "${model:-unknown}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
-          echo "Runner CPU: ${model:-unknown} ($slug)"
-          echo "slug=$slug" >> "$GITHUB_OUTPUT"
-
       - name: Cache the downloaded dependencies
         uses: actions/cache@v6
         with:
@@ -172,6 +164,8 @@ jobs:
             deps-static-
             deps-
 
+      # Zig compiles maker/configurer binaries for the host CPU and restores
+      # foreign-arch cached objects by content hash, so do not key by runner CPU.
       - name: Cache Zig host build objects
         uses: actions/cache@v6
         with:
@@ -182,15 +176,16 @@ jobs:
             ~/.cache/zig/z
             .zig-cache
           key: >-
-            zig-host-v1-${{ steps.cpu.outputs.slug }}-${{ hashFiles(
+            zig-host-v2-unit-tests-${{ hashFiles(
               'scripts/ci/ci-setup.sh', 'build.zig', 'build.zig.zon'
             ) }}
           restore-keys: |
-            zig-host-v1-${{ steps.cpu.outputs.slug }}-
+            zig-host-v2-unit-tests-
+            zig-host-v1-
 
       - run: sh scripts/ci/ci-setup.sh unit-tests
       - name: Run unit tests
-        timeout-minutes: 2
+        timeout-minutes: 5
         run: just test::unit-tests
 
   ci-weston:
