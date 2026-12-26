@@ -253,10 +253,9 @@ def assert_banner_hidden(
 
 
 def dismiss_manual_banner(desktop: Desktop, root: Node, title: str) -> None:
-    """Click the banner's Dismiss button and wait for the title to disappear."""
-    dismiss = desktop.find(root, "Dismiss", "button") or desktop.find(root, "Dismiss")
-    assert dismiss is not None
-    desktop.click(dismiss)
+    """Invoke the banner's Dismiss action and wait for the title to disappear."""
+    assert desktop.find(root, "Dismiss", "button") is not None
+    assert desktop.do_action(root, "Dismiss")
     wait_for(lambda: desktop.find(root, title) is None, "banner dismissed")
 
 
