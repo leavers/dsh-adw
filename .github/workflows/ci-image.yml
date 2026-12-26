@@ -1,7 +1,8 @@
 name: Packaging image
 
-# The packaging check runs in this image so every run skips the dnf install and
-# the Zig download. Rebuild only when the Dockerfile changes, or on demand.
+# The packaging check and the release pipeline run in these images so every run
+# skips the dnf install and the Zig download. Rebuild only when the Dockerfile
+# changes, or on demand.
 # The PR checks do not use it: they run on the runner itself.
 #
 # Every branch, not just main: the image has to exist before a pull request can
@@ -19,11 +20,19 @@ permissions:
 
 jobs:
   build:
-    name: Push fedora43
-    runs-on: ubuntu-26.04
+    name: Push ${{ matrix.tag }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            tag: fedora43
+          - runner: ubuntu-26.04-arm
+            tag: fedora43-arm64
     steps:
       - uses: actions/checkout@v7
-      # Plain docker: the image is a rare rebuild on one platform, so buildx and
+      # Plain docker: each image is built natively on its runner, so buildx and
       # its action chain would add pins without adding anything.
       - name: Build and push
         env:
@@ -32,7 +41,7 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           set -eu
-          image="ghcr.io/$OWNER/dsh-adw-packaging:fedora43"
+          image="ghcr.io/$OWNER/dsh-adw-packaging:${{ matrix.tag }}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
           # The context is scripts/ci/, so the Dockerfile can COPY cn-mirror.sh
           # from it.

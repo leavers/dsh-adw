@@ -402,6 +402,7 @@ pub fn testConfig(store: slots.Store) !settings.Store {
         .remember_available = true,
         .header_available = true,
         .tray_available = true,
+        .background_available = true,
         .user_dsh_path_available = true,
         .detected_dsh_path_available = true,
         .updates_available = true,

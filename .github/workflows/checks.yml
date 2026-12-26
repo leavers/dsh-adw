@@ -204,7 +204,7 @@ jobs:
           - name: cli-connect
             tests: tests/ci/test_cli.py tests/ci/test_connect.py
           - name: prefs-tray
-            tests: tests/ci/test_prefs.py tests/ci/test_tray.py
+            tests: tests/ci/test_prefs.py tests/ci/test_tray.py tests/ci/test_background.py
     env:
       DSH_ADW_E2E_CACHE: ~/.cache/dsh-adw/e2e
     steps:

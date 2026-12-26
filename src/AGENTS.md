@@ -28,6 +28,7 @@ src/
 │   └── settings.zig       # shared GSettings schema and startup values; copies a
 │                          # stale installed schema over itself on start
 ├── session/
+│   ├── background.zig     # Flatpak Background portal hold and GNOME Background Apps listing
 │   ├── connection.zig     # pure connection state transitions, snapshots, cookie matching
 │   ├── load.zig           # tab navigation, closed-tab history and service identity
 │   ├── monitor.zig        # bounded loopback probes shared by target

@@ -409,7 +409,7 @@ def resolve_bump_target(requested: str | None) -> str:
 def ensure_node() -> str:
     """Return a verified local Node v26.13.1 directory (shared helper)."""
     sys.path.insert(0, str(ROOT / "scripts/just/src"))
-    from dsh_just.common.matrix_test import ensure_node as _ensure
+    from just.common.matrix_test import ensure_node as _ensure
 
     return _ensure()
 
@@ -724,7 +724,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
 def cmd_test(args: argparse.Namespace) -> int:
     """Run the end-to-end matrix compatibility test and record a JSON verdict."""
     sys.path.insert(0, str(ROOT / "scripts/just/src"))
-    from dsh_just.common.matrix_test import run_test_command
+    from just.common.matrix_test import run_test_command
 
     return run_test_command(args)
 

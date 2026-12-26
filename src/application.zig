@@ -8,9 +8,11 @@ const gtk = @import("gtk");
 const actions = @import("actions.zig");
 const build_options = @import("build_options");
 const coordinator = @import("connect/coordinator.zig");
+const background = @import("session/background.zig");
 const watch = @import("session/watch.zig");
 const updates = @import("update/manager.zig");
 const job = @import("connect/job.zig");
+const i18n = @import("i18n.zig");
 const names = @import("names.zig");
 const settings = @import("preferences/settings.zig");
 const share = @import("share/relay.zig");
@@ -65,6 +67,10 @@ pub const Application = extern struct {
         tray: ?*tray.Tray = null,
         /// Last activated window, used to restore the session from the tray.
         last_window: ?*gtk.Window = null,
+        /// Pending portal request, or live state once allowed.
+        background_session: ?*background.Session = null,
+        /// Whether `hold` keeps the process alive with all windows hidden.
+        background_held: bool = false,
 
         /// Byte offset populated by GObject for private instance data lookup.
         pub var offset: c_int = 0;
@@ -217,6 +223,14 @@ pub const Application = extern struct {
     /// there is no active one or when `fresh` asks for an independent one.
     fn showWindow(self: *Self, target: ?[*:0]const u8, choose: bool, fresh: bool) void {
         if (job.isStopping()) return;
+        // Activating from Background Apps or the Dock must restore the hidden
+        // session rather than starting a second window and connection flow.
+        if (!fresh and target == null and !choose and (background.active or tray.active)) {
+            if (private(self).last_window) |window| {
+                present(window);
+                return;
+            }
+        }
         const app = gobject.ext.as(gtk.Application, self);
         const active = if (fresh) null else gtk.Application.getActiveWindow(app);
         const window = if (active) |reused|
@@ -302,9 +316,88 @@ pub const Application = extern struct {
                 _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ key, @ptrCast(&onUpdatesChanged), C.as(self, gobject.Object), .{});
             }
         }
-        if (!store.tray_available) return;
-        _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ settings.system_tray, @ptrCast(&onTraySettingChanged), C.as(self, gobject.Object), .{});
-        if (store.readTray()) self.startTray();
+        if (store.tray_available) {
+            _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ settings.system_tray, @ptrCast(&onTraySettingChanged), C.as(self, gobject.Object), .{});
+            if (store.readTray()) self.startTray();
+        }
+        self.watchBackgroundStore(store);
+    }
+
+    /// Follows the background switch when GSettings is available.
+    fn watchBackgroundStore(self: *Self, store: *settings.Store) void {
+        if (!store.backgroundSupported()) return;
+        _ = gobject.signalConnectObject(@ptrCast(store.settings), "changed::" ++ settings.background_portal, @ptrCast(&onBackgroundSettingChanged), C.as(self, gobject.Object), .{});
+        if (store.readBackground()) self.requestBackground();
+    }
+
+    /// Starts or stops background running as the preference changes.
+    fn onBackgroundSettingChanged(store: *gio.Settings, _: [*:0]const u8, self: *Self) callconv(.c) void {
+        if (job.isStopping()) return;
+        if (gio.Settings.getBoolean(store, settings.background_portal) != 0) {
+            self.requestBackground();
+        } else {
+            self.disableBackground();
+        }
+    }
+
+    /// Requests background permission from the portal; permission can prompt.
+    fn requestBackground(self: *Self) void {
+        const data = private(self);
+        // Replace the previous request so its reply token stays unique.
+        if (data.background_session) |session| {
+            data.background_session = null;
+            session.stop();
+        }
+        if (background.active) return;
+        data.background_session = background.Session.start(.{ .context = self, .answered = &onBackgroundAnswered }) catch {
+            // Portal unreachable: never leave the switch claiming a running state.
+            self.setBackgroundSetting(false);
+            return;
+        };
+    }
+
+    /// Holds the application once the background portal grants permission.
+    fn onBackgroundAnswered(context: *anyopaque, allowed: bool) void {
+        const self: *Self = @ptrCast(@alignCast(context));
+        self.disableBackground();
+        const store = if (private(self).store) |*s| s else return;
+        const wanted = !job.isStopping() and store.readBackground();
+        if (allowed and wanted) {
+            background.active = true;
+            gio.Application.hold(gobject.ext.as(gio.Application, self));
+            private(self).background_held = true;
+        } else if (wanted) {
+            const app = gobject.ext.as(gio.Application, self);
+            const note = gio.Notification.new(i18n._("Background permission was denied."));
+            defer gobject.Object.unref(@ptrCast(@alignCast(note)));
+            gio.Notification.setBody(note, i18n._("Allow it in system settings or use the system tray instead."));
+            gio.Application.sendNotification(app, "background-denied", note);
+            self.setBackgroundSetting(false);
+        }
+    }
+
+    /// Drops background permission and restores reachability of hidden windows.
+    fn disableBackground(self: *Self) void {
+        const data = private(self);
+        if (data.background_session) |session| {
+            data.background_session = null;
+            session.stop();
+        }
+        background.active = false;
+        // If tray is also off, a hidden window would be unreachable.
+        if (!job.isStopping() and !tray.active and data.background_held) {
+            if (data.last_window) |window| present(window);
+        }
+        if (data.background_held) {
+            data.background_held = false;
+            gio.Application.release(gobject.ext.as(gio.Application, self));
+        }
+    }
+
+    /// Writes the background switch without re-entering a request loop.
+    fn setBackgroundSetting(self: *Self, enabled: bool) void {
+        const store = if (private(self).store) |*store| store else return;
+        if (store.background_available) _ = gio.Settings.setBoolean(store.settings, settings.background_portal, if (enabled) 1 else 0);
     }
 
     /// Reevaluate pending releases after a channel or automatic update change.
@@ -350,8 +443,8 @@ pub const Application = extern struct {
     /// Presents a window a hidden session left behind, then drops the tray.
     fn stopTray(self: *Self) void {
         const data = private(self);
-        // Without the tray the hidden window would be unreachable.
-        if (data.last_window) |window| present(window);
+        // Without tray and background both off the hidden window would be unreachable.
+        if (!background.active) if (data.last_window) |window| present(window);
         tray.active = false;
         const running = data.tray orelse return;
         data.tray = null;
@@ -388,10 +481,13 @@ pub const Application = extern struct {
     }
 
     /// Stop accepting work before shutdown notifications can reenter the application.
-    fn beginShutdown() void {
+    fn beginShutdown(self: *Self) void {
         if (job.isStopping()) return;
         job.shutdown();
         tray.active = false;
+        // Quitting while the portal dialog is still pending must not leave the switch stuck on.
+        if (private(self).background_session != null) self.setBackgroundSetting(false);
+        self.disableBackground();
         updates.shutdown();
         watch.shutdown();
         coordinator.releaseAll();
@@ -399,9 +495,13 @@ pub const Application = extern struct {
 
     /// Destroy windows but keep dispatching the holds for child waits and pending jobs.
     fn quit(self: *Self) void {
-        beginShutdown();
+        beginShutdown(self);
         const app = gobject.ext.as(gtk.Application, self);
-        while (gtk.Application.getActiveWindow(app)) |window| gtk.Window.destroy(window);
+        var node: ?*glib.List = gtk.Application.getWindows(app);
+        while (node) |item| {
+            node = item.f_next;
+            if (item.f_data) |data| gtk.Window.destroy(@ptrCast(@alignCast(data)));
+        }
     }
 
     /// Remembers a new window as the one the tray restores.
@@ -417,8 +517,14 @@ pub const Application = extern struct {
 
     /// Forgets a window that no longer exists.
     fn onWindowRemoved(app: *gtk.Application, window: *gtk.Window, self: *Self) callconv(.c) void {
-        if (private(self).last_window == window) private(self).last_window = null;
-        if (app.getActiveWindow() == null) beginShutdown();
+        if (private(self).last_window == window) {
+            const node: ?*glib.List = gtk.Application.getWindows(app);
+            private(self).last_window = if (node) |head|
+                if (head.f_data) |data| @ptrCast(@alignCast(data)) else null
+            else
+                null;
+        }
+        if (app.getActiveWindow() == null and !background.active and !tray.active) self.beginShutdown();
     }
 
     /// Installs application-wide keyboard accelerators for window actions.
@@ -460,7 +566,7 @@ pub const Application = extern struct {
 
     /// Stops the servers this session started and frees their records.
     fn shutdown(self: *Self) callconv(.c) void {
-        beginShutdown();
+        self.beginShutdown();
         const data = private(self);
         if (data.tray) |running| {
             data.tray = null;

@@ -42,6 +42,11 @@ def test(args: list[str]) -> None:
         "XDG_DATA_HOME": str(home / "data"),
         "XDG_CACHE_HOME": str(home / "cache"),
         "GDK_BACKEND": "wayland",
+        # Set before dbus-daemon starts so services it activates (like
+        # xdg-desktop-portal, triggered by gnome-shell at startup) see GNOME.
+        "XDG_CURRENT_DESKTOP": "GNOME",
+        "XDG_SESSION_DESKTOP": "GNOME",
+        "XDG_SESSION_TYPE": "wayland",
         "GSETTINGS_BACKEND": "keyfile",
         "GTK_A11Y": "atspi",
         "ATSPI_DBUS_IMPLEMENTATION": "dbus-daemon",

@@ -18,6 +18,7 @@ pub fn main(init: std.process.Init) !void {
 test {
     _ = @import("connect/coordinator.zig");
     _ = @import("connect/job.zig");
+    _ = @import("session/background.zig");
     _ = @import("session/connection.zig");
     _ = @import("session/monitor.zig");
     _ = @import("session/watch.zig");
