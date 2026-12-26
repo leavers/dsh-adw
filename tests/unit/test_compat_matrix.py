@@ -202,6 +202,9 @@ def test_discover_respects_attempted_and_force_dsh(
     )
     monkeypatch.setattr(cm, "DEFAULT_ATTEMPTED", str(ledger))
     monkeypatch.setattr(
+        cm, "target_clients", lambda include_current: (["0.0.9"], ["0.0.9"])
+    )
+    monkeypatch.setattr(
         cm,
         "fetch_json",
         lambda url, timeout=60: {"versions": {"0.9.9-rc.1": {}, "0.2.2-rc.5": {}}},
