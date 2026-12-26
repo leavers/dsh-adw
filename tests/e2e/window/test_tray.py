@@ -38,10 +38,21 @@ def tray(desktop: Desktop):
     return address
 
 
+def open_preferences(desktop: Desktop, root: Node):
+    """Open Preferences from the menu without a native Ctrl+, accelerator."""
+    desktop.activate("preferences")
+    wait_for(
+        lambda: desktop.find(root, "Show in the System Tray"), "preferences dialog"
+    )
+
+
 def toggle(desktop: Desktop, root: Node):
     """Flip the tray switch from the preferences dialog."""
-    desktop.chord(0x2C)  # Ctrl+comma
-    row = wait_for(lambda: desktop.find(root, "Show in the System Tray"), "the switch")
+    open_preferences(desktop, root)
+    row = desktop.find(root, "Show in the System Tray", "check box") or desktop.find(
+        root, "Show in the System Tray"
+    )
+    assert row is not None
     desktop.click(row)
     desktop.key(0xFF1B)  # Escape
     wait_for(lambda: not desktop.find(root, "Fonts"), "the preferences dialog to close")
@@ -54,7 +65,7 @@ def test_closing_the_last_window_quits_when_the_tray_is_off(
     wait_for(desktop.application, "dsh-adw to register with AT-SPI")
     wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
     assert item(desktop) is None
-    desktop.chord(ord("w"))
+    desktop.activate("close-current-view")
     wait_for(lambda: app.poll() is not None, "the app to exit")
 
 
@@ -65,9 +76,9 @@ def test_a_second_window_still_closes_for_real(desktop: Desktop, app: Popen[byte
     toggle(desktop, root)
     tray(desktop)
 
-    desktop.chord(0x6E)  # Ctrl+N
+    desktop.activate("new-window")
     wait_for(lambda: desktop.count(root, role="window") == 2, "a second window")
-    desktop.chord(ord("w"))
+    desktop.activate("close", object_path="/io/github/leavers/dsh_adw/window/2")
     wait_for(lambda: desktop.count(root, role="window") == 1, "one window left")
     assert app.poll() is None
     first = desktop.find(root, "Use the Built-in dsh web")

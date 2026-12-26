@@ -6,11 +6,12 @@ import os
 import signal
 import sys
 from collections.abc import Iterator
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from subprocess import CalledProcessError, Popen
 from tempfile import mkdtemp
+from time import monotonic, sleep
 from types import FrameType
 
 import pytest
@@ -441,11 +442,59 @@ def desktop(compositor_name: str, request: pytest.FixtureRequest) -> Iterator[De
         if comp.needs_pipewire:
             spawn(stack, "pipewire", ["pipewire"], env)
             wait_for((runtime / "pipewire-0").is_socket, "PipeWire")
-            spawn(stack, "wireplumber", ["wireplumber"], env)
+            spawn(stack, "wireplumber", ["wireplumber", "--profile", "policy"], env)
         started = comp.start(stack, env, show)
         desktop = Desktop(stack, started, comp)
         stack.callback(desktop.clear_narration)
         yield desktop
+
+
+@pytest.fixture(autouse=True)
+def _reap_detached_servers(tmp_path: Path) -> Iterator[None]:
+    """Stop detached `dsh web` servers spawned under this test's tmp_path."""
+    yield
+    victims: list[int] = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            cmdline = (entry / "cmdline").read_bytes().split(b"\0")
+            environ = (entry / "environ").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        args = [arg.decode(errors="ignore") for arg in cmdline if arg]
+        if not any("dsh/lib/bin.js" in arg for arg in args) or "web" not in args:
+            continue
+        owned = {
+            f"HOME={tmp_path}".encode(),
+            f"XDG_DATA_HOME={tmp_path / 'data'}".encode(),
+        }
+        if not any(item in environ for item in owned):
+            continue
+        victims.append(int(entry.name))
+    for pid in victims:
+        with suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGTERM)
+
+    def alive(pid: int) -> bool:
+        """Return True while `pid` is a live (non-zombie) process."""
+        try:
+            # Field 3 of /proc/<pid>/stat is 'Z' once the process is a zombie.
+            return (
+                Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+                != "Z"
+            )
+        except OSError:
+            return False
+
+    deadline = monotonic() + 3
+    remaining = victims
+    while remaining and monotonic() < deadline:
+        sleep(0.1)
+        remaining = [pid for pid in remaining if alive(pid)]
+    for pid in remaining:
+        with suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL)
 
 
 @pytest.fixture

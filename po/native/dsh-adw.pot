@@ -16,11 +16,11 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/application.zig:371
+#: src/application.zig:359
 msgid "Background permission was denied."
 msgstr ""
 
-#: src/application.zig:373
+#: src/application.zig:361
 msgid "Allow it in system settings or use the system tray instead."
 msgstr ""
 
@@ -110,7 +110,7 @@ msgstr ""
 msgid "Not enough memory."
 msgstr ""
 
-#: src/connect/job.zig:573 src/window.zig:695
+#: src/connect/job.zig:573 src/window.zig:693
 msgid ""
 "This dsh version is not verified with this app version and may be "
 "incompatible"
@@ -179,7 +179,7 @@ msgid "Could not save the startup settings."
 msgstr ""
 
 #: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
-#: src/window.zig:859
+#: src/window.zig:851
 msgid "Built-in dsh web"
 msgstr ""
 
@@ -239,8 +239,7 @@ msgstr ""
 msgid "Sharing could not be started."
 msgstr ""
 
-#: src/tray.zig:453 src/ui/chrome.blp:56 src/ui/init-page.blp:19
-#: src/web/shortcuts_dialog.zig:32
+#: src/tray.zig:453 src/ui/chrome.blp:51 src/ui/init-page.blp:19
 msgid "Quit"
 msgstr ""
 
@@ -248,11 +247,11 @@ msgstr ""
 msgid "Show Window"
 msgstr ""
 
-#: src/ui/chrome.blp:20 src/web/shortcuts_dialog.zig:59
+#: src/ui/chrome.blp:20
 msgid "Fullscreen"
 msgstr ""
 
-#: src/ui/chrome.blp:27 src/web/shortcuts_dialog.zig:28
+#: src/ui/chrome.blp:27
 msgid "New Window"
 msgstr ""
 
@@ -261,39 +260,34 @@ msgid "Share via QR Code…"
 msgstr ""
 
 #: src/ui/chrome.blp:39 src/ui/preferences-dialog.blp:10
-#: src/web/shortcuts_dialog.zig:29
 msgid "Preferences"
 msgstr ""
 
-#: src/ui/chrome.blp:44 src/web/shortcuts_dialog.zig:30
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-#: src/ui/chrome.blp:51 src/ui/init-page.blp:14 src/web/shortcuts_dialog.zig:31
+#: src/ui/chrome.blp:46 src/ui/init-page.blp:14
 msgid "About dsh-adw"
 msgstr ""
 
-#: src/ui/chrome.blp:108 src/web/shortcuts_dialog.zig:48
+#: src/ui/chrome.blp:103
 msgid "View Open Tabs"
 msgstr ""
 
-#: src/ui/chrome.blp:120 src/ui/chrome.blp:123 src/ui/init-page.blp:41
+#: src/ui/chrome.blp:115 src/ui/chrome.blp:118 src/ui/init-page.blp:41
 msgid "Main Menu"
 msgstr ""
 
-#: src/ui/chrome.blp:141 src/web/shortcuts_dialog.zig:57
+#: src/ui/chrome.blp:136
 msgid "Zoom Out"
 msgstr ""
 
-#: src/ui/chrome.blp:154 src/ui/chrome.blp:162 src/web/shortcuts_dialog.zig:58
+#: src/ui/chrome.blp:149 src/ui/chrome.blp:157
 msgid "Reset Zoom"
 msgstr ""
 
-#: src/ui/chrome.blp:168 src/web/shortcuts_dialog.zig:56
+#: src/ui/chrome.blp:163
 msgid "Zoom In"
 msgstr ""
 
-#: src/ui/chrome.blp:185 src/ui/chrome.blp:230
+#: src/ui/chrome.blp:180 src/ui/chrome.blp:225
 msgid "Dismiss"
 msgstr ""
 
@@ -347,8 +341,8 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
-#: src/ui/new-tab-button.blp:32 src/ui/new-tab-button.blp:37
-msgid "New Tab (Ctrl+T)"
+#: src/ui/new-tab-button.blp:32 src/ui/new-tab-button.blp:37 src/window.zig:452
+msgid "New Tab"
 msgstr ""
 
 #: src/ui/new-tab-button.blp:33
@@ -741,7 +735,7 @@ msgstr ""
 msgid "Choose Connection"
 msgstr ""
 
-#: src/web/chrome.zig:338 src/web/shortcuts_dialog.zig:38
+#: src/web/chrome.zig:338
 msgid "Reload"
 msgstr ""
 
@@ -841,46 +835,6 @@ msgstr ""
 msgid "{s} wants to show desktop notifications."
 msgstr ""
 
-#: src/web/shortcuts_dialog.zig:26
-msgid "General"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:36
-msgid "Navigation"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:39
-msgid "Reload Bypassing Cache"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:43
-msgid "Tabs"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:45 src/window.zig:454
-msgid "New Tab"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:46
-msgid "Close Current Tab"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:47
-msgid "Reopen Closed Tab"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:49
-msgid "Move Current Tab Left"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:50
-msgid "Move Current Tab Right"
-msgstr ""
-
-#: src/web/shortcuts_dialog.zig:54
-msgid "View"
-msgstr ""
-
 #: src/widgets/new_tab_button.zig:294
 msgid "Recent"
 msgstr ""
@@ -889,18 +843,18 @@ msgstr ""
 msgid "Enter a valid URL"
 msgstr ""
 
-#: src/window.zig:440
+#: src/window.zig:438
 msgid "Connect to Dsh"
 msgstr ""
 
-#: src/window.zig:765
+#: src/window.zig:757
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/window.zig:772
+#: src/window.zig:764
 msgid "Zig GObject bindings"
 msgstr ""
 
-#: src/window.zig:858
+#: src/window.zig:850
 msgid "Default User dsh web"
 msgstr ""

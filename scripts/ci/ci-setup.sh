@@ -169,9 +169,14 @@ case "$target" in
     ;;
   static | unit-tests)
     # What build.zig links against, and the msgfmt it runs.
-    apt_install gcc libc6-dev python3-gi python3-pip gir1.2-gtk-4.0 gir1.2-adw-1 \
+    set -- gcc libc6-dev python3-gi python3-pip gir1.2-gtk-4.0 gir1.2-adw-1 \
       libgtk-4-dev libadwaita-1-dev libsoup-3.0-dev libwebkitgtk-6.0-dev \
       gettext pkg-config
+    # The shortcut bridge unit tests need Node on the shell PATH.
+    if [ "$target" = unit-tests ] && ! node --version >/dev/null 2>&1; then
+      set -- "$@" nodejs
+    fi
+    apt_install "$@"
     ;;
   ci-weston)
     apt_install gcc libc6-dev python3-gi python3-pip gir1.2-gtk-4.0 gir1.2-adw-1 \

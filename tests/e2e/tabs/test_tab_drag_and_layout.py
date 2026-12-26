@@ -1,6 +1,6 @@
 """Tab drag tear-off, reordering, overflow scroll, and header-bar geometry."""
 
-from common.desktop import Desktop, Node, wait_for
+from common.desktop import Desktop, Node, wait_for, win_action
 
 from .helpers import (
     F11,
@@ -17,7 +17,7 @@ from .helpers import (
 
 def test_dragging_a_tab_out_opens_a_new_window(browser: Node, desktop: Desktop):
     """Dragging a tab outside the window moves it into a window of its own."""
-    desktop.chord(ord("t"))
+    win_action(desktop, "new-tab")
     wait_for(lambda: tabs(desktop, browser) == 2, "a second tab")
     assert window_count(desktop) == 1, "only one window before the drag"
 
@@ -35,7 +35,7 @@ def test_dragging_a_tab_out_opens_a_new_window(browser: Node, desktop: Desktop):
 
 def test_dragging_a_tab_reorders_it(browser: Node, desktop: Desktop):
     """Dragging the second tab onto the first swaps their order."""
-    desktop.chord(ord("t"))
+    win_action(desktop, "new-tab")
     wait_for(lambda: tabs(desktop, browser) == 2, "a second tab")
     before = tab_boxes(desktop, browser)
     assert before[0][0] < before[1][0], "the tabs should sit side by side"
@@ -55,7 +55,7 @@ def test_dragging_a_tab_reorders_it(browser: Node, desktop: Desktop):
 def test_shift_wheel_scrolls_the_overflow(browser: Node, desktop: Desktop):
     """With more tabs than fit, Shift+wheel scrolls the row without a scrollbar."""
     for _ in range(9):
-        desktop.chord(ord("t"))
+        win_action(desktop, "new-tab")
     wait_for(lambda: tabs(desktop, browser) == 10, "ten tabs")
     before = tab_boxes(desktop, browser)
     assert before[0][0] < 0, f"the row should overflow past the header: {before[0]}"
@@ -91,7 +91,7 @@ def test_the_tab_row_starts_at_the_left_edge_of_the_header(
     are row-relative here, so a flush row reads as zero and a centred one as
     tens of pixels.
     """
-    button = desktop.find(browser, "New Tab (Ctrl+T)", "button")
+    button = desktop.find(browser, "New Tab", "button")
     for width in (700, 1200):
         shrink(desktop, (0, 32, width, 700))
         x, _, _, _ = desktop.get(button, "Component.GetExtents", "u", 1)
@@ -121,12 +121,12 @@ def test_left_button_layout_gaps_the_row_and_moves_the_exit_button(
 
     def gap_from_controls() -> int | None:
         controls = extent("Maximize", "button")
-        new_tab = extent("New Tab (Ctrl+T)", "group")
+        new_tab = extent("New Tab", "group")
         gap = new_tab[0] - (controls[0] + controls[2])
         return gap if gap == 6 else None
 
     def gap_to_tab() -> int | None:
-        new_tab = extent("New Tab (Ctrl+T)", "group")
+        new_tab = extent("New Tab", "group")
         tab = extent(PAGE, "tab")
         gap = tab[0] - (new_tab[0] + new_tab[2])
         return gap if 6 <= gap <= 12 else None

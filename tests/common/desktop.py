@@ -277,13 +277,16 @@ class Desktop:
             *args,
         )
 
-    def chord(self, keysym: int, modifier: int = 0xFFE3) -> None:
-        """Press a key while holding Control, so app accelerators fire."""
-        self.notify("NotifyKeyboardKeysym", "ub", modifier, True)
+    def chord(self, keysym: int, *modifiers: int) -> None:
+        """Press a key while holding Control (or the given modifiers)."""
+        held = modifiers or (0xFFE3,)
+        for modifier in held:
+            self.notify("NotifyKeyboardKeysym", "ub", modifier, True)
         try:
             self.key(keysym)
         finally:
-            self.notify("NotifyKeyboardKeysym", "ub", modifier, False)
+            for modifier in reversed(held):
+                self.notify("NotifyKeyboardKeysym", "ub", modifier, False)
 
     def key(self, keysym: int) -> None:
         """Press and release a keysym on the test desktop."""

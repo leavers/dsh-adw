@@ -20,6 +20,7 @@ const recent_capacity = 5;
 
 pub const hide_header_bar = "hide-header-bar";
 pub const system_tray = "system-tray";
+pub const shortcut_bindings = "shortcut-bindings";
 pub const background_portal = "background-portal";
 pub const custom_fonts = "use-custom-fonts";
 pub const serif_font = "serif-font";
@@ -41,6 +42,7 @@ const required_keys = [_][:0]const u8{
     key_recent_urls,
     hide_header_bar,
     system_tray,
+    shortcut_bindings,
 } ++ font_keys ++ update_keys ++ (if (build_options.flatpak) [_][:0]const u8{background_portal} else [_][:0]const u8{});
 
 /// Returns whether `schema` carries every key in `keys`.
@@ -132,6 +134,8 @@ pub const Store = struct {
     updates_available: bool,
     /// Whether the schema carries the recent-URLs key.
     recent_available: bool,
+    /// Whether the schema carries the shortcut-bindings key.
+    shortcuts_available: bool,
 
     /// Reads the system schema and installs the bundled copy when it is older.
     pub fn open() !Store {
@@ -152,6 +156,7 @@ pub const Store = struct {
             .fonts_available = schemaHasAllKeys(schema, &font_keys),
             .updates_available = schemaHasAllKeys(schema, &update_keys),
             .recent_available = gio.SettingsSchema.hasKey(schema, key_recent_urls) != 0,
+            .shortcuts_available = gio.SettingsSchema.hasKey(schema, shortcut_bindings) != 0,
             .remember_available = gio.SettingsSchema.hasKey(schema, key_remember) != 0,
             .header_available = gio.SettingsSchema.hasKey(schema, hide_header_bar) != 0,
             .tray_available = gio.SettingsSchema.hasKey(schema, system_tray) != 0,
@@ -490,4 +495,5 @@ test "Store keeps fonts available when the schema lacks an update key" {
     try std.testing.expect(!store.updates_available);
     try std.testing.expectEqualStrings("rc", store.readUpdateChannel());
     try std.testing.expect(store.fonts_available);
+    try std.testing.expect(!schemaHasAllKeys(schema, &required_keys));
 }

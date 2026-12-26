@@ -35,7 +35,7 @@ def activate_menu_item(desktop: Desktop, root: Node, name: str, index: int) -> N
 
 def test_main_new_tab_button_copies_the_active_source(browser: Node, desktop: Desktop):
     """The main button still duplicates the active tab's dsh source."""
-    button = desktop.find(browser, "New Tab (Ctrl+T)", "button")
+    button = desktop.find(browser, "New Tab", "button")
     assert button is not None
     press_node(desktop, button)
     wait_for(lambda: tabs(desktop, browser, PAGE) == 2, "a duplicated tab")

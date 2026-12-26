@@ -17,6 +17,7 @@ const zoom = @import("zoom.zig");
 const settings = @import("../preferences/settings.zig");
 const web_fonts = @import("web_fonts.zig");
 const permissions = @import("permissions.zig");
+const shortcut_bridge = @import("shortcut_bridge.zig");
 const allocator = std.heap.page_allocator;
 
 pub const Load = connection.Load;
@@ -46,6 +47,8 @@ pub const WebView = extern struct {
         font_store: ?settings.Store = null,
         /// Permission prompt queue and notification bridge for this view.
         permissions: ?*permissions.Controller = null,
+        /// Bridge connecting the page's desktop shortcuts to GSettings.
+        shortcuts: ?*shortcut_bridge.Bridge = null,
         /// Owned identity of the service, independent of the current route.
         target: ?coordinator.Target = null,
         /// A probe cannot complete a navigation aborted before WebKit loaded the URI.
@@ -238,6 +241,10 @@ pub const WebView = extern struct {
         adw.Bin.setChild(gobject.ext.as(adw.Bin, self), web_widget);
         self.watchFonts();
         data.permissions = permissions.Controller.create(self.widget()) catch null;
+        if (allocator.create(shortcut_bridge.Bridge)) |bridge| {
+            bridge.init(web_view, self, &isTrustedTarget);
+            data.shortcuts = bridge;
+        } else |_| {}
 
         _ = gobject.signalConnectObject(@ptrCast(object), "load-changed", @ptrCast(&onLoadChanged), C.as(self, gobject.Object), .{});
         _ = gobject.signalConnectObject(@ptrCast(object), "load-failed", @ptrCast(&onLoadFailed), C.as(self, gobject.Object), .{});
@@ -272,6 +279,13 @@ pub const WebView = extern struct {
         }
         const child = self.childView() orelse return;
         web_fonts.apply(child, store.settings);
+    }
+
+    /// Allows the shortcut bridge only on documents on the bound dsh origin.
+    fn isTrustedTarget(context: *anyopaque) bool {
+        const self: *Self = @ptrCast(@alignCast(context));
+        const target = private(self).target orelse return false;
+        return sameOrigin(target.uri, self.getCurrentUri() orelse "");
     }
 
     /// Returns the WebKit child currently owned by this bin.
@@ -1035,6 +1049,11 @@ pub const WebView = extern struct {
             self.unbind();
             if (data.permissions) |controller| controller.dispose();
             data.permissions = null;
+            if (data.shortcuts) |bridge| {
+                bridge.deinit();
+                allocator.destroy(bridge);
+                data.shortcuts = null;
+            }
             if (data.font_store) |*store| store.deinit();
             data.action_group = null;
             adw.Bin.setChild(C.as(self, adw.Bin), null);

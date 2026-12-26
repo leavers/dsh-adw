@@ -16,19 +16,6 @@ from common.desktop import (
 )
 
 
-def test_ctrl_n_opens_a_new_connection_window(desktop: Desktop, app: Popen[bytes]):
-    """Ctrl+N opens a second window asking to connect, ignoring startup choice."""
-    root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
-    assert app.poll() is None
-    wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
-    desktop.chord(0x6E)  # Ctrl+N
-    wait_for(lambda: desktop.count(root, role="window") == 2, "a second window")
-    wait_for(
-        lambda: desktop.find(root, "Use the Built-in dsh web"),
-        "the connection page of the second window",
-    )
-
-
 def answered(desktop: Desktop, root: Node):
     """Whether the chat shows the provider error, i.e. the server replied."""
     return any("MISSING_CREDENTIAL" in text for text in transcript(desktop, root))
@@ -69,9 +56,9 @@ def test_second_window_shares_the_server(
             "both windows to load",
         )
 
-        # The new window has focus: close it. No dialog may appear, because the
-        # first window still holds the server.
-        desktop.chord(ord("w"))
+        # Close the second window through its GTK close action. No dialog may
+        # appear, because the first window still holds the server.
+        desktop.activate("close", object_path="/io/github/leavers/dsh_adw/window/2")
         wait_for(lambda: desktop.count(root, role="window") == 1, "one window left")
         assert app.poll() is None, "the first window died with the second one"
         assert desktop.count(root, COMPOSER) == 1, "page lost"

@@ -35,7 +35,7 @@ def test_fullscreen_toggle_and_auto_hide_header(desktop: Desktop, app: Popen[byt
     # The chrome menu only exists once the web view is up, and the popover it
     # opens is what the accessibility tree exposes by its zoom controls.
     press(desktop, root, "Use the Built-in dsh web")
-    wait_for(lambda: buttons(desktop, root) >= {"New Tab (Ctrl+T)"}, "the chrome")
+    wait_for(lambda: buttons(desktop, root) >= {"New Tab"}, "the chrome")
 
     # The popover pins the header open across the switch, so the fullscreen
     # buttons stay reachable while the header bar auto-hides.

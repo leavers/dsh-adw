@@ -18,6 +18,13 @@ pub const CookieManager = opaque {};
 pub const UserContentManager = opaque {};
 /// Opaque `WebKitUserStyleSheet` instance.
 pub const UserStyleSheet = opaque {};
+/// Opaque `WebKitUserScript` instance.
+pub const UserScript = opaque {};
+/// Opaque `WebKitScriptMessageReply` passed to message-with-reply handlers.
+pub const ScriptMessageReply = opaque {};
+
+/// `WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START` from WebKitUserScript.h.
+pub const inject_at_document_start: c_int = 0;
 
 /// `WEBCookiePersistentStorage` value for a SQLite cookie database.
 pub const persistent_storage_sqlite: c_int = 1;
@@ -91,6 +98,42 @@ pub extern fn webkit_user_style_sheet_new(
 pub extern fn webkit_user_content_manager_add_style_sheet(manager: *UserContentManager, sheet: *UserStyleSheet) void;
 /// Drops a reference taken by `webkit_user_style_sheet_new`.
 pub extern fn webkit_user_style_sheet_unref(sheet: *UserStyleSheet) void;
+/// Creates a user script injected into the top frame.
+pub extern fn webkit_user_script_new(
+    source: [*:0]const u8,
+    injected_frames: c_int,
+    injection_time: c_int,
+    allow_list: ?[*:null]?[*:0]const u8,
+    block_list: ?[*:null]?[*:0]const u8,
+) *UserScript;
+/// Adds a user script for pages loaded next; the manager keeps its own reference.
+pub extern fn webkit_user_content_manager_add_script(manager: *UserContentManager, script: *UserScript) void;
+/// Drops a reference taken by `webkit_user_script_new`.
+pub extern fn webkit_user_script_unref(script: *UserScript) void;
+/// Registers a named `webkit.messageHandlers.<name>.postMessage` channel with replies.
+pub extern fn webkit_user_content_manager_register_script_message_handler_with_reply(
+    manager: *UserContentManager,
+    name: [*:0]const u8,
+    world_name: ?[*:0]const u8,
+) c_int;
+/// Unregisters a script message handler registered with reply support.
+pub extern fn webkit_user_content_manager_unregister_script_message_handler(
+    manager: *UserContentManager,
+    name: [*:0]const u8,
+    world_name: ?[*:0]const u8,
+) void;
+/// Resolves a message reply with a JavaScript value.
+pub extern fn webkit_script_message_reply_return_value(reply: *ScriptMessageReply, value: *anyopaque) void;
+/// Resolves a message reply as a rejected Promise with `error_message`.
+pub extern fn webkit_script_message_reply_return_error_message(reply: *ScriptMessageReply, error_message: [*:0]const u8) void;
+/// Returns whether a JSC value is a string.
+pub extern fn jsc_value_is_string(value: *anyopaque) c_int;
+/// Converts a JSC string value to a newly allocated UTF-8 C string; caller frees with `glib.free`.
+pub extern fn jsc_value_to_string(value: *anyopaque) ?[*:0]u8;
+/// Returns the JSContext associated with a JSC value.
+pub extern fn jsc_value_get_context(value: *anyopaque) *anyopaque;
+/// Creates a new JavaScript string in `context`.
+pub extern fn jsc_value_new_string(context: *anyopaque, text: [*:0]const u8) *anyopaque;
 
 /// Returns the cookie manager of a network session.
 pub extern fn webkit_network_session_get_cookie_manager(session: *NetworkSession) *CookieManager;
@@ -324,10 +367,6 @@ pub extern fn webkit_notification_clicked(notification: *Notification) void;
 /// Requests closing an active WebKit notification.
 pub extern fn webkit_notification_close(notification: *Notification) void;
 
-/// Returns non-zero when a JavaScriptCore value holds a string.
-extern fn jsc_value_is_string(value: ?*anyopaque) c_int;
-/// Converts a JavaScriptCore value to a newly allocated UTF-8 string.
-extern fn jsc_value_to_string(value: ?*anyopaque) ?[*:0]u8;
 /// Increments a GObject reference count.
 extern fn g_object_ref(object: *anyopaque) ?*anyopaque;
 /// Decrements a GObject reference count.
