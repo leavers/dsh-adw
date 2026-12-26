@@ -1,11 +1,36 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-26T15:13:51Z",
+  "updated_at": "2026-12-26T20:27:31Z",
   "clients": [
     {
       "client": "0.0.7",
-      "recommended": "0.3.0-rc.5",
+      "recommended": "0.4.0-rc.1",
       "dsh": [
+        {
+          "version": "0.2.1-rc.2",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:26:59Z"
+        },
+        {
+          "version": "0.2.1-rc.3",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:25:15Z"
+        },
+        {
+          "version": "0.2.1-rc.4",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:23:37Z"
+        },
+        {
+          "version": "0.2.1-rc.5",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:21:40Z"
+        },
+        {
+          "version": "0.2.2-alpha.3",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T20:16:30Z"
+        },
         {
           "version": "0.2.2-rc.1",
           "channel": "rc",
@@ -80,13 +105,48 @@
           "version": "0.4.0-alpha.2",
           "channel": "alpha",
           "tested_at": "2026-12-26T14:13:28Z"
+        },
+        {
+          "version": "0.4.0-alpha.3",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T20:14:45Z"
+        },
+        {
+          "version": "0.4.0-rc.1",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:12:52Z"
         }
       ]
     },
     {
       "client": "0.0.8",
-      "recommended": "0.3.0-rc.5",
+      "recommended": "0.4.0-rc.1",
       "dsh": [
+        {
+          "version": "0.2.1-rc.2",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:26:53Z"
+        },
+        {
+          "version": "0.2.1-rc.3",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:25:04Z"
+        },
+        {
+          "version": "0.2.1-rc.4",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:23:29Z"
+        },
+        {
+          "version": "0.2.1-rc.5",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:21:51Z"
+        },
+        {
+          "version": "0.2.2-alpha.3",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T20:16:21Z"
+        },
         {
           "version": "0.2.2-rc.1",
           "channel": "rc",
@@ -166,13 +226,48 @@
           "version": "0.4.0-alpha.2",
           "channel": "alpha",
           "tested_at": "2026-12-26T14:13:22Z"
+        },
+        {
+          "version": "0.4.0-alpha.3",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T20:14:25Z"
+        },
+        {
+          "version": "0.4.0-rc.1",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:12:14Z"
         }
       ]
     },
     {
       "client": "0.0.9",
-      "recommended": "0.3.0-rc.5",
+      "recommended": "0.4.0-rc.1",
       "dsh": [
+        {
+          "version": "0.2.1-rc.2",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:26:33Z"
+        },
+        {
+          "version": "0.2.1-rc.3",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:24:40Z"
+        },
+        {
+          "version": "0.2.1-rc.4",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:23:15Z"
+        },
+        {
+          "version": "0.2.1-rc.5",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:21:17Z"
+        },
+        {
+          "version": "0.2.2-alpha.3",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T20:16:12Z"
+        },
         {
           "version": "0.2.2-rc.1",
           "channel": "rc",
@@ -247,6 +342,16 @@
           "version": "0.4.0-alpha.2",
           "channel": "alpha",
           "tested_at": "2026-12-26T14:13:24Z"
+        },
+        {
+          "version": "0.4.0-alpha.3",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T20:14:19Z"
+        },
+        {
+          "version": "0.4.0-rc.1",
+          "channel": "rc",
+          "tested_at": "2026-12-26T20:12:31Z"
         }
       ]
     }
