@@ -4,7 +4,7 @@ const build_options = @import("build_options");
 const catalog = @import("catalog.zig");
 
 /// Embedded trusted Ed25519 public key (standard base64 of 32 raw bytes).
-pub const public_key_b64: [:0]const u8 = "AvpO9/F0bMHfw4aoFsoase/qqg0maVy1V9AoYrHIfww=";
+pub const public_key_b64: [:0]const u8 = "LcMn1iKGzngZs4G3Fm0jhMq8R1aYM5khqf9Mzyyr+TY=";
 
 /// Maximum accepted matrix document size in bytes.
 pub const max_file_bytes: usize = 1024 * 1024;
