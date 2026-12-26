@@ -367,10 +367,6 @@ pub extern fn webkit_notification_clicked(notification: *Notification) void;
 /// Requests closing an active WebKit notification.
 pub extern fn webkit_notification_close(notification: *Notification) void;
 
-/// Returns non-zero when a JavaScriptCore value holds a string.
-extern fn jsc_value_is_string(value: ?*anyopaque) c_int;
-/// Converts a JavaScriptCore value to a newly allocated UTF-8 string.
-extern fn jsc_value_to_string(value: ?*anyopaque) ?[*:0]u8;
 /// Increments a GObject reference count.
 extern fn g_object_ref(object: *anyopaque) ?*anyopaque;
 /// Decrements a GObject reference count.

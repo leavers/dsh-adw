@@ -14,6 +14,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 
 #: src/application.zig:359
 msgid "Background permission was denied."
@@ -35,27 +36,27 @@ msgstr "还没有 ~/.dsh 目录。"
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr "接入使用 ~/.dsh 的 dsh web"
 
-#: src/connect/connect_content.zig:449
+#: src/connect/connect_content.zig:450
 msgid "Locating the Node.js release…"
 msgstr "正在查找 Node.js 版本…"
 
-#: src/connect/connect_content.zig:450
+#: src/connect/connect_content.zig:451
 msgid "Downloading Node.js…"
 msgstr "正在下载 Node.js…"
 
-#: src/connect/connect_content.zig:451
+#: src/connect/connect_content.zig:452
 msgid "Unpacking Node.js…"
 msgstr "正在解压 Node.js…"
 
-#: src/connect/connect_content.zig:452
+#: src/connect/connect_content.zig:453
 msgid "Installing dsh…"
 msgstr "正在安装 dsh…"
 
-#: src/connect/connect_content.zig:453
+#: src/connect/connect_content.zig:454
 msgid "Finishing the installation…"
 msgstr "正在完成安装…"
 
-#: src/connect/connect_content.zig:463
+#: src/connect/connect_content.zig:464
 msgid "Preparing the built-in dsh web…"
 msgstr "正在准备内置 dsh web…"
 
@@ -88,7 +89,7 @@ msgid "The built-in runtime does not support this processor."
 msgstr "内置运行时暂不支持此处理器。"
 
 #: src/connect/coordinator.zig:849 src/share/dialog.zig:265
-#: src/update/manager.zig:436
+#: src/update/manager.zig:505
 msgid "No free port available to start."
 msgstr "没有找到空闲端口启动。"
 
@@ -109,35 +110,65 @@ msgstr "无法读取 ~/.dsh 中的凭据。"
 msgid "Not enough memory."
 msgstr "内存不足。"
 
-#: src/preferences/dialog.zig:122
+#: src/connect/job.zig:573 src/window.zig:693
+msgid ""
+"This dsh version is not verified with this app version and may be "
+"incompatible"
+msgstr "此 dsh 版本未与当前应用版本一起验证，可能存在兼容性问题。"
+
+#: src/connect/job.zig:601
+msgid "Unverified dsh version"
+msgstr "未验证的 dsh 版本"
+
+#: src/connect/job.zig:603 src/preferences/dialog.zig:265
+msgid "_Cancel"
+msgstr "取消(_C)"
+
+#: src/connect/job.zig:604
+msgid "_Continue"
+msgstr "_继续"
+
+#: src/preferences/dialog.zig:125
 msgid "Settings are unavailable."
 msgstr "无法读取设置。"
 
-#: src/preferences/dialog.zig:151
+#: src/preferences/dialog.zig:154
 msgid "Show a tray icon to restore hidden windows."
 msgstr "显示用于恢复隐藏窗口的托盘图标。"
 
-#: src/preferences/dialog.zig:195
+#: src/preferences/dialog.zig:188
+msgid "Development"
+msgstr "开发版（Development）"
+
+#: src/preferences/dialog.zig:188
+msgid "Release candidate (RC)"
+msgstr "候选发布版（RC）"
+
+#: src/preferences/dialog.zig:188
+msgid "Stable"
+msgstr "正式版（Stable）"
+
+#: src/preferences/dialog.zig:207
 msgid "Current Version"
 msgstr "当前版本"
 
-#: src/preferences/dialog.zig:195
+#: src/preferences/dialog.zig:207
 msgid "Last Launched Version"
 msgstr "上次启动版本"
 
-#: src/preferences/dialog.zig:207 src/ui/preferences-dialog.blp:210
+#: src/preferences/dialog.zig:219 src/ui/preferences-dialog.blp:211
 msgid "Restart Now"
 msgstr "立即重启"
 
-#: src/preferences/dialog.zig:207
+#: src/preferences/dialog.zig:219
 msgid "Start New Version Now"
 msgstr "立即启动新版"
 
-#: src/preferences/dialog.zig:224
+#: src/preferences/dialog.zig:262
 msgid "Use the New Version of Built-in dsh?"
 msgstr "使用新版内置 dsh？"
 
-#: src/preferences/dialog.zig:225
+#: src/preferences/dialog.zig:263
 msgid ""
 "This affects all built-in dsh tabs in every window and stops sharing those "
 "tabs. Existing share links will stop working."
@@ -145,16 +176,12 @@ msgstr ""
 "所有窗口中的内置 dsh 标签页都将重新加载。这些标签页的分享会停止，原有分享链接"
 "将失效。"
 
-#: src/preferences/dialog.zig:227
-msgid "_Cancel"
-msgstr "取消(_C)"
-
-#: src/preferences/dialog.zig:285 src/preferences/dialog.zig:299
+#: src/preferences/dialog.zig:323 src/preferences/dialog.zig:337
 msgid "Could not save the startup settings."
 msgstr "无法保存启动设置。"
 
 #: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
-#: src/window.zig:758
+#: src/window.zig:851
 msgid "Built-in dsh web"
 msgstr "内置 dsh web"
 
@@ -262,7 +289,7 @@ msgstr "重置缩放"
 msgid "Zoom In"
 msgstr "放大"
 
-#: src/ui/chrome.blp:217
+#: src/ui/chrome.blp:180 src/ui/chrome.blp:225
 msgid "Dismiss"
 msgstr "忽略"
 
@@ -316,7 +343,7 @@ msgstr "退出全屏"
 msgid "Other"
 msgstr "其它"
 
-#: src/ui/new-tab-button.blp:32 src/ui/new-tab-button.blp:37 src/window.zig:446
+#: src/ui/new-tab-button.blp:32 src/ui/new-tab-button.blp:37 src/window.zig:452
 msgid "New Tab"
 msgstr "新建标签页"
 
@@ -425,38 +452,38 @@ msgid ""
 msgstr "在后台下载更新，重启 dsh-adw 后首次使用内置 dsh 时生效。"
 
 #: src/ui/preferences-dialog.blp:184
-msgid "Include Release Candidates"
-msgstr "包含候选发布版"
+msgid "Update channel"
+msgstr "更新通道"
 
 #: src/ui/preferences-dialog.blp:185
-msgid "Release candidates may be less stable."
-msgstr "候选发布版可能不够稳定。"
+msgid "Choose which built-in dsh releases are installed."
+msgstr "选择要安装的内置 dsh 版本。"
 
-#: src/ui/preferences-dialog.blp:193
+#: src/ui/preferences-dialog.blp:194
 msgid "Update Status"
 msgstr "更新状态"
 
-#: src/ui/preferences-dialog.blp:198 src/web/chrome.zig:297
+#: src/ui/preferences-dialog.blp:199 src/web/chrome.zig:337
 msgid "Retry"
 msgstr "重试"
 
-#: src/ui/preferences-dialog.blp:205
+#: src/ui/preferences-dialog.blp:206
 msgid "Ready to Use"
 msgstr "已准备就绪"
 
-#: src/ui/preferences-dialog.blp:218
+#: src/ui/preferences-dialog.blp:219
 msgid "Permissions"
 msgstr "权限"
 
-#: src/ui/preferences-dialog.blp:222
+#: src/ui/preferences-dialog.blp:223
 msgid "Clear All"
 msgstr "全部清空"
 
-#: src/ui/preferences-dialog.blp:233
+#: src/ui/preferences-dialog.blp:234
 msgid "No saved site permissions"
 msgstr "暂无已保存的站点权限"
 
-#: src/ui/preferences-dialog.blp:234
+#: src/ui/preferences-dialog.blp:235
 msgid "Site permission decisions will appear here."
 msgstr "在权限弹窗中允许或拒绝的选项会显示在这里。"
 
@@ -534,177 +561,187 @@ msgstr "关闭标签页(_C)"
 msgid "Close _Other Tabs"
 msgstr "关闭其他标签页(_O)"
 
-#: src/update/manager.zig:169
+#: src/update/manager.zig:197
 msgid "Could not start built-in dsh."
 msgstr "内置 dsh 未能启动。"
 
-#: src/update/manager.zig:170
+#: src/update/manager.zig:198
 msgid "Update data is damaged. Using the bundled version."
 msgstr "更新数据已损坏，正在使用随附版本。"
 
-#: src/update/manager.zig:173 src/update/manager.zig:421
-#: src/update/manager.zig:459
+#: src/update/manager.zig:201 src/update/manager.zig:488
+#: src/update/manager.zig:528
 msgid "The update failed. Reverted to the previous version."
 msgstr "更新失败，已回退到上一版本。"
 
-#: src/update/manager.zig:234
+#: src/update/manager.zig:262
 msgid "Ready for the next application start."
 msgstr "更新已就绪，将在下次启动应用后生效。"
 
-#: src/update/manager.zig:234
+#: src/update/manager.zig:262
 msgid "Ready. Automatic activation is paused."
 msgstr "更新已就绪，已暂停自动启用新版。"
 
-#: src/update/manager.zig:240
+#: src/update/manager.zig:268
 msgid "Automatic updates are off."
 msgstr "自动更新已关闭。"
 
-#: src/update/manager.zig:241 src/update/manager.zig:301
+#: src/update/manager.zig:269 src/update/manager.zig:333
 msgid "Checking for updates…"
 msgstr "正在检查更新…"
 
-#: src/update/manager.zig:241
+#: src/update/manager.zig:269
 msgid "Waiting for built-in dsh to start."
 msgstr "正在等待内置 dsh 启动。"
 
-#: src/update/manager.zig:308
+#: src/update/manager.zig:340
 msgid "Downloading and verifying the update…"
 msgstr "正在下载并验证更新…"
 
-#: src/update/manager.zig:422
+#: src/update/manager.zig:489
+msgid ""
+"This version of dsh-adw is not listed in the compatibility matrix; automatic "
+"dsh updates are paused."
+msgstr "当前 dsh-adw 版本未列入兼容性矩阵，已暂停自动更新 dsh。"
+
+#: src/update/manager.zig:490
+msgid "Compatibility data may be out of date."
+msgstr "兼容性数据可能已过期。"
+
+#: src/update/manager.zig:491
 msgid "Already checked in the last 24 hours."
 msgstr "过去 24 小时内已检查过更新。"
 
-#: src/update/manager.zig:423
+#: src/update/manager.zig:492
 msgid "No eligible update is available."
 msgstr "暂无符合条件的新版。"
 
-#: src/update/manager.zig:429
+#: src/update/manager.zig:498
 msgid "Timed out"
 msgstr "超时"
 
-#: src/update/manager.zig:430
+#: src/update/manager.zig:499
 msgid "Authentication failed"
 msgstr "认证失败"
 
-#: src/update/manager.zig:431
+#: src/update/manager.zig:500
 msgid "Process exited"
 msgstr "进程已退出"
 
-#: src/update/manager.zig:432
+#: src/update/manager.zig:501
 msgid "Could not start the process"
 msgstr "无法启动进程"
 
-#: src/update/manager.zig:433
+#: src/update/manager.zig:502
 msgid "Connection failed"
 msgstr "连接失败"
 
-#: src/update/manager.zig:434
+#: src/update/manager.zig:503
 msgid "Invalid installation"
 msgstr "安装文件无效"
 
-#: src/update/manager.zig:435
+#: src/update/manager.zig:504
 msgid "Unexpected server address"
 msgstr "服务器地址与预期不符"
 
-#: src/update/manager.zig:437
+#: src/update/manager.zig:506
 msgid "Runtime in use"
 msgstr "运行时正在使用中"
 
-#: src/update/manager.zig:438 src/update/manager.zig:457
+#: src/update/manager.zig:507 src/update/manager.zig:526
 msgid "Update cancelled."
 msgstr "已取消更新。"
 
-#: src/update/manager.zig:439
+#: src/update/manager.zig:508
 msgid "Startup failed"
 msgstr "启动失败"
 
-#: src/update/manager.zig:445
+#: src/update/manager.zig:514
 msgid "Failed on an earlier attempt"
 msgstr "此前尝试启动时失败"
 
-#: src/update/manager.zig:447
+#: src/update/manager.zig:516
 msgid "New version"
 msgstr "新版本"
 
-#: src/update/manager.zig:447
+#: src/update/manager.zig:516
 msgid "Previous version"
 msgstr "上一版本"
 
-#: src/update/manager.zig:448
+#: src/update/manager.zig:517
 msgid ""
 "The update failed to start and the previous version could not be restarted."
 msgstr "新版启动失败，旧版也未能重新启动。"
 
-#: src/update/manager.zig:454
+#: src/update/manager.zig:523
 msgid "Another process is using the runtime. Try again later."
 msgstr "其他进程正在使用运行环境，请稍后重试。"
 
-#: src/update/manager.zig:455
+#: src/update/manager.zig:524
 msgid "Not enough disk space to prepare the update."
 msgstr "磁盘空间不足，无法准备更新。"
 
-#: src/update/manager.zig:456
+#: src/update/manager.zig:525
 msgid "The update timed out. Try again."
 msgstr "更新超时，请重试。"
 
-#: src/update/manager.zig:458
+#: src/update/manager.zig:527
 msgid "Could not reach the npm registry."
 msgstr "无法连接到 npm 注册表。"
 
-#: src/update/manager.zig:460
+#: src/update/manager.zig:529
 msgid "npm could not install the update."
 msgstr "npm 未能安装更新。"
 
-#: src/update/manager.zig:461
+#: src/update/manager.zig:530
 msgid "Could not verify the update. The current version is unchanged."
 msgstr "无法验证更新，当前版本未变。"
 
-#: src/web/chrome.zig:280
+#: src/web/chrome.zig:320
 msgid "Disconnected from dsh web"
 msgstr "与 dsh web 的连接已断开"
 
-#: src/web/chrome.zig:281
+#: src/web/chrome.zig:321
 msgid "Connecting to dsh web…"
 msgstr "正在连接 dsh web…"
 
-#: src/web/chrome.zig:282
+#: src/web/chrome.zig:322
 msgid "This address no longer serves dsh web"
 msgstr "该地址已不再提供 dsh web 服务"
 
-#: src/web/chrome.zig:283
+#: src/web/chrome.zig:323
 msgid "Sign in to dsh web again"
 msgstr "请重新登录 dsh web"
 
-#: src/web/chrome.zig:284
+#: src/web/chrome.zig:324
 msgid "dsh web is not responding"
 msgstr "dsh web 无响应"
 
-#: src/web/chrome.zig:285
+#: src/web/chrome.zig:325
 msgid "dsh web is still not responding"
 msgstr "dsh web 仍无响应"
 
-#: src/web/chrome.zig:286
+#: src/web/chrome.zig:326
 msgid "dsh web has restarted"
 msgstr "dsh web 已重启"
 
-#: src/web/chrome.zig:287
+#: src/web/chrome.zig:327
 msgid "Could not connect to dsh web"
 msgstr "无法连接到 dsh web"
 
-#: src/web/chrome.zig:288
+#: src/web/chrome.zig:328
 msgid "Could not load dsh web"
 msgstr "无法加载 dsh web"
 
-#: src/web/chrome.zig:296
+#: src/web/chrome.zig:336
 msgid "Choose Connection"
 msgstr "选择连接"
 
-#: src/web/chrome.zig:298
+#: src/web/chrome.zig:338
 msgid "Reload"
 msgstr "重新载入"
 
-#: src/web/chrome.zig:299
+#: src/web/chrome.zig:339
 msgid "Reconnect"
 msgstr "重连"
 
@@ -808,21 +845,27 @@ msgstr "最近"
 msgid "Enter a valid URL"
 msgstr "请输入有效的 URL"
 
-#: src/window.zig:432
+#: src/window.zig:438
 msgid "Connect to Dsh"
 msgstr "连接到 Dsh"
 
-#: src/window.zig:664
+#: src/window.zig:757
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/window.zig:671
+#: src/window.zig:764
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
 
-#: src/window.zig:757
+#: src/window.zig:850
 msgid "Default User dsh web"
 msgstr "默认用户 dsh web"
+
+#~ msgid "Include Release Candidates"
+#~ msgstr "包含候选发布版"
+
+#~ msgid "Release candidates may be less stable."
+#~ msgstr "候选发布版可能不够稳定。"
 
 #~ msgid "Keyboard Shortcuts"
 #~ msgstr "键盘快捷键"
