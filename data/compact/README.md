@@ -9,7 +9,7 @@ CI failure accounting lives in `compat/attempted.json` (not read by clients). Lo
 
 ## Signing key
 
-The production Ed25519 private key is never committed. Store its PKCS#8 PEM (or base64 of that PEM) in GitHub Actions secret `MATRIX_SIGNING_KEY`. To let matrix pull requests trigger required `pull_request` checks automatically, store a PAT or GitHub App token with repo/workflow permissions in secret `MATRIX_BOT_TOKEN` (otherwise CI leaves the PR open for manual review and never bypasses branch protection). Auto-merge is enabled by default and can be turned off with repository variable `MATRIX_AUTO_MERGE=false`.
+The production Ed25519 private key is never committed. Store its PKCS#8 PEM (or base64 of that PEM) in GitHub Actions secret `MATRIX_SIGNING_KEY`. To let matrix pull requests trigger required `pull_request` checks and merge automatically, store a PAT with `contents`, `pull_requests`, and `issues` read/write permissions on this repository in secret `MATRIX_BOT_TOKEN` (otherwise CI leaves the PR open for manual review). Auto-merge is enabled by default and can be turned off with repository variable `MATRIX_AUTO_MERGE=false`: `collect` retries a squash merge through `PUT /pulls/{n}/merge` until required status checks pass (never bypassing `main-ci`; if the PAT belongs to a user who bypasses `main-review`, that review requirement is skipped without changing rulesets). If required checks fail, conflict, or do not pass within 25 minutes, the PR stays open.
 
 To sign locally after editing `matrix.json` (canonical format: `json.dumps(data, ensure_ascii=False, indent=2) + "\n"`):
 
