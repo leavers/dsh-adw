@@ -115,7 +115,7 @@ jobs:
     needs: [discover, matrix]
     if: always() && needs.discover.result == 'success' && needs.matrix.result != 'cancelled'
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -218,9 +218,37 @@ jobs:
             PR_URL="$(gh pr create --base main --head compat/auto-update --title 'chore(matrix): update dsh compatibility matrix' --body 'Automated compatibility matrix update.')"
             PR_NUMBER="${PR_URL##*/}"
           fi
-          if [ "$AUTO_MERGE" = "true" ] && [ "$HAS_BOT_TOKEN" = "true" ]; then
-            gh pr merge "$PR_NUMBER" --auto --squash || echo "::warning::Could not enable auto-merge; leaving PR open."
-          elif [ "$HAS_BOT_TOKEN" != "true" ]; then
+          if [ "$HAS_BOT_TOKEN" != "true" ]; then
             echo "::warning::MATRIX_BOT_TOKEN is not set; leaving PR open for manual review because GITHUB_TOKEN PRs do not trigger required pull_request checks."
-            gh workflow run checks.yml --ref compat/auto-update || echo "::warning::Could not dispatch checks workflow manually."
+            exit 0
           fi
+          if [ "$AUTO_MERGE" != "true" ]; then
+            echo "MATRIX_AUTO_MERGE is false; leaving PR #$PR_NUMBER open for manual review."
+            exit 0
+          fi
+          # Merge synchronously via the REST API so the token's review bypass applies (unlike --auto),
+          # while main-ci required status checks still block merging until all 9 pass.
+          HEAD_SHA="$(git rev-parse HEAD)"
+          deadline=$(( $(date +%s) + 1500 ))
+          while true; do
+            if out="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/merge" -X PUT -f merge_method=squash -f sha="$HEAD_SHA" --jq 'if .merged then "merged" else "unmerged: \(.message)" end' 2>&1)" && [ "$out" = "merged" ]; then
+              echo "Merged matrix PR #$PR_NUMBER at $HEAD_SHA."
+              break
+            fi
+            echo "Merge not ready for #$PR_NUMBER: $out"
+            pr_state="$(gh pr view "$PR_NUMBER" --json state,mergeable --jq 'select(.state != "OPEN" or .mergeable == "CONFLICTING") | "\(.state)/\(.mergeable)"' || true)"
+            if [ -n "$pr_state" ]; then
+              echo "::warning::PR #$PR_NUMBER is not mergeable ($pr_state); leaving it unmerged."
+              break
+            fi
+            failed="$(gh pr checks "$PR_NUMBER" --json name,state --jq '.[] | select(.state == "FAILURE" or .state == "ERROR" or .state == "CANCELLED") | .name' 2>/dev/null || true)"
+            if [ -n "$failed" ]; then
+              echo "::warning::Checks failed on $HEAD_SHA; leaving PR #$PR_NUMBER open: $failed"
+              break
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::warning::Timed out waiting for required checks on PR #$PR_NUMBER; leaving it open."
+              break
+            fi
+            sleep 20
+          done
