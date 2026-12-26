@@ -290,7 +290,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
-      DSH_ADW_E2E_CACHE: ${{ runner.temp }}/dsh-adw-e2e-cache
+      DSH_ADW_E2E_CACHE: ~/.cache/dsh-adw/e2e
     steps:
       - uses: actions/checkout@v7
         with:
