@@ -112,7 +112,7 @@ def _fmt_toml(check: bool, capture: bool) -> int:
             "pyproject.toml",
             "scripts/just/pyproject.toml",
             "scripts/screenshots/pyproject.toml",
-            "code-health.toml",
+            ".code-health.toml",
         ]
     )
     return _run_sequence([cmd], check=check, capture=capture)

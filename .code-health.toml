@@ -13,8 +13,15 @@ excludes = [
 [directory-structure]
 # The flat src tree holds the application classes and their template helpers.
 max-code-files = 10
-excludes = [
-  "scripts/just/tests",  # Holds unit tests for the just helper package.
+count-excludes = [
+  "/scripts/ci/",  # CI packaging and smoke scripts live together.
+  "/scripts/just/",  # Modular justfile recipes and helper package config.
+  "/scripts/just/tests/",  # Unit tests for the just helper package.
+  "/src/ui/",  # Blueprint templates and shared stylesheet.
+]
+singleton-excludes = [
+  "/compat/",  # Compatibility matrix attempt ledger.
+  "/data/images/banner/",  # Single promotional banner image.
 ]
 
 [dependency-direction]
