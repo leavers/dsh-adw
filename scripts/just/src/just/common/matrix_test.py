@@ -434,7 +434,7 @@ def _run_matrix_pytest_inner(
             "python",
             "tests/common/session.py",
             "test",
-            "tests/ci/test_matrix_compat.py",
+            "tests/ci/matrix/test_matrix_compat.py",
             "-k",
             test_name,
             "--compositor",

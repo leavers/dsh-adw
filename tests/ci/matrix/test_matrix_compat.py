@@ -16,7 +16,7 @@ from common.marks import ci_config, compositor, duration_limit
 from common.narration import NarrationCue
 from pytest import fail
 
-from .helpers import ci_env, gsettings, has_text
+from ..helpers import ci_env, gsettings, has_text
 
 pytestmark = [compositor("weston")]
 

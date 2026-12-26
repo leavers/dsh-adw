@@ -116,7 +116,12 @@ def _run_ci(argv: list[str]) -> int:
     targets = (
         []
         if explicit_targets
-        else ["tests/ci", "--ignore=tests/ci/package", "--ignore=tests/ci/flatpak"]
+        else [
+            "tests/ci",
+            "--ignore=tests/ci/package",
+            "--ignore=tests/ci/flatpak",
+            "--ignore=tests/ci/matrix",
+        ]
     )
     parallel: list[str] = []
     if not _has_xdist_flag(forwarded) and (
@@ -181,7 +186,7 @@ _HANDLERS = {
             "run",
             "--locked",
             "pytest",
-            "tests/ci/test_matrix_compat.py",
+            "tests/ci/matrix/test_matrix_compat.py",
             "--sandbox",
             "direct",
         ],
