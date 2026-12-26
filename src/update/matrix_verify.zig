@@ -189,10 +189,12 @@ fn lessSemver(a: []const u8, b: []const u8) bool {
 }
 
 test "verifyDetached verifies Ed25519 detached signatures and rejects tampering" {
-    const sig_b64 = "S17Pt+tjk+mb3ZBni9aLA0NROsi2cPDKUohL/tMdE66YSziEAPgtYt+M2uwOyUeZiiUrFlIkVQfdzw0LeU4xAA==";
-    try std.testing.expect(verifyDetached("{\"test\":1}", sig_b64, public_key_b64));
-    try std.testing.expect(!verifyDetached("{\"test\":2}", sig_b64, public_key_b64));
-    try std.testing.expect(!verifyDetached("{\"test\":1}", "short", public_key_b64));
+    // Fixed test-only keypair (never used to sign a repo matrix) so key rotation keeps tests green.
+    const pk_b64 = "DwGRHam8mI+pY+EGBVhSfgjYoEews/xZ+dk7DI9jtV8=";
+    const sig_b64 = "SBauyT3ADm7WtBiRYx5ebbUcUG0WV/PjKlu3rav/ZprV54CWSTiHXUCWU/5nBshCKgCnqn0BdPSfOtKn6zbwDw==";
+    try std.testing.expect(verifyDetached("{\"test\":1}", sig_b64, pk_b64));
+    try std.testing.expect(!verifyDetached("{\"test\":2}", sig_b64, pk_b64));
+    try std.testing.expect(!verifyDetached("{\"test\":1}", "short", pk_b64));
     try std.testing.expect(!verifyDetached("{\"test\":1}", sig_b64, "bad"));
 }
 

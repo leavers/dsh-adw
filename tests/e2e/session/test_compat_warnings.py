@@ -11,6 +11,7 @@ from threading import Thread
 import pytest
 from common.compositors import BaseCompositor
 from common.desktop import Desktop, Node, launch_app, wait_for, win_action
+from common.narration import NarrationCue
 from common.target import AppTarget
 from runtime_fixture import ed25519_keypair, ed25519_sign
 
@@ -147,9 +148,26 @@ def test_default_dsh_compat_modal(
 
     with launch_app(desktop, env, f"default_compat_{choice}"):
         root = wait_for(desktop.application, "dsh-adw application")
+        desktop.narrate(
+            f"Open unverified Default dsh ({UNVERIFIED}) interactively",
+            NarrationCue(expect="Modal dialog appears before any dsh process starts"),
+        )
         win_action(desktop, "open-default")
-        wait_for(lambda: desktop.find(root, "Unverified dsh version"), "compat modal")
+        modal = wait_for(
+            lambda: desktop.find(root, "Unverified dsh version"), "compat modal"
+        )
         assert spawn_count(log) == 0, "dsh web spawned before user confirmed"
+        desktop.narrate(
+            f"Click {choice} on the unverified dsh dialog",
+            NarrationCue(
+                target=modal,
+                expect=(
+                    "dsh stays unstarted"
+                    if choice == "Cancel"
+                    else "dsh web starts exactly once"
+                ),
+            ),
+        )
         desktop.do_action(root, choice)
         wait_for(
             lambda: desktop.find(root, "Unverified dsh version") is None,
@@ -176,6 +194,10 @@ def test_default_dsh_missing_row_fails_open(desktop: Desktop, tmp_path: Path) ->
 
     with launch_app(desktop, env, "default_compat_missing_row"):
         root = wait_for(desktop.application, "dsh-adw application")
+        desktop.narrate(
+            "Open unverified Default dsh when client row is absent from matrix",
+            NarrationCue(expect="No modal appears; dsh starts directly"),
+        )
         win_action(desktop, "open-default")
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
@@ -254,30 +276,58 @@ def test_manual_url_compat_banner(desktop: Desktop, tmp_path: Path) -> None:
     try:
         with launch_app(desktop, env, "manual_compat_banner"):
             root = wait_for(desktop.application, "dsh-adw application")
+            desktop.narrate(
+                f"Connect to manual URL serving unverified dsh {UNVERIFIED}",
+                NarrationCue(expect="Non-modal Adw.Banner appears at the top"),
+            )
             open_manual_url(desktop, root, url)
-            wait_for(lambda: desktop.find(root, banner_title), "compat banner shown")
+            banner = wait_for(
+                lambda: desktop.find(root, banner_title), "compat banner shown"
+            )
+            desktop.narrate(
+                "Dismiss the banner for this view",
+                NarrationCue(
+                    target=banner,
+                    expect="Banner hides and stays hidden without navigation",
+                ),
+            )
             dismiss_manual_banner(desktop, root, banner_title)
             assert_banner_hidden(desktop, root, banner_title, 1.5)
-            win_action(desktop, "open-other")
-            open_manual_url(desktop, root, url)
-            wait_for(
-                lambda: desktop.find(root, banner_title),
-                "banner reappears after fresh navigation",
-            )
-            BootHandler.compatible = True
-            win_action(desktop, "reload")
-            wait_for(
-                lambda: desktop.find(root, banner_title) is None,
-                "compatible reload clears banner",
-            )
-            BootHandler.compatible = False
-            win_action(desktop, "reload")
-            wait_for(
-                lambda: desktop.find(root, banner_title),
-                "navigation reset re-arms banner",
-            )
+            assert_banner_reset_on_navigation(desktop, root, url, banner_title)
             quit_app(desktop)
     finally:
         BootHandler.compatible = False
         server.shutdown()
         server.server_close()
+
+
+def assert_banner_reset_on_navigation(
+    desktop: Desktop, root: Node, url: str, banner_title: str
+) -> None:
+    """Fresh navigation re-arms banner; compatible reload clears it; back re-arms."""
+    desktop.narrate(
+        "Open a fresh navigation to the same manual URL",
+        NarrationCue(expect="Banner reappears on the new navigation"),
+    )
+    win_action(desktop, "open-other")
+    open_manual_url(desktop, root, url)
+    wait_for(
+        lambda: desktop.find(root, banner_title),
+        "banner reappears after fresh navigation",
+    )
+    desktop.narrate(
+        f"Switch server to compatible dsh {BASELINE} and reload",
+        NarrationCue(expect="Banner disappears because version is allowed"),
+    )
+    BootHandler.compatible = True
+    win_action(desktop, "reload")
+    wait_for(
+        lambda: desktop.find(root, banner_title) is None,
+        "compatible reload clears banner",
+    )
+    BootHandler.compatible = False
+    win_action(desktop, "reload")
+    wait_for(
+        lambda: desktop.find(root, banner_title),
+        "navigation reset re-arms banner",
+    )

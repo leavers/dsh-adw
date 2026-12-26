@@ -13,6 +13,7 @@ from common.a11y import wait_for
 from common.ci_guards import CI_CONFIG_ATTR, resolve_skip_reason
 from common.desktop import Desktop, Node, launch_app, press
 from common.marks import ci_config, compositor, duration_limit
+from common.narration import NarrationCue
 from pytest import fail
 
 from .helpers import ci_env, gsettings, has_text
@@ -34,6 +35,10 @@ def test_matrix_release_pin_builtin(desktop: Desktop, tmp_path: Path) -> None:
     gsettings(env, "set", "io.github.leavers.dsh-adw", "default-mode", "builtin-dsh")
     with launch_app(desktop, env, "matrix_builtin"):
         root = wait_for(desktop.application, "dsh-adw application")
+        desktop.narrate(
+            f"Start built-in pinned dsh {expected}",
+            NarrationCue(expect="Built-in dsh UI loads without compatibility banner"),
+        )
         try:
             wait_for(lambda: _dsh_ui_ready(desktop, root), "auto builtin", timeout=20)
         except AssertionError:
@@ -65,6 +70,10 @@ def test_matrix_candidate_manual_url(desktop: Desktop, tmp_path: Path) -> None:
     env = ci_env(tmp_path)
     with launch_app(desktop, env, "matrix_manual"):
         root = wait_for(desktop.application, "dsh-adw application")
+        desktop.narrate(
+            f"Connect manually to candidate dsh {expected} at {url}",
+            NarrationCue(expect="Candidate dsh UI loads successfully"),
+        )
         wait_for(
             lambda: desktop.set_entry_text(root, "dsh web URL", url),
             "dsh web URL entry",

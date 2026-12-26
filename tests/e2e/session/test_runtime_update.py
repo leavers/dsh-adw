@@ -12,6 +12,7 @@ from time import monotonic
 import pytest
 from common.app_state import click_button, launch_app_in_state, open_preferences_with
 from common.desktop import Desktop, Node, call, press, wait_for, win_action
+from common.narration import NarrationCue
 from runtime_fixture import (
     PACKAGE,
     Runtime,
@@ -466,9 +467,17 @@ def test_switching_to_stable_discards_prepared_rc(
     runtime.set_matrix([STABLE, RC])
     registry.versions = (RC,)
     with running(desktop, runtime):
+        desktop.narrate(
+            f"Matrix allows {STABLE} and {RC} on rc channel",
+            NarrationCue(expect="RC candidate is downloaded as pending"),
+        )
         wait_for(lambda: state(runtime).get("pending"), "RC pending")
     set_channel(runtime, "stable")
     with running(desktop, runtime):
+        desktop.narrate(
+            "Switch update-channel to stable and restart",
+            NarrationCue(expect="Prepared RC is discarded and stays unstarted"),
+        )
         wait_for(lambda: not state(runtime).get("pending"), "RC discarded")
         assert runtime.events()[-1] == f"web {runtime.version}"
         assert registry.checks == 1
@@ -482,6 +491,10 @@ def test_unlisted_pending_is_not_trialed(
     runtime.set_matrix([])
     before = list(runtime.events())
     with running(desktop, runtime):
+        desktop.narrate(
+            "Restart with a matrix that removed the pending version",
+            NarrationCue(expect="Pending is discarded instead of trialed"),
+        )
         wait_for(
             lambda: not state(runtime).get("pending"), "unlisted pending discarded"
         )
@@ -501,7 +514,11 @@ def test_unlisted_client_pauses_automatic_updates(
         open_preferences_with(desktop, root, ("Update Status",))
         retry_ready(desktop, root)
         click_button(desktop, root, "Retry")
-        wait_for(lambda: desktop.find(root, message), message)
+        row = wait_for(lambda: desktop.find(root, message), message)
+        desktop.narrate(
+            "Client version missing from matrix pauses automatic updates",
+            NarrationCue(target=row, expect=message),
+        )
         assert registry.checks == 0 and not state(runtime).get("pending")
 
 
