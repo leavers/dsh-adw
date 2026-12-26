@@ -49,7 +49,7 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 ├── LICENSE
 ├── build.zig
 ├── build.zig.zon
-├── code-health.toml      # repository-specific code-health thresholds
+├── .code-health.toml     # repository-specific code-health thresholds
 ├── justfile
 ├── package.json          # local-only dev dependencies and biome config
 ├── pnpm-lock.yaml

@@ -33,7 +33,7 @@ select = ["I", "F", "E", "ANN001", "ANN002", "ANN003"]
 [tool.tombi.files]
 include = [
   "pyproject.toml",
-  "code-health.toml",
+  ".code-health.toml",
   "scripts/*/pyproject.toml",
 ]
 
