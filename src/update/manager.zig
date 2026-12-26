@@ -107,7 +107,7 @@ var test_matrix_view: ?*const matrix.Matrix = null;
 
 /// Builds a verified in-memory matrix whose client row lists `version` (plus baseline).
 fn testMatrixWithVersions(version: []const u8) !matrix.Matrix {
-    const json = try std.fmt.allocPrint(alloc, "{{\"schema\":1,\"updated_at\":\"2026-01-01T00:00:00Z\",\"clients\":[{{\"client\":\"{s}\",\"recommended\":\"{s}\",\"dsh\":[{{\"version\":\"{s}\",\"channel\":\"stable\",\"tested_at\":\"2026-01-01T00:00:00Z\"}}]}}]}}", .{ options.version, version, version });
+    const json = try std.fmt.allocPrint(alloc, "{{\"schema\":1,\"updated_at\":\"2026-01-01T00:00:00Z\",\"transpose\":true,\"dsh\":[\"{s}\"],\"clients\":{{\"{s}\":[\"..\"]}}}}", .{ version, options.version });
     defer alloc.free(json);
     return matrix.parseOwned(alloc, json, .snapshot, true) orelse error.TestUnexpectedResult;
 }

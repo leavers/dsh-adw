@@ -88,29 +88,14 @@ def write_matrix(
     cache.mkdir(parents=True, exist_ok=True)
     _, baseline = runtime_versions()
     entries = sorted(set([baseline, *versions]))
-    clients = [
-        {
-            "client": "0.0.9" if include_client else "0.0.8",
-            "recommended": STABLE if STABLE in entries else entries[-1],
-            "dsh": [
-                {
-                    "version": v,
-                    "channel": "alpha"
-                    if "-alpha" in v
-                    else "rc"
-                    if "-" in v
-                    else "stable",
-                    "tested_at": "2026-12-24T00:00:00Z",
-                }
-                for v in entries
-            ],
-        }
-    ]
+    client = "0.0.9" if include_client else "0.0.8"
     raw = json.dumps(
         {
             "schema": 1,
             "updated_at": "2026-12-24T00:00:00Z",
-            "clients": clients,
+            "transpose": True,
+            "dsh": entries,
+            "clients": {client: [".."]},
         }
     ).encode()
     sig = ed25519_sign(key[0], raw)

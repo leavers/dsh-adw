@@ -29,19 +29,9 @@ def seed_matrix(home: Path, client_version: str) -> str:
     doc = {
         "schema": 1,
         "updated_at": "2026-12-25T00:00:00Z",
-        "clients": [
-            {
-                "client": client_version,
-                "recommended": BASELINE,
-                "dsh": [
-                    {
-                        "version": BASELINE,
-                        "channel": "rc",
-                        "tested_at": "2026-12-25T00:00:00Z",
-                    }
-                ],
-            }
-        ],
+        "transpose": True,
+        "dsh": [BASELINE],
+        "clients": {client_version: [".."]},
     }
     raw = json.dumps(doc).encode()
     try:

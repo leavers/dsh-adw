@@ -1,4 +1,4 @@
-"""Unit tests for compat_matrix.py matrix verification and apply."""
+"""Unit tests for compat_matrix.py schema, selectors, signing, archive, and apply."""
 
 from __future__ import annotations
 
@@ -37,85 +37,182 @@ def keypair(tmp_path: Path) -> tuple[Path, str, Path]:
     return key, b64, pub_path
 
 
-def write_matrix(tmp_path: Path, clients: list[dict]) -> tuple[Path, Path]:
-    data = {"schema": 1, "updated_at": "2026-12-24T00:00:00Z", "clients": clients}
+def write_matrix(
+    tmp_path: Path, mapping: dict[str, list[str]], *, transpose: bool = True
+) -> tuple[Path, Path]:
+    data = cm.build_matrix_doc(mapping, "2026-12-24T00:00:00Z", transpose=transpose)
     mp = tmp_path / "matrix.json"
     sp = tmp_path / "matrix.json.sig"
     cm.write_atomic(mp, (json.dumps(data, indent=2) + "\n").encode())
     return mp, sp
 
 
-def row(client: str, recommended: str, versions: list[str]) -> dict:
-    return {
-        "client": client,
-        "recommended": recommended,
-        "dsh": [
-            {
-                "version": v,
-                "channel": cm.channel_of(v),
-                "tested_at": "2026-12-24T00:00:00Z",
-            }
-            for v in versions
-        ],
-    }
-
-
-def test_semver_channel_and_recommended_rules() -> None:
+def test_semver_and_channel_rules() -> None:
     assert cm.channel_of("1.2.3") == "stable"
     assert cm.channel_of("1.2.3-rc.5") == "rc"
     assert cm.channel_of("0.4.0-alpha.1") == "alpha"
     assert cm.channel_of("0.4.0-beta") == "beta"
     assert cm.channel_of("0.3.0-nightly.2") == "dev"
     assert cm.channel_of("0.3.0-rc2") == "dev"
-    assert (
-        cm.pick_recommended(row("0.0.9", "0.2.0", ["0.2.0", "0.3.0-rc.1"])["dsh"])
-        == "0.2.0"
-    )
-    assert (
-        cm.pick_recommended(row("0.0.9", "0.3.0-rc.1", ["0.3.0-rc.1"])["dsh"])
-        == "0.3.0-rc.1"
-    )
-    alpha_only = row("0.0.9", "", ["0.4.0-alpha.1"])["dsh"]
-    assert cm.pick_recommended(alpha_only, None) is None
     with pytest.raises(ValueError):
         cm.semver_key("1.2.3-rc.01")
     with pytest.raises(ValueError):
         cm.semver_key("1.2.3+build")
 
 
+def test_selector_half_open_prerelease_negation_and_compaction() -> None:
+    universe = [
+        "0.2.2-rc.1",
+        "0.2.3-alpha.2",
+        "0.3.0",
+        "0.4.0-alpha.1",
+        "0.4.0-rc.1",
+        "0.4.0",
+    ]
+    # Strict SemVer 2.0.0 half-open [0.3.0, 0.4.0) includes 0.4.0-alpha.1 and -rc.1.
+    assert cm.expand_selector(["0.3.0..0.4.0"], universe) == [
+        "0.3.0",
+        "0.4.0-alpha.1",
+        "0.4.0-rc.1",
+    ]
+    # Negative always wins regardless of order.
+    assert cm.expand_selector(["!0.4.0-rc.1", "0.3.0..0.4.0"], universe) == [
+        "0.3.0",
+        "0.4.0-alpha.1",
+    ]
+    # Omitted bounds evaluate strictly against the enumerated universe.
+    assert cm.expand_selector([".."], universe) == universe
+    assert cm.expand_selector(["..0.3.0"], universe) == ["0.2.2-rc.1", "0.2.3-alpha.2"]
+    assert cm.expand_selector(["0.4.0.."], universe) == ["0.4.0"]
+    # Compaction round-trips cleanly and emits short negation selectors.
+    assert cm.compress_selector(universe, universe) == [".."]
+    missing_one = [v for v in universe if v != "0.2.3-alpha.2"]
+    assert cm.compress_selector(missing_one, universe) == ["..", "!0.2.3-alpha.2"]
+    for subset in (
+        ["0.3.0"],
+        ["0.2.2-rc.1", "0.2.3-alpha.2"],
+        ["0.3.0", "0.4.0-alpha.1", "0.4.0-rc.1"],
+        missing_one,
+        universe,
+    ):
+        assert (
+            cm.expand_selector(cm.compress_selector(subset, universe), universe)
+            == subset
+        )
+
+
+def test_transpose_round_trip_and_schema_rejection() -> None:
+    mapping = {
+        "0.0.7": ["0.2.2-rc.1", "0.2.3-alpha.3", "0.3.0-rc.1"],
+        "0.0.8": ["0.2.2-rc.1", "0.2.3-alpha.2", "0.2.3-alpha.3", "0.3.0-rc.1"],
+        "0.0.9": ["0.2.2-rc.1", "0.2.3-alpha.2", "0.3.0-rc.1"],
+    }
+    doc_t = cm.build_matrix_doc(mapping, "2026-12-24T00:00:00Z", transpose=True)
+    doc_n = cm.build_matrix_doc(mapping, "2026-12-24T00:00:00Z", transpose=False)
+    cm.verify_schema(doc_t)
+    cm.verify_schema(doc_n)
+    assert cm.normalize_matrix(doc_t) == mapping
+    assert cm.normalize_matrix(doc_n) == mapping
+    assert doc_t["transpose"] is True
+    assert doc_n["transpose"] is False
+
+    invalids = [
+        # Legacy format rejected
+        {
+            "schema": 1,
+            "updated_at": "2026-12-24T00:00:00Z",
+            "clients": [{"client": "0.0.9", "recommended": "0.3.0", "dsh": []}],
+        },
+        # Extra key
+        {**doc_t, "extra": 1},
+        # Boolean schema
+        {**doc_t, "schema": True},
+        # Unsorted columns
+        {**doc_t, "dsh": list(reversed(doc_t["dsh"]))},
+        # Empty selector
+        {**doc_t, "clients": {"0.0.9": []}},
+        # Unknown exact version
+        {**doc_t, "clients": {"0.0.9": ["0.9.9"]}},
+        # Reversed range
+        {**doc_t, "clients": {"0.0.9": ["0.4.0..0.3.0"]}},
+        # Empty resolved set
+        {**doc_t, "clients": {"0.0.9": ["0.2.2-rc.1", "!0.2.2-rc.1"]}},
+        # Double separator
+        {**doc_t, "clients": {"0.0.9": ["0.2.2-rc.1..0.3.0..0.4.0"]}},
+    ]
+    for bad in invalids:
+        with pytest.raises(ValueError):
+            cm.verify_schema(bad)
+
+
 def test_sign_verify_and_tamper_rejection(tmp_path: Path, keypair: tuple) -> None:
     key, _, pub_path = keypair
-    mp, sp = write_matrix(tmp_path, [row("0.0.9", "0.2.2-rc.5", ["0.2.2-rc.5"])])
+    mp, sp = write_matrix(tmp_path, {"0.0.9": ["0.2.2-rc.5"]})
     cm.sign_matrix(str(mp), str(sp), str(pub_path), str(key))
     data = cm.verify_matrix(str(mp), str(sp), str(pub_path))
-    assert data["clients"][0]["client"] == "0.0.9"
-    # verify_matrix works for test keys without repo pubkey anchor checks.
+    assert cm.normalize_matrix(data) == {"0.0.9": ["0.2.2-rc.5"]}
     mp.write_text(mp.read_text() + "\n")
     with pytest.raises(RuntimeError, match="signature verification failed"):
         cm.verify_matrix(str(mp), str(sp), str(pub_path))
 
 
-def test_schema_rejects_bad_channel_order_and_recommended(tmp_path: Path) -> None:
-    bad = row("0.0.9", "0.9.0", ["0.2.0"])
-    with pytest.raises(ValueError):
-        cm.verify_schema({"schema": 1, "updated_at": "t", "clients": [bad]})
-    bad_ch = row("0.0.9", "0.2.0", ["0.2.0"])
-    bad_ch["dsh"][0]["channel"] = "alpha"
-    with pytest.raises(ValueError):
-        cm.verify_schema({"schema": 1, "updated_at": "t", "clients": [bad_ch]})
-    unsorted = [row("0.0.10", "0.2.0", ["0.2.0"]), row("0.0.9", "0.2.0", ["0.2.0"])]
-    with pytest.raises(ValueError):
-        cm.verify_schema({"schema": 1, "updated_at": "t", "clients": unsorted})
-
-
-def test_apply_records_only_passes_in_matrix_and_failures_in_attempted(
-    tmp_path: Path,
+def test_verify_matrix_rejects_duplicate_json_keys(
+    tmp_path: Path, keypair: tuple
 ) -> None:
-    data = {
-        "schema": 1,
-        "updated_at": "2026-12-24T00:00:00Z",
-        "clients": [row("0.0.9", "0.2.0", ["0.2.0"])],
-    }
+    key, _, pub_path = keypair
+    raw = (
+        '{"schema":1,"updated_at":"2026-12-24T00:00:00Z","transpose":true,'
+        '"dsh":["0.3.0"],"clients":{"0.0.9":["0.3.0"],"0.0.9":["0.3.0"]}}\n'
+    )
+    mp = tmp_path / "matrix.json"
+    sp = tmp_path / "matrix.json.sig"
+    mp.write_text(raw)
+    result = subprocess.run(
+        ["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(key), "-in", str(mp)],
+        check=True,
+        capture_output=True,
+    )
+    sp.write_text(base64.b64encode(result.stdout).decode("ascii") + "\n")
+    with pytest.raises(ValueError, match="duplicate"):
+        cm.verify_matrix(str(mp), str(sp), str(pub_path))
+
+
+def test_verify_release_decoupled_from_unreleased_client_row(
+    tmp_path: Path, keypair: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(ROOT)
+    key, _, pub_path = keypair
+    # Matrix intentionally lacks client 99.0.0 and lacks any recommended field.
+    mp, sp = write_matrix(tmp_path, {"0.0.9": ["0.2.2-rc.5"]})
+    cm.sign_matrix(str(mp), str(sp), str(pub_path), str(key))
+    monkeypatch.setattr(cm, "build_zon_version", lambda: "99.0.0")
+    client, pin = cm.verify_release_data(str(mp), str(sp), str(pub_path), False)
+    assert client == "99.0.0"
+    assert pin == cm.builtin_pin()[0]
+
+
+def test_rolling_window_evicts_to_archive(tmp_path: Path) -> None:
+    mapping = {f"0.0.{i}": [f"0.2.{j}" for j in range(1, 5)] for i in range(1, 13)}
+    retained, evicted = cm.apply_rolling_window(mapping, max_clients=10, max_dsh=3)
+    assert list(retained) == [f"0.0.{i}" for i in range(3, 13)]
+    assert all(vers == ["0.2.2", "0.2.3", "0.2.4"] for vers in retained.values())
+    assert evicted["0.0.1"] == ["0.2.1", "0.2.2", "0.2.3", "0.2.4"]
+    assert evicted["0.0.2"] == ["0.2.1", "0.2.2", "0.2.3", "0.2.4"]
+    assert evicted["0.0.3"] == ["0.2.1"]
+    archive_path = tmp_path / "compat/archive/matrix.json"
+    cm.merge_archive(archive_path, evicted)
+    saved = json.loads(archive_path.read_text())
+    assert saved["schema"] == 1
+    assert saved["clients"]["0.0.1"] == ["0.2.1", "0.2.2", "0.2.3", "0.2.4"]
+    assert saved["clients"]["0.0.3"] == ["0.2.1"]
+    # Empty eviction must not create a file.
+    untouched = tmp_path / "unused/archive.json"
+    cm.merge_archive(untouched, {})
+    assert not untouched.exists()
+
+
+def test_apply_records_passes_including_alpha_and_clears_attempted() -> None:
+    data = cm.build_matrix_doc({"0.0.9": ["0.2.0"]}, "2026-12-24T00:00:00Z")
     attempted = {
         "schema": 1,
         "failed": [
@@ -150,19 +247,19 @@ def test_apply_records_only_passes_in_matrix_and_failures_in_attempted(
             "tested_at": "2026-12-24T01:02:00Z",
         },
     ]
-    merged, issues = cm.apply_results(data, attempted, results, "2026-12-24T02:00:00Z")
-    assert [r["client"] for r in merged["clients"]] == [
-        "0.0.9"
-    ]  # alpha-only new row excluded
-    r9 = merged["clients"][0]
-    assert [e["version"] for e in r9["dsh"]] == ["0.2.0", "0.3.0-rc.1"]
-    assert r9["recommended"] == "0.2.0"  # highest stable preserved
+    merged, issues, evicted = cm.apply_results(
+        data, attempted, results, "2026-12-24T02:00:00Z"
+    )
+    assert evicted == {}
+    norm = cm.normalize_matrix(merged)
+    assert norm == {
+        "0.0.9": ["0.2.0", "0.3.0-rc.1"],
+        "0.0.10": ["0.4.0-alpha.1"],
+    }
     assert {(f["client"], f["dsh"]) for f in attempted["failed"]} == {
         ("0.0.9", "0.3.0-alpha.1")
     }
     assert issues[0]["dsh"] == "0.3.0-alpha.1"
-    assert len(issues[0]["clients"]) == 1
-    # Re-running a forced version that passes clears it from attempted.
     cm.apply_results(
         merged,
         attempted,
@@ -180,10 +277,32 @@ def test_apply_records_only_passes_in_matrix_and_failures_in_attempted(
     assert attempted["failed"] == []
 
 
+def _run_discover(tmp_path: Path, pub: Path, *extra: str) -> tuple[int, dict]:
+    out = tmp_path / "discover.json"
+    rc = cm.main(
+        [
+            "discover",
+            "--matrix",
+            str(tmp_path / "matrix.json"),
+            "--sig",
+            str(tmp_path / "matrix.json.sig"),
+            "--pubkey",
+            str(pub),
+            "--out",
+            str(out),
+            "--max-pairs",
+            "5",
+            *extra,
+        ]
+    )
+    return rc, json.loads(out.read_text())
+
+
 def test_discover_respects_attempted_and_force_dsh(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, keypair: tuple, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(ROOT)
+    key, _, pub = keypair
     ledger = tmp_path / "attempted.json"
     ledger.write_text(
         json.dumps(
@@ -202,23 +321,23 @@ def test_discover_respects_attempted_and_force_dsh(
     )
     monkeypatch.setattr(cm, "DEFAULT_ATTEMPTED", str(ledger))
     monkeypatch.setattr(
+        cm, "target_clients", lambda include_current: (["0.0.9"], ["0.0.9"])
+    )
+    mp, sp = write_matrix(tmp_path, {"0.0.9": ["0.2.2-rc.5"]})
+    cm.sign_matrix(str(mp), str(sp), str(pub), str(key))
+    monkeypatch.setattr(
         cm,
         "fetch_json",
         lambda url, timeout=60: {"versions": {"0.9.9-rc.1": {}, "0.2.2-rc.5": {}}},
     )
-    out = tmp_path / "discover.json"
-    rc = cm.main(["discover", "--out", str(out), "--max-pairs", "5"])
+    rc, payload = _run_discover(tmp_path, pub)
     assert rc == 0
-    payload = json.loads(out.read_text())
     assert not [
         p
         for p in payload["pairs"]
         if p["client"] == "0.0.9" and p["dsh"] == "0.9.9-rc.1"
     ]
-    cm.main(
-        ["discover", "--out", str(out), "--max-pairs", "5", "--force-dsh", "0.9.9-rc.1"]
-    )
-    payload = json.loads(out.read_text())
+    _, payload = _run_discover(tmp_path, pub, "--force-dsh", "0.9.9-rc.1")
     assert any(
         p["client"] == "0.0.9" and p["dsh"] == "0.9.9-rc.1" for p in payload["pairs"]
     )

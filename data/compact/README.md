@@ -1,11 +1,15 @@
 # Compatibility matrix (`data/compact/`)
 
-- `matrix.json`: signed compatibility matrix (`schema: 1`) mapping each dsh-adw client version to the verified dsh versions and one `recommended` version.
+- `matrix.json`: signed compatibility matrix (`schema: 1`) using `transpose` + half-open SemVer 2.0.0 selectors with `!` exclusions over an enumerated column list.
+  - When `transpose` is `true` (default), `dsh` is the sorted enumerated version list and `clients` maps each client version to its selector array (e.g. `["..", "!0.2.3-alpha.2"]`).
+  - When `transpose` is `false`, `clients` is the sorted enumerated version list and `dsh` maps each dsh version to its selector array.
+  - Selector tokens are exact versions (must appear in the enumerated list) or half-open intervals `[start, end)` (`a..b`, `a..`, `..b`, `..`), evaluated strictly under SemVer 2.0.0 order against the enumerated list; `!` exclusions always win regardless of token order.
+  - Rolling window retains the newest 10 clients and 50 dsh versions in `matrix.json`; evicted pairs are merged into `compat/archive/matrix.json`.
 - `matrix.json.sig`: base64 Ed25519 detached signature over the raw bytes of `matrix.json`.
 - `public_key.b64`: base64 of the 32-byte Ed25519 public key. It must match `public_key_b64` in `src/update/matrix_verify.zig`.
 - `README.md`: this file.
 
-CI failure accounting lives in `compat/attempted.json` (not read by clients). Local client cache lives in `$XDG_CACHE_HOME/dsh-adw/compat-matrix/`.
+CI failure accounting lives in `compat/attempted.json` (not read by clients). Local client cache lives in `$XDG_CACHE_HOME/dsh-adw/compat-matrix/`. Release PR checks (`verify-release`) verify the signature, schema, public-key anchor, and built-in/Flatpak pin alignment without requiring an unreleased client row ahead of time; `dsh-matrix.yml` backfills and signs newly merged `build.zig.zon` versions on `main`.
 
 ## Signing key
 

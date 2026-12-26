@@ -1,5 +1,10 @@
 name: dsh compatibility matrix
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - build.zig.zon
   schedule:
     - cron: "17 */4 * * *"
   workflow_dispatch:
@@ -196,7 +201,7 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then
             exit 0
           fi
-          if git diff --quiet -- data/compact/matrix.json data/compact/matrix.json.sig compat/attempted.json; then
+          if [ -z "$(git status --porcelain -- data/compact/matrix.json data/compact/matrix.json.sig compat/attempted.json compat/archive)" ]; then
             echo "matrix unchanged"
             exit 0
           fi
@@ -204,6 +209,9 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -B compat/auto-update
           git add data/compact/matrix.json data/compact/matrix.json.sig compat/attempted.json
+          if [ -d compat/archive ]; then
+            git add compat/archive
+          fi
           git commit -m "chore(matrix): update dsh compatibility matrix"
           PUSH_URL="https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch "$PUSH_URL" compat/auto-update 2>/dev/null || true

@@ -20,6 +20,8 @@ from pathlib import Path
 SCHEMA = 1
 MAX_BYTES = 1024 * 1024
 MAX_ROWS = 512
+MAX_CLIENTS = 10
+MAX_DSH = 50
 NODE_VERSION = "26.13.1"
 NODE_DIST = f"node-v{NODE_VERSION}"
 PACKAGE = "@deepseek-ai/dsh"
@@ -33,6 +35,7 @@ DEFAULT_MATRIX = "data/compact/matrix.json"
 DEFAULT_SIG = "data/compact/matrix.json.sig"
 DEFAULT_PUBKEY = "data/compact/public_key.b64"
 DEFAULT_ATTEMPTED = "compat/attempted.json"
+DEFAULT_ARCHIVE = "compat/archive/matrix.json"
 ROOT = Path(__file__).resolve().parents[2]
 MATRIX_PATH = str(ROOT / DEFAULT_MATRIX)
 SIG_PATH = str(ROOT / DEFAULT_SIG)
@@ -79,14 +82,297 @@ def channel_of(version: str) -> str:
     return first if first in ("rc", "alpha", "beta") else "dev"
 
 
-def pick_recommended(dsh_list: list[dict], old: str | None = None) -> str | None:
-    """Pick highest stable/rc, else a still-valid previous recommendation."""
-    versions = [entry["version"] for entry in dsh_list]
-    for kind in ("stable", "rc"):
-        candidates = [v for v in versions if channel_of(v) == kind]
-        if candidates:
-            return max(candidates, key=semver_key)
-    return old if old and old in versions else None
+def load_json_strict(raw: bytes | str) -> dict:
+    """Parse JSON while rejecting duplicate object keys."""
+
+    def no_duplicates(pairs: list[tuple[str, object]]) -> dict:
+        """Build a dict from JSON object pairs while rejecting duplicate keys."""
+        out: dict = {}
+        for key, value in pairs:
+            if key in out:
+                raise ValueError(f"duplicate JSON key: {key!r}")
+            out[key] = value
+        return out
+
+    return json.loads(raw, object_pairs_hook=no_duplicates)
+
+
+def _valid_timestamp(value: object) -> bool:
+    """Return whether value matches the compact ISO-8601 UTC shape."""
+    return (
+        isinstance(value, str)
+        and 20 <= len(value) <= 32
+        and value[4] == "-"
+        and value[7] == "-"
+        and value[10] == "T"
+        and value[-1] == "Z"
+    )
+
+
+def _parse_selector_token(raw: str, columns: set[str]) -> tuple:
+    """Parse one selector token (exact version or half-open range, optional `!`)."""
+    if not isinstance(raw, str) or not raw:
+        raise ValueError(f"invalid selector token: {raw!r}")
+    negated = raw.startswith("!")
+    body = raw[1:] if negated else raw
+    if not body:
+        raise ValueError(f"empty selector token: {raw!r}")
+    if ".." in body:
+        parts = body.split("..")
+        if len(parts) != 2:
+            raise ValueError(f"invalid range token: {raw!r}")
+        left, right = parts
+        start = semver_key(left) if left else None
+        end = semver_key(right) if right else None
+        if start is not None and end is not None and start >= end:
+            raise ValueError(f"range start must be < end: {raw!r}")
+        return negated, None, start, end
+    key = semver_key(body)
+    if body not in columns:
+        raise ValueError(f"unknown exact version in selector: {body!r}")
+    return negated, key, None, None
+
+
+def _token_matches(token: tuple, ver_key: tuple) -> bool:
+    """Check whether a parsed selector token matches a semver key."""
+    _, exact, start, end = token
+    if exact is not None:
+        return ver_key == exact
+    if start is not None and ver_key < start:
+        return False
+    if end is not None and ver_key >= end:
+        return False
+    return True
+
+
+def expand_selector(selector: list[str], columns: list[str]) -> list[str]:
+    """Evaluate a selector strictly against the enumerated column list."""
+    if not isinstance(selector, list) or not selector:
+        raise ValueError("selector must be a non-empty list of strings")
+    col_set = set(columns)
+    tokens = [_parse_selector_token(raw, col_set) for raw in selector]
+    selected: list[str] = []
+    for version in columns:
+        ver_key = semver_key(version)
+        pos = any(_token_matches(t, ver_key) for t in tokens if not t[0])
+        neg = any(_token_matches(t, ver_key) for t in tokens if t[0])
+        if pos and not neg:
+            selected.append(version)
+    if not selected:
+        raise ValueError(f"selector resolves to an empty set: {selector!r}")
+    return selected
+
+
+def _encode_runs(
+    indices: list[int], columns: list[str], *, prefix: str = ""
+) -> list[str]:
+    """Encode sorted column indices into minimal exact or half-open tokens."""
+    if not indices:
+        return []
+    tokens: list[str] = []
+    start = prev = indices[0]
+    for idx in indices[1:] + [None]:
+        if idx is not None and idx == prev + 1:
+            prev = idx
+            continue
+        if start == prev:
+            tokens.append(f"{prefix}{columns[start]}")
+        else:
+            left = "" if start == 0 else columns[start]
+            right = "" if prev == len(columns) - 1 else columns[prev + 1]
+            tokens.append(f"{prefix}{left}..{right}")
+        if idx is not None:
+            start = prev = idx
+    return tokens
+
+
+def compress_selector(selected: list[str], columns: list[str]) -> list[str]:
+    """Return the shortest valid selector encoding `selected` over `columns`."""
+    chosen = set(selected)
+    if not chosen or not chosen.issubset(columns):
+        raise ValueError("selected versions must be a non-empty subset of columns")
+    pos_idx = [i for i, v in enumerate(columns) if v in chosen]
+    neg_idx = [i for i, v in enumerate(columns) if v not in chosen]
+    positive = _encode_runs(pos_idx, columns)
+    complement = [".."] + _encode_runs(neg_idx, columns, prefix="!")
+    if len(json.dumps(complement, separators=(",", ":"))) < len(
+        json.dumps(positive, separators=(",", ":"))
+    ):
+        return complement
+    if len(json.dumps(complement, separators=(",", ":"))) == len(
+        json.dumps(positive, separators=(",", ":"))
+    ) and len(complement) < len(positive):
+        return complement
+    return positive
+
+
+def _verify_version_list(values: object, label: str) -> list[str]:
+    """Validate a strictly ascending, duplicate-free array of semver strings."""
+    if not isinstance(values, list) or not (1 <= len(values) <= MAX_ROWS):
+        raise ValueError(f"{label} must contain 1..{MAX_ROWS} versions")
+    keys = [semver_key(v) for v in values]
+    if len(keys) != len(set(keys)) or keys != sorted(keys):
+        raise ValueError(
+            f"{label} must be sorted strictly by semver without duplicates"
+        )
+    return list(values)
+
+
+def _verify_selector_map(
+    raw_map: object, columns: list[str], label: str
+) -> dict[str, list[str]]:
+    """Validate a row-keyed selector object and return resolved sorted lists."""
+    if not isinstance(raw_map, dict) or not (1 <= len(raw_map) <= MAX_ROWS):
+        raise ValueError(f"{label} must contain 1..{MAX_ROWS} entries")
+    resolved: dict[str, list[str]] = {}
+    seen_keys: set[tuple] = set()
+    for row_key, selector in raw_map.items():
+        sem = semver_key(row_key)
+        if sem in seen_keys:
+            raise ValueError(f"duplicate semver key in {label}: {row_key!r}")
+        seen_keys.add(sem)
+        resolved[row_key] = expand_selector(selector, columns)
+    return {k: resolved[k] for k in sorted(resolved, key=semver_key)}
+
+
+def normalize_matrix(data: dict) -> dict[str, list[str]]:
+    """Validate and normalize either orientation into `{client: sorted_dsh_list}`."""
+    if not isinstance(data, dict) or set(data) != {
+        "schema",
+        "updated_at",
+        "transpose",
+        "clients",
+        "dsh",
+    }:
+        raise ValueError(
+            "matrix top-level keys must be schema, updated_at, transpose, clients, dsh"
+        )
+    schema = data["schema"]
+    if isinstance(schema, bool) or schema != SCHEMA:
+        raise ValueError("schema must be integer 1")
+    if not _valid_timestamp(data["updated_at"]):
+        raise ValueError("invalid updated_at timestamp")
+    transpose = data["transpose"]
+    if not isinstance(transpose, bool):
+        raise ValueError("transpose must be a boolean")
+    if transpose:
+        columns = _verify_version_list(data["dsh"], "dsh")
+        return _verify_selector_map(data["clients"], columns, "clients")
+    columns = _verify_version_list(data["clients"], "clients")
+    by_dsh = _verify_selector_map(data["dsh"], columns, "dsh")
+    out: dict[str, list[str]] = {}
+    for dsh_ver, client_list in by_dsh.items():
+        for client in client_list:
+            out.setdefault(client, []).append(dsh_ver)
+    if not out:
+        raise ValueError("matrix resolves to zero client rows")
+    return {
+        client: sorted(out[client], key=semver_key)
+        for client in sorted(out, key=semver_key)
+    }
+
+
+def build_matrix_doc(
+    mapping: dict[str, list[str]], updated_at: str, *, transpose: bool = True
+) -> dict:
+    """Serialize `{client: dsh_list}` into canonical schema-1 matrix JSON."""
+    if not mapping:
+        raise ValueError("cannot build an empty matrix")
+    clients = sorted(mapping, key=semver_key)
+    dsh_versions = sorted(
+        {v for versions in mapping.values() for v in versions}, key=semver_key
+    )
+    if transpose:
+        rows = {
+            client: compress_selector(
+                sorted(set(mapping[client]), key=semver_key), dsh_versions
+            )
+            for client in clients
+        }
+        doc = {
+            "schema": SCHEMA,
+            "updated_at": updated_at,
+            "transpose": True,
+            "dsh": dsh_versions,
+            "clients": rows,
+        }
+    else:
+        by_dsh: dict[str, list[str]] = {v: [] for v in dsh_versions}
+        for client in clients:
+            for ver in set(mapping[client]):
+                by_dsh[ver].append(client)
+        rows = {
+            ver: compress_selector(sorted(by_dsh[ver], key=semver_key), clients)
+            for ver in dsh_versions
+        }
+        doc = {
+            "schema": SCHEMA,
+            "updated_at": updated_at,
+            "transpose": False,
+            "clients": clients,
+            "dsh": rows,
+        }
+    verify_schema(doc)
+    return doc
+
+
+def apply_rolling_window(
+    mapping: dict[str, list[str]],
+    *,
+    max_clients: int = MAX_CLIENTS,
+    max_dsh: int = MAX_DSH,
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Keep the newest clients and dsh versions; return `(retained, evicted)`."""
+    clients = sorted(mapping, key=semver_key)
+    keep_clients = (
+        set(clients[-max_clients:]) if len(clients) > max_clients else set(clients)
+    )
+    retained_raw: dict[str, list[str]] = {}
+    evicted: dict[str, list[str]] = {}
+    for client in clients:
+        vers = sorted(set(mapping[client]), key=semver_key)
+        if client in keep_clients:
+            retained_raw[client] = vers
+        else:
+            evicted[client] = vers
+    all_dsh = sorted(
+        {v for vers in retained_raw.values() for v in vers}, key=semver_key
+    )
+    keep_dsh = set(all_dsh[-max_dsh:]) if len(all_dsh) > max_dsh else set(all_dsh)
+    retained: dict[str, list[str]] = {}
+    for client, vers in retained_raw.items():
+        kept = [v for v in vers if v in keep_dsh]
+        dropped = [v for v in vers if v not in keep_dsh]
+        if kept:
+            retained[client] = kept
+        if dropped:
+            evicted[client] = sorted(
+                set(evicted.get(client, [])) | set(dropped), key=semver_key
+            )
+    evicted_sorted = {c: evicted[c] for c in sorted(evicted, key=semver_key)}
+    return retained, evicted_sorted
+
+
+def merge_archive(archive_path: str | Path, evicted: dict[str, list[str]]) -> None:
+    """Merge evicted `(client, dsh)` entries into the archive file when non-empty."""
+    if not evicted:
+        return
+    target = Path(archive_path)
+    existing: dict[str, list[str]] = {}
+    if target.exists():
+        loaded = load_json_strict(target.read_bytes())
+        existing = {c: list(vers) for c, vers in loaded.get("clients", {}).items()}
+    for client, vers in evicted.items():
+        existing[client] = sorted(
+            set(existing.get(client, [])) | set(vers), key=semver_key
+        )
+    doc = {
+        "schema": SCHEMA,
+        "clients": {c: existing[c] for c in sorted(existing, key=semver_key)},
+    }
+    write_atomic(
+        target, (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    )
 
 
 def build_zon_version() -> str:
@@ -99,51 +385,8 @@ def build_zon_version() -> str:
 
 
 def verify_schema(data: dict) -> None:
-    """Validate matrix JSON structure, ordering, channels, and recommendations."""
-    if not isinstance(data, dict) or set(data) != {"schema", "updated_at", "clients"}:
-        raise ValueError("matrix top-level keys must be schema, updated_at, clients")
-    if (
-        data["schema"] != SCHEMA
-        or not isinstance(data["updated_at"], str)
-        or not data["updated_at"]
-    ):
-        raise ValueError("invalid schema or updated_at")
-    clients = data["clients"]
-    if not isinstance(clients, list) or not (1 <= len(clients) <= MAX_ROWS):
-        raise ValueError("clients must contain 1..512 rows")
-    keys = [semver_key(row["client"]) for row in clients]
-    if len(keys) != len(set(keys)) or keys != sorted(keys):
-        raise ValueError("clients must be sorted strictly by semver without duplicates")
-    for row in clients:
-        verify_row(row)
-
-
-def verify_row(row: dict) -> None:
-    """Validate one client row and its sorted verified dsh entries."""
-    if not isinstance(row, dict) or set(row) != {"client", "recommended", "dsh"}:
-        raise ValueError("client row keys must be client, recommended, dsh")
-    dsh = row["dsh"]
-    if not isinstance(dsh, list) or not (1 <= len(dsh) <= MAX_ROWS):
-        raise ValueError(f"row {row['client']} dsh must have 1..512 entries")
-    dkeys = [semver_key(entry["version"]) for entry in dsh]
-    if len(dkeys) != len(set(dkeys)) or dkeys != sorted(dkeys):
-        raise ValueError(f"row {row['client']} dsh must be sorted strictly by semver")
-    versions = []
-    for entry in dsh:
-        verify_entry(entry)
-        versions.append(entry["version"])
-    if not isinstance(row["recommended"], str) or row["recommended"] not in versions:
-        raise ValueError(f"row {row['client']} recommended must be in dsh")
-
-
-def verify_entry(entry: dict) -> None:
-    """Validate one verified dsh entry's keys, channel, and timestamp."""
-    if not isinstance(entry, dict) or set(entry) != {"version", "channel", "tested_at"}:
-        raise ValueError("dsh entry keys must be version, channel, tested_at")
-    if entry["channel"] != channel_of(entry["version"]):
-        raise ValueError(f"bad channel for {entry['version']}")
-    if not isinstance(entry["tested_at"], str) or not entry["tested_at"]:
-        raise ValueError("tested_at must be a non-empty string")
+    """Validate matrix JSON structure, ordering, selectors, and transpose mode."""
+    normalize_matrix(data)
 
 
 def read_pubkey_raw(pubkey_path: str) -> bytes:
@@ -202,7 +445,7 @@ def verify_matrix(matrix_path: str, sig_path: str, pubkey_path: str) -> dict:
         result = subprocess.run(cmd, capture_output=True)
     if result.returncode != 0:
         raise RuntimeError("matrix signature verification failed")
-    data = json.loads(raw)
+    data = load_json_strict(raw)
     verify_schema(data)
     return data
 
@@ -256,7 +499,7 @@ def sign_matrix(
     matrix_path: str, sig_path: str, pubkey_path: str, key_file: str | None
 ) -> None:
     """Sign a schema-valid matrix with Ed25519 and self-verify the signature."""
-    verify_schema(json.loads(Path(matrix_path).read_bytes()))
+    verify_schema(load_json_strict(Path(matrix_path).read_bytes()))
     key_path = resolve_signing_key(key_file)
     try:
         result = subprocess.run(
@@ -304,12 +547,12 @@ def builtin_pin() -> tuple[str, str]:
 def verify_release_data(
     matrix_path: str, sig_path: str, pubkey_path: str, online: bool
 ) -> tuple[str, str]:
-    """Validate signature, schema, and release pin without key anchor check."""
-    data = verify_matrix(matrix_path, sig_path, pubkey_path)
+    """Validate signature, schema, and release pin without requiring unreleased rows."""
+    verify_matrix(matrix_path, sig_path, pubkey_path)
     version, integrity = builtin_pin()
-    pin = json.loads(FLATPAK_PKG_PATH.read_text(encoding="utf-8"))[
-        "dependencies"
-    ].get(PACKAGE)
+    pin = json.loads(FLATPAK_PKG_PATH.read_text(encoding="utf-8"))["dependencies"].get(
+        PACKAGE
+    )
     if pin != version or pin.startswith(("^", "~")):
         raise ValueError(f"flatpak/package.json pin {pin!r} != builtin {version!r}")
     lock = json.loads(FLATPAK_LOCK_PATH.read_text(encoding="utf-8"))
@@ -321,9 +564,6 @@ def verify_release_data(
     if channel_of(version) not in ("stable", "rc"):
         raise ValueError("builtin pin must be a stable or rc version")
     client = build_zon_version()
-    rows = [row for row in data["clients"] if row["client"] == client]
-    if not rows or rows[0]["recommended"] != version:
-        raise ValueError(f"client row {client} missing or recommended != {version}")
     if online:
         meta = fetch_json(f"{PACKUMENT_URL}/{urllib.parse.quote(version, safe='')}")
         if meta.get("dist", {}).get("integrity") != integrity:
@@ -333,9 +573,9 @@ def verify_release_data(
 
 def cmd_verify_matrix(args: argparse.Namespace) -> int:
     """Handle verify-matrix."""
-    verify_matrix(args.matrix, args.sig, args.pubkey)
+    data = verify_matrix(args.matrix, args.sig, args.pubkey)
     verify_repo_pubkey(args.pubkey)
-    count = len(json.loads(Path(args.matrix).read_bytes())["clients"])
+    count = len(normalize_matrix(data))
     print(f"matrix ok ({count} client rows)")
     return 0
 
@@ -385,7 +625,8 @@ def regenerate_flatpak_sources(skip_sources: bool) -> None:
         ]
     )
     run_checked(
-        cmd + ["npm", "-o", str(ROOT / "flatpak/node-sources.json"), str(FLATPAK_LOCK_PATH)]
+        cmd
+        + ["npm", "-o", str(ROOT / "flatpak/node-sources.json"), str(FLATPAK_LOCK_PATH)]
     )
 
 
@@ -457,10 +698,10 @@ def check_node_engine(target: str, node_dir: str) -> None:
 def cmd_bump(args: argparse.Namespace) -> int:
     """Handle bump: pin builtin and Flatpak dsh and re-sign matrix."""
     data = verify_matrix(args.matrix, args.sig, args.pubkey)
+    mapping = normalize_matrix(data)
     target = resolve_bump_target(args.version)
     client = build_zon_version()
-    rows = [row for row in data["clients"] if row["client"] == client]
-    if not rows or target not in [entry["version"] for entry in rows[0]["dsh"]]:
+    if target not in mapping.get(client, []):
         raise RuntimeError(
             f"dsh {target} is not verified for {client}; run dsh-matrix first"
         )
@@ -489,11 +730,10 @@ def cmd_bump(args: argparse.Namespace) -> int:
     pkg["dependencies"][PACKAGE] = target
     write_atomic(pkg_path, (json.dumps(pkg, indent=2) + "\n").encode("utf-8"))
     regenerate_flatpak_sources(args.skip_flatpak_sources)
-    rows[0]["recommended"] = target
-    data["updated_at"] = utc_now()
+    updated = build_matrix_doc(mapping, utc_now(), transpose=data["transpose"])
     write_atomic(
         args.matrix,
-        (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+        (json.dumps(updated, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
     )
     sign_matrix(args.matrix, args.sig, args.pubkey, args.key_file)
     c, v = verify_release_data(args.matrix, args.sig, args.pubkey, False)
@@ -542,7 +782,8 @@ def target_clients(include_current: bool) -> tuple[list[str], list[str]]:
 def cmd_discover(args: argparse.Namespace) -> int:
     """Handle discover: emit unverified (client, dsh) pairs."""
     data = verify_matrix(args.matrix, args.sig, args.pubkey)
-    attempted = load_attempted(getattr(args, 'attempted', None))
+    mapping = normalize_matrix(data)
+    attempted = load_attempted(getattr(args, "attempted", None))
     clients, all_tags = target_clients(args.include_current)
     force = {v.strip() for v in args.force_dsh.split(",") if v.strip()}
     candidates = {
@@ -551,8 +792,7 @@ def cmd_discover(args: argparse.Namespace) -> int:
     current = build_zon_version()
     by_client: dict[str, list[str]] = {}
     for client in clients:
-        row = next((r for r in data["clients"] if r["client"] == client), None)
-        in_matrix = {e["version"] for e in row["dsh"]} if row else set()
+        in_matrix = set(mapping.get(client, []))
         failed = {
             f["dsh"]
             for f in attempted["failed"]
@@ -591,8 +831,9 @@ def cmd_discover(args: argparse.Namespace) -> int:
 
 def apply_results(
     data: dict, attempted: dict, results: list[dict], now: str
-) -> tuple[dict, list[dict]]:
-    """Merge test results into matrix and attempted ledger."""
+) -> tuple[dict, list[dict], dict[str, list[str]]]:
+    """Merge test results into matrix, attempted ledger, and evicted archive entries."""
+    mapping = normalize_matrix(data)
     failures: dict[tuple[str, str], dict] = {}
     for res in results:
         key = (res["client"], res["dsh"])
@@ -620,40 +861,18 @@ def apply_results(
         }
     for res in results:
         if res["ok"]:
-            record_pass(data, attempted_map, res, now)
-    data["clients"] = sorted(
-        (r for r in data["clients"] if r.get("recommended")),
-        key=lambda r: semver_key(r["client"]),
-    )
-    verify_schema(data)
-    data["updated_at"] = now
+            client, dsh = res["client"], res["dsh"]
+            attempted_map.pop((client, dsh), None)
+            existing = set(mapping.get(client, []))
+            existing.add(dsh)
+            mapping[client] = sorted(existing, key=semver_key)
+    retained, evicted = apply_rolling_window(mapping)
+    merged = build_matrix_doc(retained, now, transpose=data["transpose"])
     attempted["failed"] = sorted(
         attempted_map.values(),
         key=lambda f: (semver_key(f["client"]), semver_key(f["dsh"])),
     )
-    return data, build_issue_specs(failures)
-
-
-def record_pass(data: dict, attempted_map: dict, res: dict, now: str) -> None:
-    """Record a passing pair in the matrix and clear attempted."""
-    client, dsh = res["client"], res["dsh"]
-    attempted_map.pop((client, dsh), None)
-    row = next((r for r in data["clients"] if r["client"] == client), None)
-    if row is None:
-        row = {"client": client, "recommended": "", "dsh": []}
-        data["clients"].append(row)
-    if dsh not in [e["version"] for e in row["dsh"]]:
-        row["dsh"].append(
-            {
-                "version": dsh,
-                "channel": channel_of(dsh),
-                "tested_at": res.get("tested_at", now),
-            }
-        )
-        row["dsh"].sort(key=lambda e: semver_key(e["version"]))
-    rec = pick_recommended(row["dsh"], row.get("recommended"))
-    if rec is not None:
-        row["recommended"] = rec
+    return merged, build_issue_specs(failures), evicted
 
 
 def build_issue_specs(failures: dict) -> list[dict]:
@@ -687,7 +906,7 @@ def build_issue_specs(failures: dict) -> list[dict]:
 def cmd_apply(args: argparse.Namespace) -> int:
     """Handle apply: merge per-pair result JSONs into matrix.json and attempted.json."""
     data = verify_matrix(args.matrix, args.sig, args.pubkey)
-    attempted = load_attempted(getattr(args, 'attempted', None))
+    attempted = load_attempted(getattr(args, "attempted", None))
     results_dir = Path(args.results_dir)
     latest: dict[tuple[str, str], dict] = {}
     for path in sorted(results_dir.glob("*.json")):
@@ -699,14 +918,16 @@ def cmd_apply(args: argparse.Namespace) -> int:
             "tested_at", ""
         ):
             latest[key] = payload
-    merged, issues = apply_results(data, attempted, list(latest.values()), utc_now())
+    merged, issues, evicted = apply_results(
+        data, attempted, list(latest.values()), utc_now()
+    )
     write_atomic(
         results_dir / "issues.json",
         (json.dumps({"failed": issues}, indent=2) + "\n").encode("utf-8"),
     )
     print(
-        f"apply: {len(latest)} results, {len(merged['clients'])} rows, "
-        f"{len(issues)} issue group(s)"
+        f"apply: {len(latest)} results, {len(normalize_matrix(merged))} rows, "
+        f"{len(evicted)} evicted, {len(issues)} issue group(s)"
     )
     if args.dry_run:
         return 0
@@ -718,6 +939,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
     write_atomic(
         DEFAULT_ATTEMPTED, (json.dumps(attempted, indent=2) + "\n").encode("utf-8")
     )
+    merge_archive(DEFAULT_ARCHIVE, evicted)
     return 0
 
 
