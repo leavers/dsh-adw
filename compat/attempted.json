@@ -1,4 +1,35 @@
 {
   "schema": 1,
-  "failed": []
+  "failed": [
+    {
+      "client": "0.0.7",
+      "dsh": "0.2.3-alpha.1",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-26T15:05:21Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.2.3-alpha.2",
+      "reason": "AssertionError: Timed out waiting for candidate dsh UI",
+      "tested_at": "2026-12-26T15:05:02Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.2.3-alpha.1",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-26T15:04:18Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.2.3-alpha.1",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-26T15:03:38Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.2.3-alpha.3",
+      "reason": "AssertionError: Timed out waiting for candidate dsh UI",
+      "tested_at": "2026-12-26T15:01:30Z"
+    }
+  ]
 }
