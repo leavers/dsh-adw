@@ -249,6 +249,87 @@
           "tested_at": "2026-12-26T14:13:24Z"
         }
       ]
+    },
+    {
+      "client": "0.0.10",
+      "recommended": "0.3.0-rc.5",
+      "dsh": [
+        {
+          "version": "0.2.2-rc.1",
+          "channel": "rc",
+          "tested_at": "2026-12-26T15:12:21Z"
+        },
+        {
+          "version": "0.2.2-rc.2",
+          "channel": "rc",
+          "tested_at": "2026-12-26T15:10:27Z"
+        },
+        {
+          "version": "0.2.2-rc.3",
+          "channel": "rc",
+          "tested_at": "2026-12-26T15:08:19Z"
+        },
+        {
+          "version": "0.2.2-rc.4",
+          "channel": "rc",
+          "tested_at": "2026-12-26T15:06:22Z"
+        },
+        {
+          "version": "0.2.2-rc.5",
+          "channel": "rc",
+          "tested_at": "2026-12-24T00:00:00Z"
+        },
+        {
+          "version": "0.2.3-alpha.2",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T15:02:15Z"
+        },
+        {
+          "version": "0.2.3-alpha.4",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T14:58:29Z"
+        },
+        {
+          "version": "0.3.0-alpha.1",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T14:27:33Z"
+        },
+        {
+          "version": "0.3.0-rc.1",
+          "channel": "rc",
+          "tested_at": "2026-12-26T14:25:29Z"
+        },
+        {
+          "version": "0.3.0-rc.2",
+          "channel": "rc",
+          "tested_at": "2026-12-26T14:23:28Z"
+        },
+        {
+          "version": "0.3.0-rc.3",
+          "channel": "rc",
+          "tested_at": "2026-12-26T14:21:22Z"
+        },
+        {
+          "version": "0.3.0-rc.4",
+          "channel": "rc",
+          "tested_at": "2026-12-26T14:19:21Z"
+        },
+        {
+          "version": "0.3.0-rc.5",
+          "channel": "rc",
+          "tested_at": "2026-12-26T14:17:36Z"
+        },
+        {
+          "version": "0.4.0-alpha.1",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T14:15:33Z"
+        },
+        {
+          "version": "0.4.0-alpha.2",
+          "channel": "alpha",
+          "tested_at": "2026-12-26T14:13:24Z"
+        }
+      ]
     }
   ]
 }
