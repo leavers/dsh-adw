@@ -1,5 +1,4 @@
 // Bridge glue concatenated after protocol.js inside one IIFE by shortcut_bridge.zig.
-const bridgeSubscribers = new Set();
 let persistenceInstance = null;
 let bridgeRecordingCount = 0;
 
@@ -10,6 +9,7 @@ function postBridge(payload) {
 	);
 }
 
+/** Expose the keyboard methods that desktop-mode shortcuts expect. */
 const bridgeKeyboard = {
 	/** Native input forwarding is unused on Linux; DOM keydown handles chords. */
 	subscribe(_listener) {
@@ -21,11 +21,13 @@ const bridgeKeyboard = {
 	}
 };
 
-/** Create the desktop shortcuts adapter backed by GSettings via ShortcutPersistence. */
+/** Create a GSettings adapter and its persistence coordinator for one service attempt. */
 function createDesktopStorage() {
+	const subscribers = new Set();
 	const storage = {
 		/** Read the persisted document string from GSettings, or null for defaults. */
 		async read() {
+			if (!persistence.active) return null;
 			const raw = await postBridge({ type: "get" });
 			return typeof raw === "string" && raw !== "" ? raw : null;
 		},
@@ -41,11 +43,10 @@ function createDesktopStorage() {
 		platform: "linux",
 		rereadBeforeWrite: true,
 		publish: (snapshot) => {
-			for (const listener of bridgeSubscribers) listener(snapshot);
+			for (const listener of subscribers) listener(snapshot);
 		}
 	});
-	persistenceInstance = persistence;
-	return {
+	const adapter = {
 		/** Supply command definitions and read the current persisted snapshot. */
 		async get(definitions) {
 			persistence.setDefinitions(definitions);
@@ -57,8 +58,8 @@ function createDesktopStorage() {
 		},
 		/** Subscribe to configuration snapshots published by persistence. */
 		subscribe(listener) {
-			bridgeSubscribers.add(listener);
-			return () => bridgeSubscribers.delete(listener);
+			subscribers.add(listener);
+			return () => subscribers.delete(listener);
 		},
 		/** Notify native code when shortcut recording starts or stops (refcounted per view). */
 		async recording(active) {
@@ -66,6 +67,7 @@ function createDesktopStorage() {
 			await postBridge({ type: "recording", active: bridgeRecordingCount > 0 });
 		}
 	};
+	return { adapter, persistence };
 }
 
 window.__dshAdwShortcutsExternal = () => {
@@ -73,30 +75,64 @@ window.__dshAdwShortcutsExternal = () => {
 	void persistenceInstance.readCurrent();
 };
 
+/** Keep module factories from being wrapped twice. */
 const wrappedFactories = new WeakSet();
+/** Mark the service subclass added by this script. */
 const PATCHED_CLASS = Symbol("dshAdwPatchedShortcuts");
 
-/** Build a ShortcutsService subclass that constructs in desktop:linux mode only. */
+/** Roll back the failed constructor's Cordis effects, newest first as in Fiber unload. */
+function disposeNewEffects(disposables, before) {
+	if (before === null) return;
+	for (const dispose of [...disposables].reverse()) {
+		if (before.has(dispose)) continue;
+		try {
+			// The provide disposer unregisters synchronously and releases its provision asynchronously.
+			void Promise.resolve(dispose()).catch(() => {});
+		} catch {
+			// Continue rolling back the remaining effects if one cleanup throws.
+		} finally {
+			disposables.delete?.(dispose);
+		}
+	}
+}
+
+/** Prefer desktop:linux shortcuts with the upstream constructor as a fallback. */
 function makePatchedClass(Original) {
 	/** ShortcutsService running desktop:linux bindings while the page stays web. */
 	class PatchedShortcutsService extends Original {
-		/** Temporarily expose data-platform and dshDesktop during construction only. */
+		/** Inject desktop globals for the first construction attempt, then restore them. */
 		constructor(...args) {
 			const html = document.documentElement;
 			const hadPlatform = html.hasAttribute("data-platform");
 			const previousPlatform = html.getAttribute("data-platform");
 			const hadBridge = Object.prototype.hasOwnProperty.call(window, "dshDesktop");
 			const previousBridge = window.dshDesktop;
-			html.dataset.platform = "linux";
-			window.dshDesktop = { keyboard: bridgeKeyboard, shortcuts: createDesktopStorage() };
+			const disposables = args[0]?.fiber?._disposables;
+			const before = typeof disposables?.[Symbol.iterator] === "function"
+				? new Set(disposables)
+				: null;
+			let desktop;
+			let failure;
 			try {
+				desktop = createDesktopStorage();
+				persistenceInstance = desktop.persistence;
+				html.dataset.platform = "linux";
+				window.dshDesktop = { keyboard: bridgeKeyboard, shortcuts: desktop.adapter };
 				super(...args);
+				return;
+			} catch (error) {
+				failure = error;
 			} finally {
 				if (hadPlatform) html.setAttribute("data-platform", previousPlatform);
 				else delete html.dataset.platform;
 				if (hadBridge) window.dshDesktop = previousBridge;
 				else delete window.dshDesktop;
 			}
+			desktop?.persistence.dispose();
+			if (desktop?.persistence === persistenceInstance) persistenceInstance = null;
+			disposeNewEffects(disposables, before);
+			console.warn("dsh-adw shortcut bridge: desktop construction failed, falling back to web ShortcutsService", failure);
+			return Reflect.construct(Original, args, Original);
 		}
 
 		/** Close the active tab or window via the bridge (native guards apply). */
