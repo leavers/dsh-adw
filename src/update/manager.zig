@@ -12,6 +12,8 @@ const catalog = @import("catalog.zig");
 const slots = @import("slots.zig");
 const installer = @import("installer.zig");
 const launch = @import("launch.zig");
+const matrix = @import("matrix.zig");
+const matrix_verify = @import("matrix_verify.zig");
 const alloc = std.heap.page_allocator;
 const day = 86400;
 
@@ -90,11 +92,37 @@ pub const Snapshot = struct {
     status: [:0]const u8,
 };
 
-/// A pending RC can remain on disk while a busy store prevents its removal.
+/// A pending version must satisfy both the update channel and the local matrix row.
 fn eligiblePending() ?slots.Id {
     const id = pending orelse return null;
-    if (std.mem.indexOfScalar(u8, id.version(), '-') != null and !(config orelse return null).readAllowRc()) return null;
+    if (config) |prefs| {
+        if (!catalog.channelAllows(prefs.readUpdateChannel(), id.version())) return null;
+    }
+    if (!matrixAllowed(id.version())) return null;
     return id;
+}
+
+/// Optional matrix view injected by unit tests before hitting the filesystem cache.
+var test_matrix_view: ?*const matrix.Matrix = null;
+
+/// Builds a verified in-memory matrix whose client row lists `version` (plus baseline).
+fn testMatrixWithVersions(version: []const u8) !matrix.Matrix {
+    const json = try std.fmt.allocPrint(alloc, "{{\"schema\":1,\"updated_at\":\"2026-01-01T00:00:00Z\",\"clients\":[{{\"client\":\"{s}\",\"recommended\":\"{s}\",\"dsh\":[{{\"version\":\"{s}\",\"channel\":\"stable\",\"tested_at\":\"2026-01-01T00:00:00Z\"}}]}}]}}", .{ options.version, version, version });
+    defer alloc.free(json);
+    return matrix.parseOwned(alloc, json, .snapshot, true) orelse error.TestUnexpectedResult;
+}
+
+/// Whether `version` belongs to the current client's local matrix row.
+fn matrixAllowed(version: []const u8) bool {
+    if (std.mem.eql(u8, version, options.dsh_baseline)) return true;
+    if (test_matrix_view) |view| {
+        const row = view.findRow(options.version) orelse return false;
+        return matrix_verify.rowHasVersion(row, version);
+    }
+    var view = matrix.loadLocal(alloc) orelse return false;
+    defer view.deinit();
+    const row = view.findRow(options.version) orelse return false;
+    return matrix_verify.rowHasVersion(row, version);
 }
 
 /// Expose the update controls only once a built-in version is known.
@@ -241,12 +269,12 @@ fn idleText() [:0]const u8 {
     return if (running) i18n._("Checking for updates…") else i18n._("Waiting for built-in dsh to start.");
 }
 
-/// One worker holds the application until npm, preflight and cleanup have stopped.
+/// One worker holds the application until npm and cleanup have stopped.
 fn schedule(force: bool) void {
     const store = config orelse return;
     if (launching or worker != null or current[0] == 0) return;
     stopTimer();
-    const rc = store.readAllowRc();
+    const channel = store.readUpdateChannel();
     const check = force or (running and store.readAutoUpdate());
     const discard = pending != null and eligiblePending() == null;
     if (!discard and (!check or pending != null)) {
@@ -254,7 +282,7 @@ fn schedule(force: bool) void {
         return refresh();
     }
     const work = alloc.create(Work) catch return;
-    work.* = .{ .cancel = gio.Cancellable.new(), .rc = rc, .force = force, .check = check };
+    work.* = .{ .cancel = gio.Cancellable.new(), .channel = channel, .force = force, .check = check };
     worker = work;
     if (gio.Application.getDefault()) |app| app.hold();
     const thread = std.Thread.spawn(.{}, run, .{work}) catch {
@@ -269,8 +297,12 @@ fn schedule(force: bool) void {
 const Work = struct {
     /// Cancellation signal shared with the main loop.
     cancel: *gio.Cancellable,
-    /// Whether release candidates are eligible.
-    rc: bool,
+    /// Update channel string (`"stable"`, `"rc"`, or `"development"`), statically allocated.
+    channel: []const u8,
+    /// Whether the compatibility matrix cache/snapshot is older than 24 hours.
+    matrix_stale: bool = false,
+    /// Whether the running client version is absent from the matrix.
+    unverified_client: bool = false,
     /// A manual retry bypasses the daily check interval.
     force: bool,
     /// Allow a registry check after reconciling the pending slot.
@@ -317,28 +349,61 @@ fn registry() ![:0]const u8 {
     return url;
 }
 
+/// Drops a persisted pending slot that no longer passes matrix or channel policy.
+fn reconcilePending(disk: slots.Store, initial: slots.State, row: ?matrix_verify.ClientRow, channel: []const u8) !slots.State {
+    var state = initial;
+    if (state.trial != null) return state;
+    const id = state.pending orelse return state;
+    const ver = id.version();
+    const allowed = if (row) |r| matrix_verify.rowHasVersion(r, ver) and catalog.channelAllows(channel, ver) else false;
+    if (!allowed) state = try disk.discard(id);
+    return state;
+}
+
 /// Reconcile pending state and stage a verified update when a check is due.
 fn prepare(work: *Work) !void {
+    work.matrix_stale = true;
+    work.unverified_client = false;
     if (work.cancel.isCancelled() != 0) return error.Canceled;
+    _ = matrix.refreshIfStale(alloc);
+    var view_opt = matrix.loadLocal(alloc);
+    defer if (view_opt) |*v| v.deinit();
+    if (view_opt) |*v| work.matrix_stale = !v.fresh;
     const disk = try launch.openStore(work.cancel);
     defer disk.deinit();
     defer disk.cleanup() catch {};
-    var state = try disk.read();
-    if (state.pending) |id| {
-        if (!work.rc and std.mem.indexOfScalar(u8, id.version(), '-') != null) state = try disk.discard(id);
-    }
+    var state = try disk.recover();
+    const row = if (view_opt) |*v| v.findRow(options.version) else null;
+    state = try reconcilePending(disk, state, row, work.channel);
     work.state = state;
-    if (state.pending != null or !work.check) return;
-    if (state.failed) |failed| {
-        if (work.force) work.state = try disk.retry(failed) else work.suppressed = true;
+    if (row == null) {
+        work.unverified_client = true;
+        return;
     }
     const started = glib.getRealTime();
     work.started = started;
     work.cooldown = try disk.due(@divTrunc(started, 1_000_000), work.force);
     if (work.cooldown > 0) return;
+    if (state.failed) |fid| {
+        if (work.force) {
+            state = try disk.retry(fid);
+            work.state = state;
+        }
+    }
+    if (state.pending != null or !work.check) return;
+    const cur_ver = if (state.current) |c| c.version() else options.dsh_baseline;
+    const current_ok = state.current == null or matrix_verify.rowHasVersion(row.?, cur_ver) or std.mem.eql(u8, cur_ver, options.dsh_baseline);
+    const picked = matrix_verify.pickVersion(row.?, work.channel, cur_ver, !current_ok) orelse return;
+    const target: []const u8 = if (std.mem.eql(u8, picked, options.dsh_baseline)) return else picked;
+    if (state.failed) |fid| {
+        if (std.mem.eql(u8, fid.version(), target)) {
+            work.suppressed = true;
+            return;
+        }
+    }
     _ = glib.idleAddOnce(&checking, null);
     const response = try soup.get(alloc, try registry(), .{
-        .timeout_ms = 10000,
+        .timeout_ms = 10_000,
         .max_bytes = catalog.metadata_limit,
         .cancel = work.cancel,
         .accept = "application/vnd.npm.install-v1+json",
@@ -346,35 +411,37 @@ fn prepare(work: *Work) !void {
     });
     defer response.deinit(alloc);
     if (response.status != 200) return error.NetworkFailed;
-    // A different process may have activated a slot while this tab was offline.
-    state = try disk.read();
-    work.state = state;
-    const active = state.current;
-    var paths = try builtin.runtime(alloc);
-    defer paths.deinit(alloc);
-    const version = blk: {
-        const lease = if (active) |id| try disk.use(id) else null;
-        defer if (lease) |lock| lock.deinit();
-        if (active == null and !builtin.isInstalled(alloc)) return error.InvalidPackage;
-        break :blk try launch.selectInstalled(&paths, disk, active);
-    };
-    defer alloc.free(version);
-    const candidate = try catalog.select(alloc, response.body, version, work.rc) orelse return;
+    const candidate = (try catalog.findExact(alloc, response.body, target)) orelse return error.InvalidMetadata;
     defer candidate.deinit(alloc);
     if (work.cancel.isCancelled() != 0) return error.Canceled;
     _ = glib.idleAddOnce(&downloading, null);
     try disk.cleanup();
     if (work.cancel.isCancelled() != 0) return error.Canceled;
+    state = try disk.read();
+    work.state = state;
+    const active = state.current;
+    var paths = try builtin.runtime(alloc);
+    defer paths.deinit(alloc);
     var stage = try disk.stageFrom(candidate.version, active);
     stage.cancel = work.cancel;
     defer stage.deinit();
     try installer.install(alloc, candidate, .{ .node = paths.node, .staging = stage.path(), .usage_fd = stage.lease.fd, .cancellable = work.cancel });
-    try launch.preflight(stage, work.cancel);
     try stage.seal();
     var prefs = try settings.Store.open();
     defer prefs.deinit();
-    if (work.cancel.isCancelled() != 0 or !prefs.updatesSupported() or (!work.force and !prefs.readAutoUpdate()) or prefs.readAllowRc() != work.rc) return error.Canceled;
+    if (!publishAllowed(work, &prefs, candidate.version)) return error.Canceled;
     work.state = try disk.publish(&stage);
+}
+
+/// Re-validates policy and matrix membership right before publishing the stage.
+fn publishAllowed(work: *Work, prefs: *const settings.Store, version: []const u8) bool {
+    if (work.cancel.isCancelled() != 0 or !prefs.updatesSupported()) return false;
+    if (!work.force and !prefs.readAutoUpdate()) return false;
+    if (!std.mem.eql(u8, prefs.readUpdateChannel(), work.channel)) return false;
+    var fresh = matrix.loadLocal(alloc) orelse return false;
+    defer fresh.deinit();
+    const row = fresh.findRow(options.version) orelse return false;
+    return matrix_verify.rowHasVersion(row, version);
 }
 
 /// Recheck the persisted timestamp immediately if the clock moved backwards.
@@ -419,6 +486,8 @@ fn resultText(work: *const Work) [:0]const u8 {
     if (!work.check) return idleText();
     if (work.cooldown > 0 and last_result != null) return last_result.?;
     if (work.suppressed) return i18n._("The update failed. Reverted to the previous version.");
+    if (work.unverified_client) return i18n._("This version of dsh-adw is not listed in the compatibility matrix; automatic dsh updates are paused.");
+    if (work.matrix_stale and (work.cooldown > 0 or work.failure == null)) return i18n._("Compatibility data may be out of date.");
     if (work.cooldown > 0) return i18n._("Already checked in the last 24 hours.");
     return i18n._("No eligible update is available.");
 }
@@ -543,6 +612,7 @@ test "changed waits for a stopped service when automatic updates are enabled" {
         current[0] = 0;
         pending = null;
         status = "";
+        last_result = null;
     }
     try std.testing.expect(prefs.settings.setBoolean(settings.builtin_auto_update, 0) != 0);
     changed();
@@ -551,6 +621,10 @@ test "changed waits for a stopped service when automatic updates are enabled" {
     changed();
     try std.testing.expectEqualStrings("Waiting for built-in dsh to start.", snapshot().status);
     try std.testing.expect(!snapshot().busy);
+    var view = try testMatrixWithVersions("1.2.3");
+    defer view.deinit();
+    test_matrix_view = &view;
+    defer test_matrix_view = null;
     pending = try slots.prepareFixture(fixture.store, "1.2.3");
     changed();
     try std.testing.expectEqualStrings("Ready for the next application start.", snapshot().status);
@@ -560,10 +634,15 @@ test "changed waits for a stopped service when automatic updates are enabled" {
 }
 
 test "activate rejects a replacement with the same version and a stale version with the same serial" {
+    TestRestart.calls = 0;
     const id = slots.Id{ .serial = 17, .text = "1.2.3".* ++ @as([91]u8, @splat(0)) };
     pending = id;
     visible = true;
     restart = &TestRestart.start;
+    var view = try testMatrixWithVersions("1.2.3");
+    defer view.deinit();
+    test_matrix_view = &view;
+    defer test_matrix_view = null;
     defer {
         restart = null;
         visible = false;
@@ -609,7 +688,7 @@ test "same-second cooldown restores the timer without reporting a new check" {
     }
     last_result = failureText(error.CommandFailed);
     const work = try alloc.create(Work);
-    work.* = .{ .cancel = gio.Cancellable.new(), .rc = false, .force = false, .check = true, .cooldown = day };
+    work.* = .{ .cancel = gio.Cancellable.new(), .channel = "rc", .force = false, .check = true, .cooldown = day };
     if (gio.Application.getDefault()) |app| app.hold();
     finish(work);
     try std.testing.expect(timer != 0);

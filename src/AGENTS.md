@@ -45,7 +45,7 @@ src/
 │   ├── session.zig        # table of devices that redeemed a token
 │   └── token.zig          # the rotating share token and its URL
 ├── ui/
-│   ├── chrome.blp         # toolbar view: header bar, tab row, theme/zoom menu
+│   ├── chrome.blp         # toolbar view: header bar, tab row, compatibility banner, theme/zoom menu
 │   ├── header-bar.blp     # header bar: window handle, three slots, window controls
 │   ├── init-page.blp      # connection controls and their independent menu
 │   ├── permission-row.blp # row showing one remembered permission and revoke action
@@ -58,9 +58,12 @@ src/
 ├── update/
 │   ├── catalog.zig        # registry versions and npm lock validation
 │   ├── installer.zig      # isolated npm execution, budgets and cancellation
-│   ├── launch.zig         # authenticated startup, preflight and fallback
+│   ├── launch.zig         # authenticated startup and compatibility-matrix trial/fallback
 │   ├── lease.zig          # advisory locks and descriptors inherited by dsh
-│   ├── manager.zig        # check schedule, activation and preferences observers
+│   ├── manager.zig        # matrix-driven check schedule, activation and preferences observers
+│   ├── matrix.zig         # cached/embedded signed matrix and refresh
+│   ├── matrix_compat.zig  # row lookup and allowed-channel version selection
+│   ├── matrix_verify.zig  # matrix schema, Ed25519 verification and channel helpers
 │   ├── slot_id.zig        # persistent version and installation directory identity
 │   └── slots.zig          # runtime leases, publication and crash recovery
 ├── web/
@@ -96,6 +99,7 @@ src/
 
 - Keep process ownership, subscriptions and update notifications on the GTK main loop. Workers return owned results. A tab can outlive its server, so check its target and generation before reconnecting it.
 - Only the native built-in runtime uses `runtime-updates/`. Preserve the baseline `runtime/` and `dsh-home/` when cleaning candidates. Keep the Flatpak runtime read-only.
+- Automatic built-in dsh updates follow the signed matrix in `data/compact/matrix.json` (client row `dsh[]` and `update-channel` setting); local update checks never run smoke tests. Keep `pub const public_key_b64` in `src/update/matrix_verify.zig` equal to `data/compact/public_key.b64`.
 
 ### 2.2 The share relay
 

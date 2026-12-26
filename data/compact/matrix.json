@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "updated_at": "2026-12-24T00:00:00Z",
+  "clients": [
+    {
+      "client": "0.0.7",
+      "recommended": "0.2.2-rc.5",
+      "dsh": [
+        {
+          "version": "0.2.2-rc.5",
+          "channel": "rc",
+          "tested_at": "2026-12-24T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "client": "0.0.8",
+      "recommended": "0.2.2-rc.5",
+      "dsh": [
+        {
+          "version": "0.2.2-rc.5",
+          "channel": "rc",
+          "tested_at": "2026-12-24T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "client": "0.0.9",
+      "recommended": "0.2.2-rc.5",
+      "dsh": [
+        {
+          "version": "0.2.2-rc.5",
+          "channel": "rc",
+          "tested_at": "2026-12-24T00:00:00Z"
+        }
+      ]
+    }
+  ]
+}

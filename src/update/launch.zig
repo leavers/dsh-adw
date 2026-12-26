@@ -7,6 +7,9 @@ const builtin = @import("../connect/builtin_dsh.zig");
 const user = @import("../connect/user_dsh.zig");
 const probe = @import("../connect/probe.zig");
 const settings = @import("../preferences/settings.zig");
+const matrix = @import("matrix.zig");
+const matrix_verify = @import("matrix_verify.zig");
+const options = @import("build_options");
 const slots = @import("slots.zig");
 const catalog = @import("catalog.zig");
 const alloc = std.heap.page_allocator;
@@ -77,19 +80,12 @@ fn select(paths: *builtin.Runtime, root: []const u8, expected: ?[]const u8) ![:0
     return version;
 }
 
-/// Real launches inherit only the two leases they use. The preflight inherits no user settings.
-fn launcher(home: ?slots.Lease, usage: ?slots.Lease, sandbox: ?[:0]const u8) !*gio.SubprocessLauncher {
+/// Managed launches inherit only the two leases they use.
+fn launcher(home: ?slots.Lease, usage: ?slots.Lease) !*gio.SubprocessLauncher {
     const child = gio.SubprocessLauncher.new(.{ .stdout_pipe = true, .stderr_silence = true });
     errdefer gobject.Object.unref(@ptrCast(@alignCast(child)));
     if (home) |lock| child.takeFd(try lock.childFd(), 3);
     if (usage) |lock| child.takeFd(try lock.childFd(), 4);
-    if (sandbox) |dir| {
-        var empty = [_]?[*:0]u8{null};
-        child.setEnviron(@ptrCast(&empty));
-        child.setCwd(dir);
-        child.setenv("PATH", "/usr/bin:/bin", 1);
-        for ([_][*:0]const u8{ "HOME", "DSH_HOME", "TMPDIR", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR" }) |key| child.setenv(key, dir, 1);
-    }
     return child;
 }
 
@@ -107,29 +103,6 @@ fn verified(paths: builtin.Runtime, child: *gio.SubprocessLauncher, cancel: *gio
     return .{ .server = server, .header = header };
 }
 
-/// Check version and authenticated web startup using throwaway data in the candidate tree.
-pub fn preflight(work: slots.Stage, cancel: *gio.Cancellable) !void {
-    var paths = try builtin.runtime(alloc);
-    defer paths.deinit(alloc);
-    const version = try select(&paths, work.path(), work.id.version());
-    defer alloc.free(version);
-    const temp = try alloc.dupeSentinel(u8, work.cache(), 0);
-    alloc.free(paths.home);
-    paths.home = temp;
-    const child = try launcher(null, work.lease, temp);
-    defer gobject.Object.unref(@ptrCast(@alignCast(child)));
-    const argv = [_]?[*:0]const u8{ paths.node, paths.dsh, "--version", null };
-    {
-        if (cancel.isCancelled() != 0) return error.Canceled;
-        const deadline = glib.getMonotonicTime() + 15_000_000;
-        const process = child.spawnv(@ptrCast(&argv), null) orelse return error.SpawnFailed;
-        defer user.discard(process);
-        try builtin.checkVersion(process, version, .{ .cancel = cancel, .deadline_us = deadline });
-    }
-    const result = try verified(paths, child, cancel);
-    result.deinit();
-}
-
 /// Borrow the live settings backend and process across transaction retries.
 const Trial = struct {
     /// The launch worker owns both the request and its cancellation signal.
@@ -144,7 +117,7 @@ const Trial = struct {
         const request = self.request;
         if (!std.meta.eql(request.candidate orelse return false, id)) return false;
         return self.config.updatesSupported() and (request.explicit or self.config.readAutoUpdate()) and
-            (self.config.readAllowRc() or std.mem.indexOfScalar(u8, id.version(), '-') == null) and request.cancel.isCancelled() == 0;
+            catalog.channelAllows(self.config.readUpdateChannel(), id.version()) and request.cancel.isCancelled() == 0;
     }
 
     /// A policy change takes precedence over a simultaneous child exit.
@@ -186,7 +159,7 @@ fn attempt(store: slots.Store, home: slots.Lease, slot: ?Pinned, request: *Reque
     defer paths.deinit(alloc);
     const version = try selectInstalled(&paths, store, if (slot) |value| value.id else null);
     defer alloc.free(version);
-    const child = try launcher(home, if (slot) |value| value.lease else null, null);
+    const child = try launcher(home, if (slot) |value| value.lease else null);
     defer gobject.Object.unref(@ptrCast(@alignCast(child)));
     const result = try verified(paths, child, request.cancel);
     @memcpy(request.current[0..version.len], version);
@@ -267,7 +240,7 @@ pub fn start(request: *Request, reporter: builtin.Reporter) !Verified {
     if (user.flatpak) {
         const paths = try builtin.runtime(alloc);
         defer paths.deinit(alloc);
-        const child = try launcher(null, null, null);
+        const child = try launcher(null, null);
         defer gobject.Object.unref(@ptrCast(@alignCast(child)));
         return verified(paths, child, request.cancel);
     }
@@ -287,15 +260,46 @@ pub fn start(request: *Request, reporter: builtin.Reporter) !Verified {
 }
 
 /// State is revalidated under each transaction, including after trial authentication.
+/// Reads the configured channel for launch gating (defaults to rc when unavailable).
+fn currentUpdateChannel() []const u8 {
+    var prefs = settings.Store.open() catch return "rc";
+    defer prefs.deinit();
+    return prefs.readUpdateChannel();
+}
+
+/// Reports whether a pending version is allowed for trial by matrix and channel.
+fn pendingCompatible(view: ?*const matrix.Matrix, client_version: []const u8, channel: []const u8, version: []const u8) bool {
+    if (!catalog.channelAllows(channel, version)) return false;
+    const m = view orelse return false;
+    const row = m.findRow(client_version) orelse return false;
+    return matrix_verify.rowHasVersion(row, version);
+}
+
+/// Returns `state.current` only when still compatible; never rewrites state.json.
+fn currentAllowed(view: ?*const matrix.Matrix, client_version: []const u8, id: ?slots.Id) ?slots.Id {
+    const current = id orelse return null;
+    const m = view orelse return current;
+    const row = m.findRow(client_version) orelse return current;
+    const ver = current.version();
+    if (matrix_verify.rowHasVersion(row, ver) or std.mem.eql(u8, ver, options.dsh_baseline)) return current;
+    return null;
+}
+
+/// Starts a pending trial when allowed, else current when allowed, else the bundled baseline.
 fn startManaged(store: slots.Store, home: slots.Lease, request: *Request) !Verified {
     const state = try store.recover();
     request.state = state;
     request.fallback = state.failed != null;
+    var view = matrix.loadLocal(alloc);
+    defer if (view) |*v| v.deinit();
     if (state.pending) |id| {
-        if (try trial(store, home, id, request)) |result| return result;
+        if (pendingCompatible(if (view) |*v| v else null, options.version, currentUpdateChannel(), id.version())) {
+            if (try trial(store, home, id, request)) |result| return result;
+        }
     }
     if (request.cancel.isCancelled() != 0) return error.Canceled;
-    return startCurrent(store, home, state.current, request) catch |err| {
+    const effective_current = currentAllowed(if (view) |*v| v else null, options.version, state.current);
+    return startCurrent(store, home, effective_current, request) catch |err| {
         if (request.fallback) request.previous_error = err;
         return err;
     };
@@ -410,7 +414,7 @@ pub fn testConfig(store: slots.Store) !settings.Store {
 fn changeBeforeUnlock(fd: c_int, process: *gio.Subprocess, config: ?*gio.Settings) void {
     glib.usleep(20_000);
     if (config) |prefs| {
-        std.debug.assert(prefs.setBoolean(settings.builtin_allow_rc, 0) != 0);
+        std.debug.assert(prefs.setString(settings.update_channel, "stable") != 0);
     } else {
         process.forceExit();
         std.debug.assert(process.wait(null, null) != 0);
@@ -418,7 +422,7 @@ fn changeBeforeUnlock(fd: c_int, process: *gio.Subprocess, config: ?*gio.Setting
     std.debug.assert(std.c.flock(fd, std.c.LOCK.UN) == 0);
 }
 
-test "commitTrial rechecks RC policy and verified server exit after waiting for the transaction" {
+test "commitTrial rechecks channel policy and verified server exit after waiting for the transaction" {
     const testing = std.testing;
     var fixture = try slots.TestStore.init();
     defer fixture.deinit();
@@ -435,7 +439,7 @@ test "commitTrial rechecks RC policy and verified server exit after waiting for 
     const guard: Trial = .{ .request = &request, .config = &config, .process = process };
     const fd = store.dir.handle;
     for ([_]bool{ true, false }) |disable_rc| {
-        try testing.expect(config.settings.setBoolean(settings.builtin_allow_rc, 1) != 0);
+        try testing.expect(config.settings.setString(settings.update_channel, "rc") != 0);
         if (user.flatpak) return testing.expect(!guard.allowed(id));
         try testing.expect(guard.allowed(id));
         _ = try store.begin(id);

@@ -179,6 +179,14 @@ template $dsh-adw-chrome: Adw.Bin {
     }
 
     [top]
+    Adw.Banner compat_banner {
+      revealed: bind template.compat-revealed;
+      title: bind template.compat-title;
+      button-label: _("Dismiss");
+      action-name: "win.dismiss-compat";
+    }
+
+    [top]
     Gtk.CenterBox {
       visible: bind template.banner-revealed;
       accessible-role: group;

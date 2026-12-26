@@ -20,6 +20,80 @@ PACKAGE = "@deepseek-ai/dsh"
 UPDATES = Path("data/dsh-adw/runtime-updates")
 
 
+def ed25519_keypair():
+    """Generate an Ed25519 keypair via system libcrypto (no external binary)."""
+    import ctypes
+    import ctypes.util
+
+    lib = ctypes.CDLL(ctypes.util.find_library("crypto") or "libcrypto.so.3")
+    lib.OBJ_txt2nid.argtypes = [ctypes.c_char_p]
+    lib.OBJ_txt2nid.restype = ctypes.c_int
+    lib.EVP_PKEY_CTX_new_id.argtypes = [ctypes.c_int, ctypes.c_void_p]
+    lib.EVP_PKEY_CTX_new_id.restype = ctypes.c_void_p
+    lib.EVP_PKEY_CTX_free.argtypes = [ctypes.c_void_p]
+    lib.EVP_PKEY_keygen_init.argtypes = [ctypes.c_void_p]
+    lib.EVP_PKEY_keygen.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    lib.EVP_PKEY_get_raw_public_key.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.POINTER(ctypes.c_size_t),
+    ]
+    lib.EVP_PKEY_free.argtypes = [ctypes.c_void_p]
+    ctx = lib.EVP_PKEY_CTX_new_id(lib.OBJ_txt2nid(b"ED25519"), None)
+    lib.EVP_PKEY_keygen_init(ctx)
+    pkey = ctypes.c_void_p()
+    try:
+        if lib.EVP_PKEY_keygen(ctx, ctypes.byref(pkey)) != 1:
+            raise RuntimeError("EVP_PKEY_keygen failed")
+        pub = ctypes.create_string_buffer(32)
+        plen = ctypes.c_size_t(32)
+        if lib.EVP_PKEY_get_raw_public_key(pkey, pub, ctypes.byref(plen)) != 1:
+            raise RuntimeError("EVP_PKEY_get_raw_public_key failed")
+        # Keep pkey alive for signing by returning its raw address and a closer.
+        holder = (pkey.value, lib.EVP_PKEY_free)
+        return pub.raw, holder
+    finally:
+        lib.EVP_PKEY_CTX_free(ctx)
+
+
+def ed25519_sign(pkey_ptr: int, message: bytes) -> bytes:
+    """Sign message bytes with an Ed25519 EVP_PKEY pointer via libcrypto."""
+    import ctypes
+    import ctypes.util
+
+    lib = ctypes.CDLL(ctypes.util.find_library("crypto") or "libcrypto.so.3")
+    lib.EVP_MD_CTX_new.restype = ctypes.c_void_p
+    lib.EVP_MD_CTX_free.argtypes = [ctypes.c_void_p]
+    lib.EVP_DigestSignInit.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+    ]
+    lib.EVP_DigestSign.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.POINTER(ctypes.c_size_t),
+        ctypes.c_char_p,
+        ctypes.c_size_t,
+    ]
+    ctx = lib.EVP_MD_CTX_new()
+    try:
+        if (
+            lib.EVP_DigestSignInit(ctx, None, None, None, ctypes.c_void_p(pkey_ptr))
+            != 1
+        ):
+            raise RuntimeError("EVP_DigestSignInit failed")
+        sig = ctypes.create_string_buffer(64)
+        slen = ctypes.c_size_t(64)
+        if lib.EVP_DigestSign(ctx, sig, ctypes.byref(slen), message, len(message)) != 1:
+            raise RuntimeError("EVP_DigestSign failed")
+        return sig.raw
+    finally:
+        lib.EVP_MD_CTX_free(ctx)
+
+
 def distribution(version: str):
     """Give the local registry and the fake npm lock the same exact SHA-512 SRI."""
     digest = b64encode(sha512(version.encode()).digest()).decode()
@@ -73,7 +147,13 @@ class Runtime:
         self.log = home / "launches"
         self.log.touch()
 
-    def configure(self, mode: str, *, auto_update: bool | None = False):
+    def configure(
+        self,
+        mode: str,
+        *,
+        auto_update: bool | None = False,
+        channel: str = "rc",
+    ):
         self.mode = mode
         settings = self.home / "config/glib-2.0/settings/keyfile"
         settings.parent.mkdir(parents=True, exist_ok=True)
@@ -87,6 +167,7 @@ class Runtime:
             f"default-mode='{mode}'\n"
             f"user-dsh-path='{self.dsh}'\n"
             "manual-url='http://127.0.0.1:3080/'\n"
+            f"update-channel='{channel}'\n"
             f"{update}"
         )
 
@@ -254,28 +335,22 @@ def npm(home: Path):
         raise RuntimeError("Unexpected npm invocation")
 
 
-def configure_web(home: Path, entry: Path, version: str) -> bool:
-    """Apply the failure requested for this launch and identify preflight runs."""
-    preflight = entry.is_relative_to(home / UPDATES / ".staging")
-    record(home, "preflight" if preflight else "web", version)
-    if preflight and (home / "stall-preflight").exists():
-        signal.alarm(35)
-        signal.pause()
+def configure_web(home: Path, entry: Path, version: str) -> None:
+    """Record the launch and apply the failure requested for this run."""
+    record(home, "web", version)
     candidate = entry.is_relative_to(home / UPDATES)
     if not candidate and (home / "fail-baseline").exists():
         sys.exit(1)
     Handler.token_only = candidate and (home / "token-only").exists()
-    if candidate and not preflight:
+    if candidate:
         Handler.reject = (home / "reject-trial").exists()
-    return preflight
 
 
 def run():
-    """npm and preflight replace HOME, so locate controls via the copied script."""
+    """npm replaces HOME, so locate controls via the copied script."""
     script = Path(__file__).resolve()
     node = script.name == "node"
     home = script.parents[3] if node else script.parent
-    preflight = False
     if not (home / "launches").is_file():
         raise RuntimeError("Expected isolated runtime fixture")
     if node:
@@ -290,25 +365,23 @@ def run():
             return
         if sys.argv[2:5] != ["web", "--no-open", "--port"]:
             raise RuntimeError("Unexpected dsh invocation")
-        preflight = configure_web(home, entry, version)
+        configure_web(home, entry, version)
     port = int(sys.argv[sys.argv.index("--port") + 1])
     data = Path(os.environ.get("DSH_HOME", home / ".dsh")).resolve()
-    if not preflight:
-        if not data.is_relative_to(home):
-            raise RuntimeError("Expected isolated dsh data")
-        (data / ".credentials.yaml").write_text(
-            "records:\n  client-connection/browser-session:\n    payload:\n"
-            f"      secret: {'A' * 43}\n"
-        )
+    if not data.is_relative_to(home):
+        raise RuntimeError("Expected isolated dsh data")
+    (data / ".credentials.yaml").write_text(
+        "records:\n  client-connection/browser-session:\n    payload:\n"
+        f"      secret: {'A' * 43}\n"
+    )
     signal.signal(signal.SIGUSR1, lambda *_: sys.exit(0))
     Handler.home = home
     Handler.instance = Launch(os.getpid(), port)
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
         with (home / "launches").open("a") as log:
             log.write(f"{Handler.instance.pid} {port}\n")
-        if not preflight:
-            while (home / "hold-launch").exists():
-                time.sleep(0.02)
+        while (home / "hold-launch").exists():
+            time.sleep(0.02)
         print(f"dsh web: http://127.0.0.1:{port}/?token=fixture", flush=True)
         server.serve_forever()
 

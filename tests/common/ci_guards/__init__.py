@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import TypeVar
 
 DEFAULT_DURATION_LIMIT = 60.0
-SKIP_ATTR = "__dsh_skip_in_ci__"
+CI_CONFIG_ATTR = "__dsh_ci_config__"
 DURATION_ATTR = "__dsh_duration_limit__"
 
 F = TypeVar("F")
@@ -27,20 +27,53 @@ def current_ci_job(environ: Mapping[str, str] = os.environ) -> str | None:
     return raw.strip() or None
 
 
-def skip_reason_for(
-    jobs: tuple[str, ...],
-    reason: str,
-    environ: Mapping[str, str] = os.environ,
+def _normalize_jobs(jobs: Sequence[str] | None, label: str) -> tuple[str, ...]:
+    """Validate and normalize a non-empty sequence of GITHUB_JOB ids."""
+    if jobs is None:
+        return ()
+    if isinstance(jobs, (str, bytes)) or not isinstance(jobs, Sequence) or not jobs:
+        raise ValueError(f"ci_config {label} must be a non-empty sequence of strings.")
+    normalized: list[str] = []
+    for job in jobs:
+        if not isinstance(job, str) or not job.strip():
+            raise ValueError(f"ci_config {label} entries must be non-empty strings.")
+        normalized.append(job.strip())
+    return tuple(normalized)
+
+
+def _entry_skip_reason(
+    entry: tuple[tuple[str, ...], tuple[str, ...], str],
+    environ: Mapping[str, str],
 ) -> str | None:
-    """Return the skip message when `jobs` matches the current GitHub CI job."""
-    if not is_github_ci(environ):
-        return None
-    if not jobs:
-        return reason or "skipped in GitHub CI"
+    """Return the skip message when a single ci_config rule matches this GHA job."""
+    includes, excludes, reason = entry
     job = current_ci_job(environ)
-    if job in jobs:
-        return reason or f"skipped in GitHub CI job {job}"
+    if excludes and job is not None and job in excludes:
+        return reason or f"excluded in GitHub CI job {job}"
+    if includes and (job is None or job not in includes):
+        return reason or f"runs only in GitHub CI jobs: {', '.join(includes)}"
     return None
+
+
+def ci_config(
+    *,
+    includes: Sequence[str] | None = None,
+    excludes: Sequence[str] | None = None,
+    reason: str = "",
+) -> Callable[[F], F]:
+    """Filter execution by `GITHUB_JOB` in GitHub Actions only (never skips locally)."""
+    inc = _normalize_jobs(includes, "includes")
+    exc = _normalize_jobs(excludes, "excludes")
+    if not isinstance(reason, str):
+        raise ValueError("ci_config reason must be a string.")
+
+    def decorate(target: F) -> F:
+        """Attach one ci_config rule to `target` without dropping stacked rules."""
+        existing = getattr(target, "__dict__", {}).get(CI_CONFIG_ATTR, ())
+        setattr(target, CI_CONFIG_ATTR, (*existing, (inc, exc, reason)))
+        return target
+
+    return decorate
 
 
 def interactive_demo_enabled(environ: Mapping[str, str] = os.environ) -> bool:
@@ -72,31 +105,6 @@ def duration_failure_message(elapsed: float, limit: float) -> str:
     )
 
 
-def _validate_jobs(jobs: tuple[object, ...]) -> tuple[str, ...]:
-    """Validate and normalize the job names passed to `@skip_in_ci`."""
-    normalized: list[str] = []
-    for job in jobs:
-        if not isinstance(job, str) or not job.strip():
-            raise ValueError("@skip_in_ci jobs must be non-empty strings.")
-        normalized.append(job.strip())
-    return tuple(normalized)
-
-
-def skip_in_ci(*jobs: str, reason: str = "") -> Callable[[F], F]:
-    """Skip a test or test class in GitHub CI, optionally only for given jobs."""
-    normalized = _validate_jobs(jobs)
-    if not isinstance(reason, str):
-        raise ValueError("@skip_in_ci reason must be a string.")
-
-    def decorate(target: F) -> F:
-        """Attach one skip rule to `target` without dropping stacked rules."""
-        existing = getattr(target, "__dict__", {}).get(SKIP_ATTR, ())
-        setattr(target, SKIP_ATTR, (*existing, (normalized, reason)))
-        return target
-
-    return decorate
-
-
 def duration_limit(seconds: float) -> Callable[[F], F]:
     """Override the default duration limit for one test or test class."""
     if (
@@ -116,14 +124,14 @@ def duration_limit(seconds: float) -> Callable[[F], F]:
     return decorate
 
 
-def skip_entries_for(function: object | None, cls: type | None = None) -> list:
-    """Collect stacked skip rules: function first, then class MRO."""
+def _entries_for(function: object | None, cls: type | None) -> list:
+    """Collect stacked ci_config rules: function first, then class MRO."""
     entries: list = []
     if function is not None:
-        entries.extend(getattr(function, "__dict__", {}).get(SKIP_ATTR, ()))
+        entries.extend(getattr(function, "__dict__", {}).get(CI_CONFIG_ATTR, ()))
     if cls is not None:
         for base in cls.__mro__:
-            entries.extend(base.__dict__.get(SKIP_ATTR, ()))
+            entries.extend(base.__dict__.get(CI_CONFIG_ATTR, ()))
     return entries
 
 
@@ -132,9 +140,16 @@ def resolve_skip_reason(
     cls: type | None = None,
     environ: Mapping[str, str] = os.environ,
 ) -> str | None:
-    """Return the first matching skip reason for a test target."""
-    for jobs, reason in skip_entries_for(function, cls):
-        hit = skip_reason_for(jobs, reason, environ)
+    """Return the first matching `ci_config` skip reason in GitHub CI only."""
+    if not is_github_ci(environ):
+        return None
+    entries = _entries_for(function, cls)
+    job = current_ci_job(environ)
+    for _, excludes, reason in entries:
+        if excludes and job is not None and job in excludes:
+            return reason or f"excluded in GitHub CI job {job}"
+    for entry in entries:
+        hit = _entry_skip_reason(entry, environ)
         if hit is not None:
             return hit
     return None

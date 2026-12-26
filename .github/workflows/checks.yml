@@ -110,6 +110,8 @@ jobs:
 
       - run: sh scripts/ci/ci-setup.sh static
       - run: just check::static
+      - name: Verify compatibility matrix
+        run: python3 scripts/ci/compat_matrix.py verify-matrix
 
   health:
     name: Code health

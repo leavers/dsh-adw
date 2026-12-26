@@ -116,7 +116,12 @@ def _run_ci(argv: list[str]) -> int:
     targets = (
         []
         if explicit_targets
-        else ["tests/ci", "--ignore=tests/ci/package", "--ignore=tests/ci/flatpak"]
+        else [
+            "tests/ci",
+            "--ignore=tests/ci/package",
+            "--ignore=tests/ci/flatpak",
+            "--ignore=tests/ci/matrix",
+        ]
     )
     parallel: list[str] = []
     if not _has_xdist_flag(forwarded) and (
@@ -165,6 +170,28 @@ _HANDLERS = {
             "Optional pytest flags (`--sandbox bwrap` to run locally, `--show` to watch, "
             "`--narrate` with `--show` for captions, `--step` for terminal stepping, `-k` to filter)."
         ),
+    ),
+    "matrix": passthrough_recipe(
+        RecipeHelp(
+            "test",
+            "matrix",
+            "Run dsh compatibility matrix integration tests.",
+            examples=(
+                "just test::matrix",
+                "just test::matrix --sandbox direct",
+            ),
+        ),
+        [
+            "uv",
+            "run",
+            "--locked",
+            "pytest",
+            "tests/ci/matrix/test_matrix_compat.py",
+            "--sandbox",
+            "direct",
+        ],
+        arg_name="PYTEST_ARGS",
+        arg_help="Optional pytest flags.",
     ),
     "flatpak-smoke": passthrough_recipe(
         RecipeHelp(

@@ -7,12 +7,12 @@ Modular `just` definitions (`*.just`), the unified `just` `uv` Python helper pro
 ## 2. Layout
 
 - `pyproject.toml`, `uv.lock`, `.python-version`: the `dsh-just` `uv` project (`requires-python = ">=3.15"`, zero third-party runtime dependencies; `ruff` and `ty` in `dev`).
-- `src/just/`: Python helper package backing `app`, `check`, `format`, `i18n`, and `test`.
+- `src/just/`: Python helper package backing `app`, `check`, `format`, `i18n`, and `test`, plus shared matrix runtime tests (`common/matrix_test.py`, called by `scripts/ci/compat_matrix.py`).
   - `common/`: shared `argparse` builders, command runners (`cli.py`), and the formatter registry (`formatters.py`) shared by `format` and `check::format`.
   - `flatpak_session.sh`: private headless GNOME Shell session runner invoked by `just test::flatpak-smoke`.
   - `manual_session.sh`: container-side POSIX `sh` payload mounted by `just app::run --target ubuntu|fedora` inside minimal containers that lack Python and `uv`.
 - `package/`: pure POSIX `sh` scripts (`build.sh`, `check.sh`, `smoke.sh`) kept free of Python/`uv` for `scripts/ci/fedora.Dockerfile` and `.github/workflows/release.yml`.
-- `*.just` modules call `uv run --locked --project scripts/just -m just <module> <recipe>` except for `package` (POSIX scripts) and `worktree` (`uv run --locked worktree-helper` from the root project).
+- `*.just` modules call `uv run --locked --project scripts/just -m just <module> <recipe>` except for `package` (POSIX scripts), `worktree` (`uv run --locked worktree-helper` from the root project), and `release` (`release.just` calls `python3 scripts/ci/compat_matrix.py bump`).
 
 ## 3. Conventions
 

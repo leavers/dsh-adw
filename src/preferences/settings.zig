@@ -28,8 +28,8 @@ pub const mono_font = "monospace-font";
 const font_keys = [_][:0]const u8{ custom_fonts, serif_font, sans_font, mono_font };
 
 pub const builtin_auto_update = "builtin-auto-update";
-pub const builtin_allow_rc = "builtin-allow-rc";
-const update_keys = [_][:0]const u8{ builtin_auto_update, builtin_allow_rc };
+pub const update_channel = "update-channel";
+const update_keys = [_][:0]const u8{ builtin_auto_update, update_channel };
 
 /// Every key the schema must carry; an installed copy can be older than the app.
 const required_keys = [_][:0]const u8{
@@ -311,9 +311,15 @@ pub const Store = struct {
         return self.updatesSupported() and gio.Settings.getBoolean(self.settings, builtin_auto_update) != 0;
     }
 
-    /// Whether built-in dsh updates may include release candidates.
-    pub fn readAllowRc(self: *const Store) bool {
-        return self.updatesSupported() and gio.Settings.getBoolean(self.settings, builtin_allow_rc) != 0;
+    /// Returns the update channel: "stable", "rc", or "development".
+    pub fn readUpdateChannel(self: *const Store) [:0]const u8 {
+        if (!self.updatesSupported()) return "rc";
+        const value = gio.Settings.getString(self.settings, update_channel);
+        defer glib.free(value);
+        const text = std.mem.span(value);
+        if (std.mem.eql(u8, text, "stable")) return "stable";
+        if (std.mem.eql(u8, text, "development")) return "development";
+        return "rc";
     }
 
     /// Returns whether the tray icon is enabled, storing `false` when absent.
@@ -401,9 +407,11 @@ test "Store persists dsh paths and built-in update preferences" {
 
     try std.testing.expectEqual(!build_options.flatpak, store.updatesSupported());
     try std.testing.expectEqual(!build_options.flatpak, store.readAutoUpdate());
-    try std.testing.expect(!store.readAllowRc());
+    try std.testing.expectEqualStrings("rc", store.readUpdateChannel());
     try std.testing.expect(gio.Settings.setBoolean(store.settings, "builtin-auto-update", 0) != 0);
-    try std.testing.expect(gio.Settings.setBoolean(store.settings, "builtin-allow-rc", 1) != 0);
+    try std.testing.expect(gio.Settings.setString(store.settings, update_channel, "stable") != 0);
+    try std.testing.expectEqualStrings("stable", store.readUpdateChannel());
+    try std.testing.expect(gio.Settings.setString(store.settings, update_channel, "development") != 0);
 
     try std.testing.expect(store.user_dsh_path_available);
     try std.testing.expect(store.detected_dsh_path_available);
@@ -420,7 +428,11 @@ test "Store persists dsh paths and built-in update preferences" {
     defer reloaded.deinit();
 
     try std.testing.expect(!reloaded.readAutoUpdate());
-    try std.testing.expectEqual(!build_options.flatpak, reloaded.readAllowRc());
+    if (build_options.flatpak) {
+        try std.testing.expectEqualStrings("rc", reloaded.readUpdateChannel());
+    } else {
+        try std.testing.expectEqualStrings("development", reloaded.readUpdateChannel());
+    }
 
     const user_path = reloaded.readUserDshPath();
     defer std.heap.page_allocator.free(user_path);
@@ -475,6 +487,7 @@ test "Store keeps fonts available when the schema lacks an update key" {
     defer store.deinit();
     try std.testing.expect(!store.updatesSupported());
     try std.testing.expect(!store.readAutoUpdate());
-    try std.testing.expect(!store.readAllowRc());
+    try std.testing.expect(!store.updates_available);
+    try std.testing.expectEqualStrings("rc", store.readUpdateChannel());
     try std.testing.expect(store.fonts_available);
 }

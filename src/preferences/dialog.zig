@@ -66,6 +66,8 @@ pub const PreferencesDialog = extern struct {
         syncing: bool = true,
         /// Guard preventing duplicate `disposeTemplate` cleanup.
         disposed: bool = false,
+        /// Whether `update_channel` selection is being synced from GSettings.
+        syncing_channel: bool = false,
 
         /// Byte offset populated by GObject for private instance data lookup.
         pub var offset: c_int = 0;
@@ -85,9 +87,10 @@ pub const PreferencesDialog = extern struct {
         inline for (.{ "custom_fonts", "serif_font", "sans_font", "mono_font", "hide_header", "system_tray", "background_portal", "startup", "manual_url", "user_dsh_row", "sandbox_hint" }) |name| {
             class.bindTemplateChild(name);
         }
-        inline for (.{ "builtin_updates", "auto_update", "allow_rc", "current_version", "update_status", "retry_update", "pending_version", "activate_update" }) |name| {
+        inline for (.{ "builtin_updates", "auto_update", "update_channel", "current_version", "update_status", "retry_update", "pending_version", "activate_update" }) |name| {
             class.bindTemplateChild(name);
         }
+        class.bindTemplateCallback("on_update_channel_changed", &onUpdateChannelChanged);
         class.bindTemplateCallback("on_retry_update", &onRetryUpdate);
         class.bindTemplateCallback("on_activate_update", &onActivateUpdate);
         class.bindTemplateCallback("on_mode_toggled", &onModeToggled);
@@ -178,9 +181,18 @@ pub const PreferencesDialog = extern struct {
     /// Watch the manager even when the built-in service is currently inactive.
     fn bindUpdates(self: *Self, store: *const settings.Store) void {
         const auto_update = C.templateChild(self, "auto_update", adw.SwitchRow);
-        const allow_rc = C.templateChild(self, "allow_rc", adw.SwitchRow);
+        const row = C.templateChild(self, "update_channel", adw.ComboRow);
         gio.Settings.bind(store.settings, settings.builtin_auto_update, gobject.ext.as(gobject.Object, auto_update), "active", .{});
-        gio.Settings.bind(store.settings, settings.builtin_allow_rc, gobject.ext.as(gobject.Object, allow_rc), "active", .{});
+        const model = gtk.StringList.new(null);
+        defer gobject.Object.unref(@ptrCast(@alignCast(model)));
+        for ([_][:0]const u8{ i18n._("Stable"), i18n._("Release candidate (RC)"), i18n._("Development") }) |label| {
+            gtk.StringList.append(model, label);
+        }
+        private(self).syncing_channel = true;
+        adw.ComboRow.setModel(row, gobject.ext.as(gio.ListModel, model));
+        private(self).syncing_channel = false;
+        syncChannel(self);
+        _ = gobject.signalConnectObject(@ptrCast(@alignCast(store.settings)), "changed::" ++ settings.update_channel, @ptrCast(&onChannelSettingsChanged), C.as(self, gobject.Object), .{});
         updates.subscribe(self, &onUpdatesChanged);
         onUpdatesChanged(self);
     }
@@ -206,6 +218,32 @@ pub const PreferencesDialog = extern struct {
         const activate = C.templateChild(self, "activate_update", gtk.Button);
         gtk.Button.setLabel(activate, if (state.running) i18n._("Restart Now") else i18n._("Start New Version Now"));
         gtk.Widget.setSensitive(gobject.ext.as(gtk.Widget, activate), @intFromBool(!state.busy));
+    }
+
+    /// Points the channel chooser at the persisted GSettings value.
+    fn syncChannel(self: *Self) void {
+        const data = private(self);
+        if (data.store == null) return;
+        const channel = data.store.?.readUpdateChannel();
+        const index: u32 = if (std.mem.eql(u8, channel, "stable")) 0 else if (std.mem.eql(u8, channel, "development")) 2 else 1;
+        data.syncing_channel = true;
+        adw.ComboRow.setSelected(C.templateChild(self, "update_channel", adw.ComboRow), index);
+        data.syncing_channel = false;
+    }
+
+    /// Refreshes the chooser when another window changes the GSettings key.
+    fn onChannelSettingsChanged(_: *gio.Settings, _: [*:0]const u8, self: *Self) callconv(.c) void {
+        self.syncChannel();
+    }
+
+    /// Persists the user's channel selection or restores it on failure.
+    fn onUpdateChannelChanged(row: *adw.ComboRow, _: *gobject.ParamSpec, self: *Self) callconv(.c) void {
+        const data = private(self);
+        if (data.syncing_channel or data.store == null) return;
+        const values = [_][*:0]const u8{ "stable", "rc", "development" };
+        const selected = adw.ComboRow.getSelected(row);
+        if (selected >= values.len) return;
+        if (gio.Settings.setString(data.store.?.settings, settings.update_channel, values[selected]) == 0) self.syncChannel();
     }
 
     /// Request a check outside the automatic schedule.

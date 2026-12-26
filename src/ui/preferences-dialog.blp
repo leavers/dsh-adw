@@ -180,9 +180,10 @@ template $dsh-adw-preferences-dialog: Adw.Dialog {
           );
         }
 
-        Adw.SwitchRow allow_rc {
-          title: _("Include Release Candidates");
-          subtitle: _("Release candidates may be less stable.");
+        Adw.ComboRow update_channel {
+          title: _("Update channel");
+          subtitle: _("Choose which built-in dsh releases are installed.");
+          notify::selected => $on_update_channel_changed();
         }
 
         Adw.ActionRow current_version {

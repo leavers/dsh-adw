@@ -2,6 +2,7 @@
 //! result to the GTK main loop. The requesting widget is ref-held until the
 //! result arrives, so the callback always sees valid, undisposed state.
 const std = @import("std");
+const adw = @import("adw");
 const glib = @import("glib");
 const gio = @import("gio");
 const launch = @import("../update/launch.zig");
@@ -12,6 +13,13 @@ const gtk = @import("gtk");
 const builtin_dsh = @import("builtin_dsh.zig");
 const coordinator = @import("coordinator.zig");
 const user_dsh = @import("user_dsh.zig");
+const cookie = @import("cookie.zig");
+const dsh_path = @import("dsh_path.zig");
+const probe = @import("probe.zig");
+const catalog = @import("../update/catalog.zig");
+const matrix = @import("../update/matrix.zig");
+const i18n = @import("../i18n.zig");
+const options = @import("build_options");
 
 const allocator = std.heap.page_allocator;
 
@@ -38,6 +46,10 @@ pub const Outcome = union(enum) {
     link: coordinator.Link,
     /// Connection failure reason.
     failed: coordinator.Failure,
+    /// User-installed dsh version is not in the local compatibility matrix row.
+    user_incompatible: [:0]u8,
+    /// User dismissed the incompatibility prompt or it was superseded.
+    canceled: void,
 };
 
 /// Receives the outcome on the main loop. The outcome is valid only for the
@@ -63,6 +75,10 @@ const Work = struct {
     cancel: *gio.Cancellable,
     /// Outcome produced by the worker thread before main-loop delivery.
     outcome: ?Outcome = null,
+    /// Whether this request came from an interactive user click.
+    interactive: bool = false,
+    /// Set after the user confirmed an unverified Default dsh version once.
+    confirmed_incompatible: bool = false,
     /// Coordinator epoch at submission, invalidated when the servers stop.
     epoch: u64,
     /// Update manager request for a new built-in launch.
@@ -91,6 +107,8 @@ const Report = struct {
 
 var user_work: ?*Work = null;
 var builtin_work: ?*Work = null;
+/// True while a Default dsh incompatibility modal dialog is on screen.
+var default_prompt_open = false;
 var lifetime: ?*gio.Cancellable = null;
 var stopped = false;
 
@@ -260,14 +278,29 @@ fn releaseReverify(work: *ReverifyWork) void {
     allocator.destroy(work);
 }
 
-/// Takes ownership of `request`; startup failures are reported synchronously.
-pub fn start(
+/// Options for one connection job; `widget` is ref-held until delivery.
+pub const StartOpts = struct {
+    /// Widget whose lifetime bounds the job.
     widget: *gtk.Widget,
+    /// Caller-owned opaque context forwarded to callbacks.
     context: ?*anyopaque,
+    /// Connection target and parameters.
     request: Request,
+    /// Completion callback on the GTK main loop.
     callback: Callback,
-    progress: ?ProgressCallback,
-) void {
+    /// Optional install progress callback.
+    progress: ?ProgressCallback = null,
+    /// True only for direct user-triggered Default dsh requests.
+    interactive: bool = false,
+};
+
+/// Takes ownership of `opts.request`; startup failures are reported synchronously.
+pub fn start(opts: StartOpts) void {
+    const widget = opts.widget;
+    const context = opts.context;
+    const request = opts.request;
+    const callback = opts.callback;
+    const progress = opts.progress;
     const cancel = acquireCancellation() orelse {
         freeRequest(request);
         if (request == .reconnect) callback(context, &.{ .failed = error.Offline });
@@ -286,6 +319,7 @@ pub fn start(
         .callback = callback,
         .progress = progress,
         .request = request,
+        .interactive = opts.interactive,
         .epoch = coordinator.epoch,
         .binding_limit = watch.bindingLimit(),
     };
@@ -328,8 +362,74 @@ fn join(first: *Work, work: *Work) void {
     first.next = work;
 }
 
+/// Finds an unverified Default dsh version, or returns null to allow silently.
+fn detectDefaultIncompatible(work: *Work) ?[:0]u8 {
+    const deadline_us = glib.getMonotonicTime() + 3 * std.time.us_per_s;
+    const version = defaultDshVersion(work, deadline_us) orelse return null;
+    if (!catalog.validVersion(version)) {
+        allocator.free(version);
+        return null;
+    }
+    var view = matrix.loadLocal(allocator) orelse {
+        allocator.free(version);
+        return null;
+    };
+    defer view.deinit();
+    if (matrix.isAllowed(&view, options.version, version)) {
+        allocator.free(version);
+        return null;
+    }
+    return version;
+}
+
+/// Resolves the Default dsh version from local package.json or running instance HTTP.
+fn defaultDshVersion(work: *Work, deadline_us: i64) ?[:0]u8 {
+    if (localDefaultDshVersion()) |version| return version;
+    return httpDefaultDshVersion(work, deadline_us);
+}
+
+/// Walks up from the configured/discovered `dsh` binary to its package.json.
+fn localDefaultDshVersion() ?[:0]u8 {
+    var holder = coordinator.DshPathStore{};
+    defer holder.deinit();
+    const cmd = dsh_path.findCommand(allocator, holder.pathStore()) catch null orelse return null;
+    defer allocator.free(cmd);
+    var threaded: std.Io.Threaded = .init_single_threaded;
+    defer threaded.deinit();
+    const real = std.Io.Dir.cwd().realPathFileAlloc(threaded.io(), cmd, allocator) catch return probe.packageDshVersion(allocator, std.fs.path.dirname(cmd) orelse cmd);
+    defer allocator.free(real);
+    return probe.packageDshVersion(allocator, std.fs.path.dirname(real) orelse real);
+}
+
+/// Fetches `__DSH_BOOT__.release.version` from the running Default dsh web with a minted cookie.
+fn httpDefaultDshVersion(work: *Work, deadline_us: i64) ?[:0]u8 {
+    const inst_val = user_dsh.findInstance(allocator, work.cancel) catch null orelse return null;
+    var inst = inst_val;
+    defer inst.deinit(allocator);
+    const path = user_dsh.credentialsPath(allocator) catch return null;
+    defer allocator.free(path);
+    var contents: [*]u8 = undefined;
+    var length: usize = 0;
+    if (glib.fileGetContents(path, &contents, &length, null) == 0) return null;
+    defer glib.free(contents);
+    const authority = std.fmt.allocPrintSentinel(allocator, "127.0.0.1:{d}", .{user_dsh.portOf(inst.url)}, 0) catch return null;
+    defer allocator.free(authority);
+    const minted = cookie.mint(allocator, contents[0..length], authority, @divTrunc(glib.getRealTime(), 1000)) catch return null;
+    defer minted.deinit(allocator);
+    const header = std.fmt.allocPrintSentinel(allocator, "{s}={s}", .{ minted.name, minted.value }, 0) catch return null;
+    defer allocator.free(header);
+    return probe.fetchBootVersion(allocator, inst.url, header, .{ .cancel = work.cancel, .deadline_us = deadline_us });
+}
+
 /// Performs the request and hands the outcome to the main loop.
 fn run(work: *Work) void {
+    if (work.request == .user and work.interactive and !work.confirmed_incompatible and work.cancel.isCancelled() == 0) {
+        if (detectDefaultIncompatible(work)) |version| {
+            work.outcome = .{ .user_incompatible = version };
+            _ = glib.idleAddOnce(&deliver, work);
+            return;
+        }
+    }
     work.outcome = wrap(resolve(work));
     // Progress idles are queued before this one, and GLib dispatches equal
     // priority sources in order, so the page is still alive for each report.
@@ -422,14 +522,25 @@ fn clearFlight(work: *Work) void {
 fn deliver(data: ?*anyopaque) callconv(.c) void {
     const work: *Work = @ptrCast(@alignCast(data.?));
     clearFlight(work);
-    const outcome = &work.outcome.?;
-    if (outcome.* == .link) {
-        adoptCurrent(&outcome.link, work.epoch) catch |err| {
-            outcome.* = .{ .failed = err };
+    const outcome = work.outcome orelse Outcome{ .canceled = {} };
+    work.outcome = null;
+    if (outcome == .user_incompatible and !work.confirmed_incompatible and work.request == .user and work.interactive) {
+        presentDefaultDialog(work, outcome.user_incompatible);
+        return;
+    }
+    deliverFinish(work, outcome);
+}
+
+/// Adopts any link and delivers one final outcome to all waiting callers.
+fn deliverFinish(work: *Work, outcome: Outcome) void {
+    var result = outcome;
+    if (result == .link) {
+        adoptCurrent(&result.link, work.epoch) catch |err| {
+            result = .{ .failed = err };
         };
     }
-    if (work.managed) |request| updates.endLaunch(request, outcome.* == .link);
-    const shared = outcome.*;
+    if (work.managed) |request| updates.endLaunch(request, result == .link);
+    const shared = result;
     defer if (shared == .link) shared.link.deinit();
     if (shared == .failed and shared.failed == error.NotDshWeb and !stopped and work.epoch == coordinator.epoch) {
         revokeRejected(work);
@@ -442,6 +553,87 @@ fn deliver(data: ?*anyopaque) callconv(.c) void {
         } else if (waiting.request == .reconnect) waiting.callback(waiting.context, &.{ .failed = error.Offline });
         release(waiting);
     }
+}
+
+/// Presents the modal Default dsh warning, or finishes canceled when superseded.
+fn presentDefaultDialog(work: *Work, version: [:0]u8) void {
+    if (default_prompt_open or work.cancel.isCancelled() != 0) {
+        allocator.free(version);
+        deliverFinish(work, .{ .canceled = {} });
+        return;
+    }
+    if (gtk.Widget.getRoot(work.widget) == null) {
+        allocator.free(version);
+        deliverFinish(work, .{ .canceled = {} });
+        return;
+    }
+    const body = std.fmt.allocPrintSentinel(
+        allocator,
+        "{s}: {s}",
+        .{ i18n._("This dsh version is not verified with this app version and may be incompatible"), version },
+        0,
+    ) catch {
+        allocator.free(version);
+        deliverFinish(work, .{ .canceled = {} });
+        return;
+    };
+    default_prompt_open = true;
+    showDialog(work, version, work.widget, body) catch {
+        default_prompt_open = false;
+        allocator.free(body);
+        allocator.free(version);
+        deliverFinish(work, .{ .canceled = {} });
+    };
+}
+
+/// Box keeping the worker pointer and owned strings alive across async choose.
+const PromptCtx = struct {
+    /// Job paused while the dialog is open.
+    work: *Work,
+    /// Owned incompatible version string, freed exactly once.
+    version: [:0]u8,
+};
+
+/// Creates the Adw.AlertDialog and starts async response handling.
+fn showDialog(work: *Work, version: [:0]u8, parent: *gtk.Widget, body: [:0]u8) !void {
+    const ctx = try allocator.create(PromptCtx);
+    ctx.* = .{ .work = work, .version = version };
+    const dialog = adw.AlertDialog.new(i18n._("Unverified dsh version"), body.ptr);
+    allocator.free(body);
+    adw.AlertDialog.addResponse(dialog, "cancel", i18n._("_Cancel"));
+    adw.AlertDialog.addResponse(dialog, "continue", i18n._("_Continue"));
+    adw.AlertDialog.setResponseAppearance(dialog, "continue", .suggested);
+    adw.AlertDialog.setDefaultResponse(dialog, "cancel");
+    adw.AlertDialog.setCloseResponse(dialog, "cancel");
+    adw.AlertDialog.choose(dialog, parent, null, &onDefaultDialogResponse, ctx);
+}
+
+/// Handles the modal choice: Continue resumes the same work once; Cancel finishes.
+fn onDefaultDialogResponse(object: ?*gobject.Object, result: *gio.AsyncResult, user_data: ?*anyopaque) callconv(.c) void {
+    const ctx: *PromptCtx = @ptrCast(@alignCast(user_data.?));
+    defer {
+        default_prompt_open = false;
+        allocator.destroy(ctx);
+    }
+    const work = ctx.work;
+    const version = ctx.version;
+    var go_continue = false;
+    if (object) |obj| {
+        if (gobject.ext.cast(adw.AlertDialog, obj)) |dialog| {
+            go_continue = std.mem.eql(u8, std.mem.span(adw.AlertDialog.chooseFinish(dialog, result)), "continue");
+        }
+    }
+    allocator.free(version);
+    if (!go_continue or work.cancel.isCancelled() != 0) {
+        deliverFinish(work, .{ .canceled = {} });
+        return;
+    }
+    work.confirmed_incompatible = true;
+    const thread = std.Thread.spawn(.{}, run, .{work}) catch {
+        deliverFinish(work, .{ .failed = error.SpawnFailed });
+        return;
+    };
+    thread.detach();
 }
 
 /// Revoke the actual endpoint checked, which may differ from the requesting tab.
@@ -463,6 +655,9 @@ fn discarded(_: ?*gobject.Object, result: *gio.AsyncResult, data: ?*anyopaque) c
 
 /// Frees the work item, its URL copy, and the widget reference.
 fn release(work: *Work) void {
+    if (work.outcome) |o| {
+        if (o == .user_incompatible) allocator.free(o.user_incompatible);
+    }
     work.cancel.unref();
     if (work.rejected) |uri| allocator.free(uri);
     if (work.reuse) |target| target.deinit();

@@ -12,6 +12,8 @@ const url = @import("connect/url.zig");
 const ConnectContent = @import("connect/connect_content.zig").ConnectContent;
 const user_dsh = @import("connect/user_dsh.zig");
 const job = @import("connect/job.zig");
+const webkit = @import("webkit_abi");
+const matrix_compat = @import("update/matrix_compat.zig");
 const names = @import("names.zig");
 const settings = @import("preferences/settings.zig");
 const tray = @import("tray.zig");
@@ -60,6 +62,8 @@ pub const Window = extern struct {
         menu_page: ?*adw.TabPage = null,
         /// Relay notification slot synchronizing the share menu checkmark.
         share_notify: ?usize = null,
+        /// Manual URL compatibility probe results and dismissal flags per tab.
+        compat: matrix_compat.ManualCompat = .{},
 
         /// Byte offset populated by GObject for private instance data lookup.
         pub var offset: c_int = 0;
@@ -166,6 +170,7 @@ pub const Window = extern struct {
         const map = gobject.ext.as(gio.ActionMap, self);
         actions.add(Self, self, map, .{ .name = "reconnect", .callback = &onBrowserAction("reconnect") });
         actions.add(Self, self, map, .{ .name = "dismiss-banner", .callback = &onBrowserAction("dismiss-banner") });
+        actions.add(Self, self, map, .{ .name = "dismiss-compat", .callback = &onDismissCompat });
         actions.add(Self, self, map, .{ .name = "reload", .callback = &onBrowserAction("reload") });
         actions.add(Self, self, map, .{ .name = "reload-bypass-cache", .callback = &onBrowserAction("reload-bypass-cache") });
         actions.add(Self, self, map, .{ .name = "zoom-in", .callback = &onBrowserAction("zoom-in") });
@@ -229,7 +234,7 @@ pub const Window = extern struct {
             .user_dsh => if (user_dsh.flatpak and !user_dsh.hostAvailable()) return self.showInitPage() else .user,
             .builtin_dsh => .builtin,
         };
-        job.start(self.widget(), self, request, &onStartupOutcome, null);
+        job.start(.{ .widget = self.widget(), .context = self, .request = request, .callback = &onStartupOutcome });
     }
 
     /// Shows the connection page, creating it on first use.
@@ -266,6 +271,7 @@ pub const Window = extern struct {
                     );
                 }
             },
+            .canceled, .user_incompatible => {},
         }
     }
 
@@ -553,6 +559,7 @@ pub const Window = extern struct {
     fn onPageAttached(_: *adw.TabView, page: *adw.TabPage, _: c_int, data: *Self) callconv(.c) void {
         const web_view = gobject.ext.cast(WebView, adw.TabPage.getChild(page)) orelse return;
         _ = WebView.signals.title_changed.connect(web_view, *Self, &onTitleChanged, data, .{});
+        _ = WebView.signals.load_changed.connect(web_view, *Self, &onTabLoadCompat, data, .{});
         _ = WebView.signals.source_changed.connect(web_view, *Self, &onSourceChanged, data, .{});
         const object = gobject.ext.as(gobject.Object, web_view);
         _ = WebView.signals.snapshot_ready.connect(web_view, *Self, &onSnapshot, data, .{});
@@ -561,6 +568,7 @@ pub const Window = extern struct {
         _ = gobject.signalConnectData(object, "notify::banner-dismissed", @ptrCast(&onConnection), data, null, .{});
         _ = gtk.Widget.activateAction(web_view.widget(), "view.attach", null);
         data.syncConnection();
+        data.syncCompatBanner();
         _ = gobject.signalConnectData(object, "notify::zoom-percent", @ptrCast(&onZoomPercent), data, null, .{});
         data.syncZoom();
         updateTooltip(page, web_view);
@@ -594,6 +602,7 @@ pub const Window = extern struct {
         const self: *Self = @ptrCast(@alignCast(data.?));
         self.syncZoom();
         self.syncConnection();
+        self.syncCompatBanner();
         const page = adw.TabView.getSelectedPage(self.tabs()) orelse return;
         // A new tab has no title until its page reports one, so keep the last.
         const title = adw.TabPage.getTitle(page);
@@ -623,6 +632,90 @@ pub const Window = extern struct {
     }
 
     /// Loads a URI that came from the command line.
+    /// Pushes the selected manual tab's compatibility banner to Chrome.
+    fn syncCompatBanner(self: *Self) void {
+        const data = private(self);
+        const obj = gobject.ext.as(gobject.Object, self.chrome());
+        const view = self.webView();
+        const title: ?[:0]const u8 = if (view) |v| if (isManualView(v)) data.compat.title(@intFromPtr(v)) else null else null;
+        var revealed = gobject.ext.Value.newFrom(title != null);
+        defer revealed.unset();
+        gobject.Object.setProperty(obj, "compat-revealed", &revealed);
+        var title_value = gobject.ext.Value.newFrom(title orelse "");
+        defer title_value.unset();
+        gobject.Object.setProperty(obj, "compat-title", &title_value);
+    }
+
+    /// Dismisses the manual compatibility banner on the selected tab.
+    fn onDismissCompat(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        const view = self.webView() orelse return;
+        private(self).compat.dismiss(@intFromPtr(view));
+        self.syncCompatBanner();
+    }
+
+    /// Clears warnings on navigation start and probes `__DSH_BOOT__` on finish.
+    fn onTabLoadCompat(view: *WebView, finished: bool, data: *Self) callconv(.c) void {
+        if (!finished) private(data).compat.reset(@intFromPtr(view));
+        data.syncCompatBanner();
+        if (!finished or !isManualView(view)) return;
+        const child = adw.Bin.getChild(gobject.ext.as(adw.Bin, view)) orelse return;
+        const wk: *webkit.WebView = @ptrCast(@alignCast(child));
+        const ctx = allocator.create(CompatEvalCtx) catch return;
+        ctx.* = .{
+            .window = gobject.ext.as(gobject.Object, data).ref(),
+            .view = view,
+        };
+        webkit.evalBootVersion(wk, ctx, &onCompatBootVersion);
+    }
+
+    /// Heap context retaining the window until JS evaluation finishes.
+    const CompatEvalCtx = struct {
+        /// Window GObject reference retained until callback completion.
+        window: *gobject.Object,
+        /// Borrowed tab pointer checked against the tab view before use.
+        view: *WebView,
+    };
+
+    /// Records a probed boot version for the originating tab if still alive.
+    fn onCompatBootVersion(ctx: ?*anyopaque, version: ?[*:0]const u8) callconv(.c) void {
+        const box: *CompatEvalCtx = @ptrCast(@alignCast(ctx.?));
+        const self: *Self = @ptrCast(@alignCast(box.window));
+        const view = box.view;
+        defer {
+            gobject.ext.as(gobject.Object, self).unref();
+            allocator.destroy(box);
+        }
+        if (private(self).disposed) return;
+        const raw = version orelse return;
+        if (viewInWindow(self, view) and isManualView(view)) {
+            private(self).compat.storeVersion(
+                @intFromPtr(view),
+                std.mem.span(raw),
+                i18n._("This dsh version is not verified with this app version and may be incompatible"),
+            );
+        }
+        self.syncCompatBanner();
+    }
+
+    /// Reports whether `view` is still hosted in this window's tab view.
+    fn viewInWindow(self: *Self, view: *WebView) bool {
+        const count = adw.TabView.getNPages(self.tabs());
+        for (0..@as(usize, @intCast(count))) |i| {
+            const page = adw.TabView.getNthPage(self.tabs(), @intCast(i));
+            if (gobject.ext.cast(WebView, adw.TabPage.getChild(page))) |candidate| {
+                if (candidate == view) return true;
+            }
+        }
+        return false;
+    }
+
+    /// Reports whether a tab's connection source is `.manual`.
+    fn isManualView(view: *WebView) bool {
+        return viewProperty(view, "source", c_uint) == @backingInt(coordinator.Source.manual);
+    }
+
+    /// Loads a `win.load-uri` string into the selected or a new tab.
     fn onLoadUri(_: *gio.SimpleAction, parameter: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         const value = parameter orelse return;
@@ -778,6 +871,7 @@ pub const Window = extern struct {
     fn dispose(self: *Self) callconv(.c) void {
         if (private(self).share_notify) |slot| relay.unsubscribe(slot);
         private(self).share_notify = null;
+        private(self).compat.deinit();
         C.dispose(self);
     }
 };

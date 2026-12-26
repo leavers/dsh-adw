@@ -285,8 +285,62 @@ jobs:
           print(f"matrix={json.dumps({'include': include}, separators=(',', ':'))}")
           PY
 
+  matrix-gate:
+    name: Compatibility matrix gate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      DSH_ADW_E2E_CACHE: ~/.cache/dsh-adw/e2e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Cache the downloaded dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+            ~/.cache/zig/p
+          key: >-
+            matrix-gate-deps-v1-${{ hashFiles(
+              'scripts/ci/ci-setup.sh', '**/uv.lock', 'build.zig', 'build.zig.zon'
+            ) }}
+          restore-keys: |
+            matrix-gate-deps-v1-
+            deps-ci-weston-
+
+      - run: sh scripts/ci/ci-setup.sh ci-weston
+      - name: Prepare uv dependencies and build client
+        env:
+          DSH_ADW_ZIG_CPU: baseline
+        run: |
+          set -euo pipefail
+          uv sync --locked
+          zig build install -Doptimize=ReleaseSafe -Dcpu=baseline --prefix "$RUNNER_TEMP/matrix-gate-prefix"
+
+      - name: Test release baseline dsh pin against compatibility matrix
+        run: |
+          set -euo pipefail
+          export DSH_ADW_TARGET=prefix
+          export E2E_PREFIX="$RUNNER_TEMP/matrix-gate-prefix"
+          python3 scripts/ci/compat_matrix.py verify-release --online
+          cur=$(python3 -c 'import re; print(re.search(r"\.version\s*=\s*\"([^\"]+)\"", open("build.zig.zon").read()).group(1))')
+          pin=$(python3 -c 'import re; print(re.search(r"const dsh_version = \"([^\"]+)\"", open("src/connect/builtin_dsh.zig").read()).group(1))')
+          work="$RUNNER_TEMP/matrix-gate"
+          mkdir -p "$work"
+          python3 scripts/ci/compat_matrix.py test \
+            --client "$cur" --dsh "$pin" --ref HEAD \
+            --client-prefix "$E2E_PREFIX" \
+            --mode builtin --result-json "$work/gate.json"
+          python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["ok"] else 1)' "$work/gate.json"
+
   build:
     name: Build ReleaseSafe (${{ matrix.arch }})
+    needs: [matrix-gate]
     strategy:
       fail-fast: false
       matrix:

@@ -35,6 +35,10 @@ pub const Chrome = extern struct {
         banner_dismissed: bool = false,
         /// Whether the banner is currently revealed.
         banner_revealed: bool = false,
+        /// Whether the manual compatibility banner is revealed.
+        compat_revealed: bool = false,
+        /// Owned title text of the manual compatibility banner.
+        compat_title: ?[:0]u8 = null,
         /// Toolbar view laying out the header bar and the web view below it.
         toolbar: ?*adw.ToolbarView = null,
         /// Split button opening a new tab or the connection menu.
@@ -100,6 +104,16 @@ pub const Chrome = extern struct {
             .default = "Disconnected from dsh web",
             .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getBannerTitle }),
         });
+        /// Whether the manual-URL compatibility banner is revealed.
+        pub const @"compat-revealed" = gobject.ext.defineProperty("compat-revealed", Self, bool, .{
+            .default = false,
+            .accessor = gobject.ext.typedAccessor(Self, bool, .{ .getter = &getCompatRevealed, .setter = &setCompatRevealed }),
+        });
+        /// Title text of the manual-URL compatibility banner.
+        pub const @"compat-title" = gobject.ext.defineProperty("compat-title", Self, ?[:0]const u8, .{
+            .default = "",
+            .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getCompatTitle, .setter = &setCompatTitle }),
+        });
         /// Primary action text bound to the banner button.
         pub const @"banner-button-label" = gobject.ext.defineProperty("banner-button-label", Self, ?[:0]const u8, .{
             .default = "Reconnect",
@@ -158,6 +172,8 @@ pub const Chrome = extern struct {
         class.bindTemplateCallback("on_leave", &onLeave);
         class.bindTemplateCallback("on_popover_visible", &onPopoverVisible);
         gobject.ext.registerProperties(class, &.{
+            properties.@"compat-revealed",
+            properties.@"compat-title",
             properties.connection,
             properties.@"banner-dismissed",
             properties.@"banner-revealed",
@@ -235,6 +251,30 @@ pub const Chrome = extern struct {
     /// Hides the banner for the selected tab without altering connection state.
     fn onDismiss(_: *gtk.Button, self: *Self) callconv(.c) void {
         _ = gtk.Widget.activateAction(self.widget(), "win.dismiss-banner", null);
+    }
+
+    /// Returns the manual compatibility banner title.
+    fn getCompatTitle(self: *Self) ?[:0]const u8 {
+        return private(self).compat_title orelse "";
+    }
+
+    /// Stores the manual compatibility banner title and notifies bindings.
+    fn setCompatTitle(self: *Self, text: ?[:0]const u8) void {
+        const data = private(self);
+        if (data.compat_title) |old| std.heap.page_allocator.free(old);
+        data.compat_title = if (text) |t| std.heap.page_allocator.dupeSentinel(u8, t, 0) catch null else null;
+        C.as(self, gobject.Object).notify("compat-title");
+    }
+
+    /// Returns whether the manual compatibility banner is revealed.
+    fn getCompatRevealed(self: *Self) bool {
+        return private(self).compat_revealed;
+    }
+
+    /// Sets whether the manual compatibility banner is revealed.
+    fn setCompatRevealed(self: *Self, revealed: bool) void {
+        private(self).compat_revealed = revealed;
+        C.as(self, gobject.Object).notify("compat-revealed");
     }
 
     /// Stores the selected tab's dismissal flag and updates banner visibility.
@@ -438,6 +478,8 @@ pub const Chrome = extern struct {
         if (C.beginDispose(self)) {
             // AdwBin keeps a raw pointer to its child; clear it before the
             // template tears the child down so dispose cannot unparent twice.
+            if (private(self).compat_title) |old| std.heap.page_allocator.free(old);
+            private(self).compat_title = null;
             adw.Bin.setChild(C.as(self, adw.Bin), null);
             C.disposeTemplate(self);
         }

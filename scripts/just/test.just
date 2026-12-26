@@ -23,3 +23,7 @@ e2e *args:
 # Run the installed Flatpak image in a private headless session.
 flatpak-smoke *args:
     @uv run --locked --project scripts/just -m just test flatpak-smoke "$@"
+
+# Run dsh compatibility matrix integration tests.
+matrix *args:
+    @uv run --locked --project scripts/just -m just test matrix "$@"

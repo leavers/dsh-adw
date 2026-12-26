@@ -12,6 +12,7 @@ const installer = @import("../update/installer.zig");
 /// Pinned runtime versions. Bump them together with the checksums they name.
 const node_version = "v26.13.1";
 const dsh_version = "0.2.2-rc.5";
+const dsh_integrity = "sha512-cNbp12tLYLUTXaVli7zwwMjzmmEVCD1PRldg4oKtXM4+lFYckcaliMS2PU/FoThB4iAN/fKOSID0nrtRZU4Gjw==";
 const first_port: u16 = 13080;
 
 /// Marks a runtime whose download and install both finished.
@@ -179,7 +180,7 @@ pub fn install(allocator: std.mem.Allocator, reporter: Reporter) !void {
     defer allocator.free(node);
     try installer.install(allocator, .{
         .version = dsh_version,
-        .integrity = "sha512-cNbp12tLYLUTXaVli7zwwMjzmmEVCD1PRldg4oKtXM4+lFYckcaliMS2PU/FoThB4iAN/fKOSID0nrtRZU4Gjw==",
+        .integrity = dsh_integrity,
     }, .{ .node = node, .staging = dsh_dir, .usage_fd = parent.handle, .cancellable = token });
 
     reporter.send(.{ .stage = .finish, .fraction = null });

@@ -472,7 +472,7 @@ pub fn retryManual(uri: [:0]const u8, session: ?[]const u8, cancel: *gio.Cancell
 }
 
 /// Lazy GSettings holder backing `dsh-path` overrides for `user_dsh`.
-const DshPathStore = struct {
+pub const DshPathStore = struct {
     /// Opened GSettings store, initialized on first read/write.
     store: ?settings.Store = null,
     /// Prevents retrying `Store.open` after an error.
@@ -488,7 +488,7 @@ const DshPathStore = struct {
     }
 
     /// Closes the store if opened.
-    fn deinit(self: *DshPathStore) void {
+    pub fn deinit(self: *DshPathStore) void {
         if (self.store) |*s| s.deinit();
         self.store = null;
     }
@@ -516,7 +516,7 @@ const DshPathStore = struct {
     }
 
     /// Returns a `dsh_path.PathStore` view backed by this holder.
-    fn pathStore(self: *DshPathStore) dsh_path.PathStore {
+    pub fn pathStore(self: *DshPathStore) dsh_path.PathStore {
         return .{ .context = self, .read = &readFn, .write = &writeFn };
     }
 };
