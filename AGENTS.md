@@ -116,7 +116,7 @@ just app::clean # remove .zig-cache, zig-out, zig-pkg, dist, and the Flatpak bui
 just package::build deb [rpm|pacman|all] # build packages into dist/<format>/, in a container when needed
 just package::check deb # build, then assert the archives carry the right files
 just package::smoke # install each package and render the built-in page; slow
-just release::bump-dsh # bump built-in and Flatpak dsh pin from the signed matrix and re-sign
+just release::bump-dsh # bump built-in and Flatpak dsh pin from the signed matrix
 just test::matrix # run dsh compatibility matrix integration tests
 just format::all # format sources, scripts, YAML, the Dockerfiles, and justfiles; requires dockerfmt and pnpm
 just check::format # verify formatting without modifying files

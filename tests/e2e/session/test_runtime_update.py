@@ -87,30 +87,24 @@ def write_matrix(
     cache = runtime.home / "cache/dsh-adw/compat-matrix"
     cache.mkdir(parents=True, exist_ok=True)
     _, baseline = runtime_versions()
-    entries = sorted(set([baseline, *versions]))
-    clients = [
-        {
-            "client": "0.0.9" if include_client else "0.0.8",
-            "recommended": STABLE if STABLE in entries else entries[-1],
-            "dsh": [
-                {
-                    "version": v,
-                    "channel": "alpha"
-                    if "-alpha" in v
-                    else "rc"
-                    if "-" in v
-                    else "stable",
-                    "tested_at": "2026-12-24T00:00:00Z",
-                }
-                for v in entries
-            ],
-        }
-    ]
+
+    def _semver_key(v: str) -> tuple:
+        core_s, _, pre = v.partition("-")
+        core = tuple(int(p) for p in core_s.split("."))
+        if not pre:
+            return core, (1,)
+        parts = tuple((0, int(p)) if p.isdigit() else (1, p) for p in pre.split("."))
+        return core, (0, parts)
+
+    entries = sorted(set([baseline, *versions]), key=_semver_key)
+    client = "0.0.9" if include_client else "0.0.8"
     raw = json.dumps(
         {
             "schema": 1,
             "updated_at": "2026-12-24T00:00:00Z",
-            "clients": clients,
+            "transpose": True,
+            "dsh": entries,
+            "clients": {client: [".."]},
         }
     ).encode()
     sig = ed25519_sign(key[0], raw)

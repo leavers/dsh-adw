@@ -100,7 +100,7 @@ src/
 
 - Keep process ownership, subscriptions and update notifications on the GTK main loop. Workers return owned results. A tab can outlive its server, so check its target and generation before reconnecting it.
 - Only the native built-in runtime uses `runtime-updates/`. Preserve the baseline `runtime/` and `dsh-home/` when cleaning candidates. Keep the Flatpak runtime read-only.
-- Automatic built-in dsh updates follow the signed matrix in `data/compact/matrix.json` (client row `dsh[]` and `update-channel` setting); local update checks never run smoke tests. Keep `pub const public_key_b64` in `src/update/matrix_verify.zig` equal to `data/compact/public_key.b64`.
+- Automatic built-in dsh updates follow the signed matrix in `data/compact/matrix.json` (`schema: 1`, `transpose` + half-open SemVer selectors with `!` exclusions, normalized to client rows and filtered by `update-channel`); local update checks never run smoke tests. Keep `pub const public_key_b64` in `src/update/matrix_verify.zig` equal to `data/compact/public_key.b64`.
 
 ### 2.2 The share relay
 
