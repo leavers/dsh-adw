@@ -211,6 +211,12 @@ jobs:
             build-dir io.github.leavers.dsh-adw.yml
           rm -rf build-dir
 
+      - name: Install GNOME Shell and GNOME portal for tray and Background Apps tests
+        run: >-
+          sudo apt-get -o Dpkg::Options::=--force-unsafe-io -y
+          --no-install-recommends install
+          gnome-shell xdg-desktop-portal xdg-desktop-portal-gnome
+
       - name: Run Weston and Flatpak-specific tests
         timeout-minutes: 5
         run: >-
@@ -229,12 +235,6 @@ jobs:
           tests/ci/test_chat.py
           tests/ci/test_qr_share.py
           -n 0 --sandbox direct
-
-      - name: Install GNOME Shell and GNOME portal for Background Apps test
-        run: >-
-          sudo apt-get -o Dpkg::Options::=--force-unsafe-io -y
-          --no-install-recommends install
-          gnome-shell xdg-desktop-portal xdg-desktop-portal-gnome
 
       - name: Run Flatpak Background Apps portal test
         timeout-minutes: 3
