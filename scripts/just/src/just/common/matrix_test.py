@@ -223,7 +223,8 @@ def prepare_client_prefix(args: argparse.Namespace, workdir: Path) -> Path:
             "install",
             "-Doptimize=ReleaseSafe",
             "-Dcpu=baseline",
-            f"--prefix={prefix.resolve()}",
+            "--prefix",
+            str(prefix.resolve()),
         ],
         cwd=str(ROOT),
     )
