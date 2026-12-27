@@ -685,7 +685,7 @@ def resolve_bump_target(requested: str | None) -> str:
             raise ValueError("target must be stable or rc")
         return requested
     meta = fetch_json(PACKUMENT_URL)
-    versions = [v for v in meta.get("versions", {}) if semver_key(v)]
+    versions = [v for v in meta.get("versions", {}) if _is_valid_semver(v)]
     for kind in ("stable", "rc"):
         group = [v for v in versions if channel_of(v) == kind]
         if group:
@@ -744,7 +744,7 @@ def check_node_engine(target: str, node_dir: str) -> None:
 
 
 def cmd_bump(args: argparse.Namespace) -> int:
-    """Handle bump: pin builtin and Flatpak dsh and re-sign matrix."""
+    """Handle bump: pin builtin and Flatpak dsh to a verified version."""
     data = verify_matrix(args.matrix, args.sig, args.pubkey)
     mapping = normalize_matrix(data)
     target = resolve_bump_target(args.version)
@@ -778,12 +778,6 @@ def cmd_bump(args: argparse.Namespace) -> int:
     pkg["dependencies"][PACKAGE] = target
     write_atomic(pkg_path, (json.dumps(pkg, indent=2) + "\n").encode("utf-8"))
     regenerate_flatpak_sources(args.skip_flatpak_sources)
-    updated = build_matrix_doc(mapping, utc_now(), transpose=data["transpose"])
-    write_atomic(
-        args.matrix,
-        (json.dumps(updated, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
-    )
-    sign_matrix(args.matrix, args.sig, args.pubkey, args.key_file)
     c, v = verify_release_data(args.matrix, args.sig, args.pubkey, False)
     print(
         f"bump complete: client={c} pin={v}; run just check::static and release gates"
@@ -1019,8 +1013,7 @@ def build_parser() -> argparse.ArgumentParser:
         "bump", help="Pin built-in and Flatpak dsh to a verified version"
     )
     add_paths(p_bump)
-    for flag in ("--version", "--key-file"):
-        p_bump.add_argument(flag)
+    p_bump.add_argument("--version")
     for flag in ("--skip-flatpak-sources", "--dry-run"):
         p_bump.add_argument(flag, action="store_true")
     p_bump.set_defaults(func=cmd_bump)

@@ -374,6 +374,10 @@ def test_discover_skips_archived_entries_unless_forced(
     assert any(p["dsh"] == "0.1.0" for p in payload["pairs"])
 
 
+def _matrix_args(mp: Path, sp: Path, pub: Path) -> list[str]:
+    return ["--matrix", str(mp), "--sig", str(sp), "--pubkey", str(pub)]
+
+
 def test_apply_writes_custom_attempted_and_archive_paths(
     tmp_path: Path, keypair: tuple
 ) -> None:
@@ -398,12 +402,7 @@ def test_apply_writes_custom_attempted_and_archive_paths(
     rc = cm.main(
         [
             "apply",
-            "--matrix",
-            str(mp),
-            "--sig",
-            str(sp),
-            "--pubkey",
-            str(pub),
+            *_matrix_args(mp, sp, pub),
             "--results-dir",
             str(results_dir),
             "--key-file",
@@ -417,3 +416,72 @@ def test_apply_writes_custom_attempted_and_archive_paths(
     assert rc == 0
     assert attempted.exists()
     assert cm.load_archive(archive) == {"0.0.1": ["0.2.2-rc.5"]}
+
+
+def test_resolve_bump_target_skips_invalid_semver(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        cm,
+        "fetch_json",
+        lambda url, timeout=60: {
+            "versions": {"0.3.0-rc2": {}, "1.0.0+build": {}, "0.3.0-rc.5": {}}
+        },
+    )
+    assert cm.resolve_bump_target(None) == "0.3.0-rc.5"
+
+
+def test_cmd_bump_does_not_rewrite_or_resign_matrix(
+    tmp_path: Path, keypair: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(ROOT)
+    key, _, pub = keypair
+    mp, sp = write_matrix(tmp_path, {"0.0.9": ["0.3.0-rc.5"]})
+    cm.sign_matrix(str(mp), str(sp), str(pub), str(key))
+    before_matrix = mp.read_bytes()
+    before_sig = sp.read_bytes()
+    builtin = tmp_path / "builtin_dsh.zig"
+    builtin.write_text(
+        'const dsh_version = "0.2.0";\nconst dsh_integrity = "sha512-old";\n'
+    )
+    pkg = tmp_path / "package.json"
+    pkg.write_text(json.dumps({"dependencies": {cm.PACKAGE: "0.2.0"}}))
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(
+        json.dumps(
+            {
+                "packages": {
+                    f"node_modules/{cm.PACKAGE}": {
+                        "version": "0.3.0-rc.5",
+                        "integrity": "sha512-new",
+                    }
+                }
+            }
+        )
+    )
+    monkeypatch.setattr(cm, "BUILTIN_PATH", builtin)
+    monkeypatch.setattr(cm, "FLATPAK_PKG_PATH", pkg)
+    monkeypatch.setattr(cm, "FLATPAK_LOCK_PATH", lock)
+    monkeypatch.setattr(cm, "build_zon_version", lambda: "0.0.9")
+    monkeypatch.setattr(
+        cm,
+        "fetch_json",
+        lambda url, timeout=60: {"dist": {"integrity": "sha512-new"}},
+    )
+    monkeypatch.setattr(cm, "ensure_node", lambda: str(tmp_path))
+    monkeypatch.setattr(cm, "check_node_engine", lambda target, node_dir: None)
+    monkeypatch.setattr(cm, "regenerate_flatpak_sources", lambda skip_sources: None)
+    monkeypatch.delenv("MATRIX_SIGNING_KEY", raising=False)
+    rc = cm.main(
+        [
+            "bump",
+            *_matrix_args(mp, sp, pub),
+            "--version",
+            "0.3.0-rc.5",
+        ]
+    )
+    assert rc == 0
+    assert mp.read_bytes() == before_matrix
+    assert sp.read_bytes() == before_sig
+    assert 'const dsh_version = "0.3.0-rc.5";' in builtin.read_text()
+    assert json.loads(pkg.read_text())["dependencies"][cm.PACKAGE] == "0.3.0-rc.5"
