@@ -16,6 +16,15 @@ ROOT = Path(__file__).resolve().parents[2]
 SESSION = "DSH_ADW_E2E_SESSION"
 
 
+def app_version() -> str:
+    """Read the client version from `build.zig.zon`."""
+    source = (ROOT / "build.zig.zon").read_text(encoding="utf-8")
+    match = re.search(r'\.version\s*=\s*"([^"]+)"', source)
+    if not match:
+        raise ValueError("Could not read the app version from build.zig.zon.")
+    return match[1]
+
+
 def runtime_versions() -> tuple[str, str]:
     """Read the built-in installer pins, which also name the runtime cache."""
     source = (ROOT / "src/connect/builtin_dsh.zig").read_text()
