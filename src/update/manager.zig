@@ -105,7 +105,7 @@ fn eligiblePending() ?slots.Id {
 /// Optional matrix view injected by unit tests before hitting the filesystem cache.
 var test_matrix_view: ?*const matrix.Matrix = null;
 
-/// Builds a verified in-memory matrix whose client row lists `version` (plus baseline).
+/// Builds a verified in-memory matrix whose client row lists `version`.
 fn testMatrixWithVersions(version: []const u8) !matrix.Matrix {
     const json = try std.fmt.allocPrint(alloc, "{{\"schema\":1,\"updated_at\":\"2026-01-01T00:00:00Z\",\"transpose\":true,\"dsh\":[\"{s}\"],\"clients\":{{\"{s}\":[\"..\"]}}}}", .{ version, options.version });
     defer alloc.free(json);

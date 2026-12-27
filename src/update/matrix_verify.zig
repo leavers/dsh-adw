@@ -456,4 +456,19 @@ test "transpose false, half-open omitted bounds, negation precedence, and invali
         defer tmp.deinit();
         try std.testing.expect(parseDocument(tmp.allocator(), bad) == null);
     }
+
+    // Selector token count cap: max_rows * 2 passes, max_rows * 2 + 1 fails.
+    for ([_]usize{ max_rows * 2, max_rows * 2 + 1 }) |count| {
+        var buf: std.ArrayList(u8) = .empty;
+        defer buf.deinit(std.testing.allocator);
+        try buf.appendSlice(std.testing.allocator, "{\"schema\":1,\"updated_at\":\"2026-12-24T00:00:00Z\",\"transpose\":true,\"dsh\":[\"0.3.0\"],\"clients\":{\"0.0.9\":[");
+        for (0..count) |i| {
+            if (i > 0) try buf.append(std.testing.allocator, ',');
+            try buf.appendSlice(std.testing.allocator, "\"..\"");
+        }
+        try buf.appendSlice(std.testing.allocator, "]}}");
+        var tmp = std.heap.ArenaAllocator.init(std.testing.allocator);
+        defer tmp.deinit();
+        try std.testing.expect((parseDocument(tmp.allocator(), buf.items) != null) == (count <= max_rows * 2));
+    }
 }

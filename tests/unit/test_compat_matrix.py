@@ -62,6 +62,7 @@ def test_semver_and_channel_rules() -> None:
         "0.3.0-rc.1.2",
         "18446744073709551616.0.1",
         "0.3.0-rc.18446744073709551616",
+        "1\u0662.0.0",
     ):
         with pytest.raises(ValueError):
             cm.semver_key(bad)
@@ -91,6 +92,10 @@ def test_selector_half_open_prerelease_negation_and_compaction() -> None:
     assert cm.expand_selector([".."], universe) == universe
     assert cm.expand_selector(["..0.3.0"], universe) == ["0.2.2-rc.1", "0.2.3-alpha.2"]
     assert cm.expand_selector(["0.4.0.."], universe) == ["0.4.0"]
+    # Token count limit matches Zig parseSelectorMask (max_rows * 2).
+    assert cm.expand_selector([".."] * (cm.MAX_ROWS * 2), universe) == universe
+    with pytest.raises(ValueError):
+        cm.expand_selector([".."] * (cm.MAX_ROWS * 2 + 1), universe)
     # Compaction round-trips cleanly and emits short negation selectors.
     assert cm.compress_selector(universe, universe) == [".."]
     missing_one = [v for v in universe if v != "0.2.3-alpha.2"]
@@ -378,9 +383,9 @@ def _matrix_args(mp: Path, sp: Path, pub: Path) -> list[str]:
     return ["--matrix", str(mp), "--sig", str(sp), "--pubkey", str(pub)]
 
 
-def test_apply_writes_custom_attempted_and_archive_paths(
+def _seed_apply_fixture(
     tmp_path: Path, keypair: tuple
-) -> None:
+) -> tuple[Path, Path, Path, Path, Path]:
     key, _, pub = keypair
     mp, sp = write_matrix(tmp_path, {f"0.0.{i}": ["0.2.2-rc.5"] for i in range(1, 11)})
     cm.sign_matrix(str(mp), str(sp), str(pub), str(key))
@@ -397,9 +402,14 @@ def test_apply_writes_custom_attempted_and_archive_paths(
             }
         )
     )
-    attempted = tmp_path / "custom-attempted.json"
-    archive = tmp_path / "custom-archive.json"
-    rc = cm.main(
+    return mp, sp, pub, key, results_dir
+
+
+def _run_apply(
+    fixture: tuple[Path, Path, Path, Path, Path], attempted: Path, archive: Path
+) -> int:
+    mp, sp, pub, key, results_dir = fixture
+    return cm.main(
         [
             "apply",
             *_matrix_args(mp, sp, pub),
@@ -413,9 +423,33 @@ def test_apply_writes_custom_attempted_and_archive_paths(
             str(archive),
         ]
     )
-    assert rc == 0
+
+
+def test_apply_writes_custom_attempted_and_archive_paths(
+    tmp_path: Path, keypair: tuple
+) -> None:
+    fixture = _seed_apply_fixture(tmp_path, keypair)
+    attempted = tmp_path / "custom-attempted.json"
+    archive = tmp_path / "custom-archive.json"
+    assert _run_apply(fixture, attempted, archive) == 0
     assert attempted.exists()
     assert cm.load_archive(archive) == {"0.0.1": ["0.2.2-rc.5"]}
+
+
+def test_apply_preserves_matrix_and_sig_when_archive_corrupt(
+    tmp_path: Path, keypair: tuple
+) -> None:
+    fixture = _seed_apply_fixture(tmp_path, keypair)
+    mp, sp = fixture[0], fixture[1]
+    before_matrix = mp.read_bytes()
+    before_sig = sp.read_bytes()
+    archive = tmp_path / "bad-archive.json"
+    archive.write_text("{corrupt")
+    attempted = tmp_path / "attempted.json"
+    assert _run_apply(fixture, attempted, archive) == 1
+    assert mp.read_bytes() == before_matrix
+    assert sp.read_bytes() == before_sig
+    assert not attempted.exists()
 
 
 def test_resolve_bump_target_skips_invalid_semver(

@@ -28,9 +28,10 @@ PACKAGE = "@deepseek-ai/dsh"
 PACKUMENT_URL = "https://registry.npmjs.org/@deepseek-ai%2fdsh"
 GITHUB_REPO = "leavers/dsh-adw"
 SEMVER_RE = re.compile(
-    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\Z"
+    r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\Z"
 )
-RC_PRE_RE = re.compile(r"^rc\.(0|[1-9]\d*)\Z")
+RC_PRE_RE = re.compile(r"^rc\.(0|[1-9][0-9]*)\Z")
 MAX_UINT64 = (1 << 64) - 1
 PUBKEY_PREFIX = bytes.fromhex("302a300506032b6570032100")
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,8 +43,6 @@ DEFAULT_ARCHIVE = str(ROOT / "compat/archive/matrix.json")
 MATRIX_PATH = str(ROOT / DEFAULT_MATRIX)
 SIG_PATH = str(ROOT / DEFAULT_SIG)
 PUBKEY_PATH = str(ROOT / DEFAULT_PUBKEY)
-ATTEMPTED_PATH = DEFAULT_ATTEMPTED
-ARCHIVE_PATH = DEFAULT_ARCHIVE
 BUILTIN_PATH = ROOT / "src/connect/builtin_dsh.zig"
 FLATPAK_PKG_PATH = ROOT / "flatpak/package.json"
 FLATPAK_LOCK_PATH = ROOT / "flatpak/package-lock.json"
@@ -175,8 +174,8 @@ def _token_matches(token: tuple, ver_key: tuple) -> bool:
 
 def expand_selector(selector: list[str], columns: list[str]) -> list[str]:
     """Evaluate a selector strictly against the enumerated column list."""
-    if not isinstance(selector, list) or not selector:
-        raise ValueError("selector must be a non-empty list of strings")
+    if not isinstance(selector, list) or not (1 <= len(selector) <= MAX_ROWS * 2):
+        raise ValueError(f"selector must contain 1..{MAX_ROWS * 2} strings")
     col_set = set(columns)
     tokens = [_parse_selector_token(raw, col_set) for raw in selector]
     selected: list[str] = []
@@ -223,15 +222,12 @@ def compress_selector(selected: list[str], columns: list[str]) -> list[str]:
     neg_idx = [i for i, v in enumerate(columns) if v not in chosen]
     positive = _encode_runs(pos_idx, columns)
     complement = [".."] + _encode_runs(neg_idx, columns, prefix="!")
-    if len(json.dumps(complement, separators=(",", ":"))) < len(
-        json.dumps(positive, separators=(",", ":"))
-    ):
-        return complement
-    if len(json.dumps(complement, separators=(",", ":"))) == len(
-        json.dumps(positive, separators=(",", ":"))
-    ) and len(complement) < len(positive):
-        return complement
-    return positive
+
+    def _cost(tokens: list[str]) -> tuple[int, int]:
+        """Rank selectors by compact JSON byte length, then token count."""
+        return len(json.dumps(tokens, separators=(",", ":"))), len(tokens)
+
+    return complement if _cost(complement) < _cost(positive) else positive
 
 
 def _verify_version_list(values: object, label: str) -> list[str]:
@@ -974,6 +970,8 @@ def cmd_apply(args: argparse.Namespace) -> int:
     )
     if args.dry_run:
         return 0
+    # Persist evicted records before shrinking matrix.json so archive errors never drop history.
+    merge_archive(getattr(args, "archive", None) or DEFAULT_ARCHIVE, evicted)
     write_atomic(
         args.matrix,
         (json.dumps(merged, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
@@ -983,7 +981,6 @@ def cmd_apply(args: argparse.Namespace) -> int:
         getattr(args, "attempted", None) or DEFAULT_ATTEMPTED,
         (json.dumps(attempted, indent=2) + "\n").encode("utf-8"),
     )
-    merge_archive(getattr(args, "archive", None) or DEFAULT_ARCHIVE, evicted)
     return 0
 
 
