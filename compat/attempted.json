@@ -3,6 +3,42 @@
   "failed": [
     {
       "client": "0.0.7",
+      "dsh": "0.1.3-alpha.2",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-27T11:11:31Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.1.5-alpha.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-alpha.1\nassert None == '0.1.5-alpha.1'",
+      "tested_at": "2026-12-27T11:09:09Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.1.5-alpha.2",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-27T11:07:41Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.1.5-rc.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-rc.1\nassert None == '0.1.5-rc.1'",
+      "tested_at": "2026-12-27T11:02:35Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.1.5-rc.2",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-rc.2\nassert None == '0.1.5-rc.2'",
+      "tested_at": "2026-12-27T10:59:40Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.1.5-rc.3",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-rc.3\nassert None == '0.1.5-rc.3'",
+      "tested_at": "2026-12-27T10:56:58Z"
+    },
+    {
+      "client": "0.0.7",
       "dsh": "0.1.6-alpha.1",
       "reason": "dsh web did not start",
       "tested_at": "2026-12-27T10:34:11Z"
@@ -87,6 +123,42 @@
     },
     {
       "client": "0.0.8",
+      "dsh": "0.1.3-alpha.2",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-27T11:10:19Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.1.5-alpha.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-alpha.1\nassert None == '0.1.5-alpha.1'",
+      "tested_at": "2026-12-27T11:08:58Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.1.5-alpha.2",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-27T11:05:50Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.1.5-rc.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-rc.1\nassert None == '0.1.5-rc.1'",
+      "tested_at": "2026-12-27T11:02:20Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.1.5-rc.2",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-rc.2\nassert None == '0.1.5-rc.2'",
+      "tested_at": "2026-12-27T10:58:36Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.1.5-rc.3",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-rc.3\nassert None == '0.1.5-rc.3'",
+      "tested_at": "2026-12-27T10:57:06Z"
+    },
+    {
+      "client": "0.0.8",
       "dsh": "0.1.6-alpha.1",
       "reason": "dsh web did not start",
       "tested_at": "2026-12-27T10:33:03Z"
@@ -162,6 +234,42 @@
       "dsh": "0.2.3-alpha.1",
       "reason": "dsh web did not start",
       "tested_at": "2026-12-26T15:04:18Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.1.3-alpha.2",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-27T11:10:12Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.1.5-alpha.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-alpha.1\nassert None == '0.1.5-alpha.1'",
+      "tested_at": "2026-12-27T11:07:45Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.1.5-alpha.2",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-27T11:05:01Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.1.5-rc.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-rc.1\nassert None == '0.1.5-rc.1'",
+      "tested_at": "2026-12-27T11:01:02Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.1.5-rc.2",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-rc.2\nassert None == '0.1.5-rc.2'",
+      "tested_at": "2026-12-27T10:58:27Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.1.5-rc.3",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.1.5-rc.3\nassert None == '0.1.5-rc.3'",
+      "tested_at": "2026-12-27T10:56:58Z"
     },
     {
       "client": "0.0.9",
