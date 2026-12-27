@@ -3,6 +3,36 @@
   "failed": [
     {
       "client": "0.0.7",
+      "dsh": "0.2.0-rc.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.0-rc.1\nassert None == '0.2.0-rc.1'",
+      "tested_at": "2026-12-27T06:06:26Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.2.0-rc.2",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.0-rc.2\nassert None == '0.2.0-rc.2'",
+      "tested_at": "2026-12-27T06:04:48Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.2.1-alpha.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.1-alpha.1\nassert None == '0.2.1-alpha.1'",
+      "tested_at": "2026-12-27T06:03:15Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.2.1-alpha.2",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.1-alpha.2\nassert None == '0.2.1-alpha.2'",
+      "tested_at": "2026-12-27T06:01:31Z"
+    },
+    {
+      "client": "0.0.7",
+      "dsh": "0.2.1-alpha.3",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.1-alpha.3\nassert None == '0.2.1-alpha.3'",
+      "tested_at": "2026-12-27T05:59:59Z"
+    },
+    {
+      "client": "0.0.7",
       "dsh": "0.2.2-alpha.2",
       "reason": "AssertionError: Timed out waiting for candidate dsh UI",
       "tested_at": "2026-12-26T20:19:42Z"
@@ -21,6 +51,36 @@
     },
     {
       "client": "0.0.8",
+      "dsh": "0.2.0-rc.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.0-rc.1\nassert None == '0.2.0-rc.1'",
+      "tested_at": "2026-12-27T06:06:02Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.2.0-rc.2",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.0-rc.2\nassert None == '0.2.0-rc.2'",
+      "tested_at": "2026-12-27T06:04:35Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.2.1-alpha.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.1-alpha.1\nassert None == '0.2.1-alpha.1'",
+      "tested_at": "2026-12-27T06:03:08Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.2.1-alpha.2",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.1-alpha.2\nassert None == '0.2.1-alpha.2'",
+      "tested_at": "2026-12-27T06:01:44Z"
+    },
+    {
+      "client": "0.0.8",
+      "dsh": "0.2.1-alpha.3",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.1-alpha.3\nassert None == '0.2.1-alpha.3'",
+      "tested_at": "2026-12-27T06:00:00Z"
+    },
+    {
+      "client": "0.0.8",
       "dsh": "0.2.2-alpha.2",
       "reason": "AssertionError: Timed out waiting for candidate dsh UI",
       "tested_at": "2026-12-26T20:19:47Z"
@@ -30,6 +90,36 @@
       "dsh": "0.2.3-alpha.1",
       "reason": "dsh web did not start",
       "tested_at": "2026-12-26T15:04:18Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.2.0-rc.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.0-rc.1\nassert None == '0.2.0-rc.1'",
+      "tested_at": "2026-12-27T06:05:39Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.2.0-rc.2",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.0-rc.2\nassert None == '0.2.0-rc.2'",
+      "tested_at": "2026-12-27T06:04:13Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.2.1-alpha.1",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.1-alpha.1\nassert None == '0.2.1-alpha.1'",
+      "tested_at": "2026-12-27T06:02:54Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.2.1-alpha.2",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.1-alpha.2\nassert None == '0.2.1-alpha.2'",
+      "tested_at": "2026-12-27T06:01:16Z"
+    },
+    {
+      "client": "0.0.9",
+      "dsh": "0.2.1-alpha.3",
+      "reason": "AssertionError: __DSH_BOOT__ None != 0.2.1-alpha.3\nassert None == '0.2.1-alpha.3'",
+      "tested_at": "2026-12-27T05:59:54Z"
     },
     {
       "client": "0.0.9",
