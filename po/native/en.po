@@ -610,7 +610,11 @@ msgstr "New Tab"
 msgid "Open a Connection"
 msgstr "Open a Connection"
 
-#: src/ui/window/new_tab_button/new_tab_button.zig:294
+#: src/ui/window/new_tab_button/new_tab_button.zig:257
+msgid "Remove from recent"
+msgstr "Remove from recent"
+
+#: src/ui/window/new_tab_button/new_tab_button.zig:360
 msgid "Recent"
 msgstr "Recent"
 

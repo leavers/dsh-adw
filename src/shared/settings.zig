@@ -233,6 +233,31 @@ pub const Store = struct {
         return ok;
     }
 
+    /// Removes all exact matches and keeps the first five remaining URLs.
+    /// Returns true on success or no match (without writing), and false for a
+    /// missing key, an empty URL or a failed write.
+    pub fn removeRecentUrl(self: *const Store, url: [:0]const u8) bool {
+        if (!self.recent_available or url.len == 0) return false;
+        const old = self.readRecentUrls();
+        defer freeRecentUrls(old);
+        var entries: [recent_capacity + 1]?[*:0]const u8 = undefined;
+        var count: usize = 0;
+        var matched = false;
+        for (old) |entry| {
+            if (std.mem.eql(u8, entry, url)) {
+                matched = true;
+            } else if (count < recent_capacity) {
+                entries[count] = entry.ptr;
+                count += 1;
+            }
+        }
+        if (!matched) return true;
+        entries[count] = null;
+        const ok = gio.Settings.setStrv(self.settings, key_recent_urls, @ptrCast(&entries)) != 0;
+        if (ok) gio.Settings.sync();
+        return ok;
+    }
+
     /// Frees the recent URL strings and the slice returned by `readRecentUrls`.
     pub fn freeRecentUrls(urls: [][:0]u8) void {
         for (urls) |url| std.heap.page_allocator.free(url);
@@ -451,15 +476,37 @@ test "Store persists dsh paths and built-in update preferences" {
     defer std.heap.page_allocator.free(cleared);
     try std.testing.expectEqualStrings("", cleared);
 
+    try std.testing.expect(!reloaded.removeRecentUrl(""));
+    try std.testing.expect(reloaded.removeRecentUrl("missing"));
+    try std.testing.expect(gio.Settings.getUserValue(reloaded.settings, key_recent_urls) == null);
     for ([_][:0]const u8{ "a", "b", "c", "d", "e", "f", "d" }) |url| {
         try std.testing.expect(reloaded.recordRecentUrl(url));
     }
-    const recent = reloaded.readRecentUrls();
-    defer Store.freeRecentUrls(recent);
-    try std.testing.expectEqual(@as(usize, 5), recent.len);
-    for ([_][]const u8{ "d", "f", "e", "c", "b" }, 0..) |expected, i| {
-        try std.testing.expectEqualStrings(expected, recent[i]);
+    try expectRecentUrls(&reloaded, &.{ "d", "f", "e", "c", "b" });
+    try std.testing.expect(reloaded.removeRecentUrl("c"));
+    try std.testing.expect(reloaded.removeRecentUrl("missing"));
+
+    var reopened = Store.fromSettings(schema, gio.Settings.newFull(schema, backend, null));
+    defer reopened.deinit();
+    const remaining = [_][:0]const u8{ "d", "f", "e", "b" };
+    try expectRecentUrls(&reopened, &remaining);
+    for (remaining, 0..) |url, i| {
+        try std.testing.expect(reopened.removeRecentUrl(url));
+        try expectRecentUrls(&reopened, remaining[i + 1 ..]);
     }
+
+    const oversized = [_]?[*:0]const u8{ "a", "b", "c", "d", "e", "f", "g", null };
+    try std.testing.expect(gio.Settings.setStrv(reopened.settings, key_recent_urls, @ptrCast(&oversized)) != 0);
+    try std.testing.expect(reopened.removeRecentUrl("c"));
+    try expectRecentUrls(&reopened, &.{ "a", "b", "d", "e", "f" });
+}
+
+/// Checks every saved address in display order, including the empty list.
+fn expectRecentUrls(store: *const Store, expected: []const [:0]const u8) !void {
+    const recent = store.readRecentUrls();
+    defer Store.freeRecentUrls(recent);
+    try std.testing.expectEqual(expected.len, recent.len);
+    for (expected, recent) |url, actual| try std.testing.expectEqualStrings(url, actual);
 }
 
 test "Store keeps fonts available when the schema lacks an update key" {
@@ -495,5 +542,6 @@ test "Store keeps fonts available when the schema lacks an update key" {
     try std.testing.expect(!store.updates_available);
     try std.testing.expectEqualStrings("rc", store.readUpdateChannel());
     try std.testing.expect(store.fonts_available);
+    try std.testing.expect(!store.removeRecentUrl("missing"));
     try std.testing.expect(!schemaHasAllKeys(schema, &required_keys));
 }

@@ -1,8 +1,11 @@
 """The New Tab split button's menu and its connection pages."""
 
 from pathlib import Path
+from subprocess import Popen
 
-from common.desktop import Desktop, Node, press, wait_for
+from common.a11y import APP_OBJ
+from common.desktop import Desktop, Node, launch_app, press, wait_for, win_action
+from common.narration import NarrationCue
 from common.target import AppTarget
 from e2e.tab_helpers import PAGE, tabs
 
@@ -72,3 +75,84 @@ def test_dropdown_lists_recent_urls_as_custom_menu_rows(
     open_menu(desktop, browser)
     recent = wait_for(lambda: desktop.find(browser, url, "button"), "recent URL row")
     assert recent is not None
+
+
+def open_recent_menu(desktop: Desktop) -> Node:
+    """Open the menu on a built-in tab without repeating workspace onboarding."""
+    root = wait_for(desktop.application, "the restarted app")
+    win_action(desktop, "open-builtin")
+    wait_for(lambda: tabs(desktop, root, PAGE) == 1, "the built-in tab")
+    open_menu(desktop, root)
+    return root
+
+
+def recent_remove_buttons(desktop: Desktop, root: Node) -> list[Node]:
+    """Return the accessible remove buttons in recent URL order."""
+    return [
+        node
+        for _, node, role, label in desktop.tree(root)
+        if role == "button" and label == "Remove from recent"
+    ]
+
+
+def test_recent_url_row_delete_removes_only_target(
+    browser: Node, desktop: Desktop, tmp_path: Path, app: Popen[bytes]
+) -> None:
+    """Remove a single URL in place, then remove the survivor after a restart."""
+    assert tabs(desktop, browser) == 1
+    desktop.activate("quit", object_path=APP_OBJ)
+    wait_for(lambda: app.poll() is not None, "the initial app to quit")
+    target = AppTarget.current()
+    env = target.prepare_env(tmp_path, need_runtime=True)
+    key = (target.app_id, "recent-urls")
+    first, second = "http://127.0.0.1:9/", "http://127.0.0.1:10/"
+    target.gsettings(env, "set", *key, str([first, second]))
+
+    with launch_app(desktop, env, "recent_delete") as process:
+        root = open_recent_menu(desktop)
+        wait_for(lambda: desktop.find(root, first, "button"), "first recent URL")
+        wait_for(lambda: desktop.find(root, second, "button"), "second recent URL")
+        buttons = recent_remove_buttons(desktop, root)
+        assert len(buttons) == 2
+        desktop.narrate(
+            "Remove the first recent connection",
+            NarrationCue(target=buttons[0], expect="Only the second address remains"),
+        )
+        press_node(desktop, buttons[0])
+        wait_for(lambda: not desktop.find(root, first, "button"), "first URL removed")
+        assert desktop.find(root, second, "button")
+        assert len(recent_remove_buttons(desktop, root)) == 1
+        assert len(menu_items(desktop, root)) == 3
+        assert tabs(desktop, root) == 1
+        assert tabs(desktop, root, "Connect to Dsh") == 0
+        wait_for(
+            lambda: target.gsettings(env, "get", *key) == str([second]),
+            "only the second URL saved",
+        )
+        desktop.activate("quit", object_path=APP_OBJ)
+        wait_for(lambda: process.poll() is not None, "the app to quit before restart")
+
+    with launch_app(desktop, env, "recent_delete_restart"):
+        root = open_recent_menu(desktop)
+        wait_for(lambda: desktop.find(root, second, "button"), "saved recent URL")
+        assert not desktop.find(root, first, "button")
+        assert desktop.find(root, "Recent")
+        (remove,) = recent_remove_buttons(desktop, root)
+        desktop.narrate(
+            "Remove the last recent connection after restarting",
+            NarrationCue(target=remove, expect="The Recent section disappears"),
+        )
+        press_node(desktop, remove)
+        wait_for(lambda: not recent_remove_buttons(desktop, root), "no remove buttons")
+        assert not desktop.find(root, second, "button")
+        assert not desktop.find(root, "Recent")
+        assert len(menu_items(desktop, root)) == 3
+        assert tabs(desktop, root) == 1
+        assert target.gsettings(env, "get", *key) == "@as []"
+
+        desktop.key(0xFF1B)  # Escape closes the menu before reusing its custom IDs.
+        wait_for(lambda: not menu_items(desktop, root), "the menu to close")
+        target.gsettings(env, "set", *key, str([first]))
+        open_menu(desktop, root)
+        wait_for(lambda: desktop.find(root, first, "button"), "recreated recent URL")
+        assert len(recent_remove_buttons(desktop, root)) == 1

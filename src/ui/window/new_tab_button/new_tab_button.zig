@@ -33,7 +33,11 @@ pub const NewTabButton = extern struct {
         /// Whether the dynamic recent-URL section is currently in `menu`.
         recent_section_present: bool = false,
         /// Custom menu rows backing the recent-URL section.
+        recent_rows: [recent_capacity]?*gtk.Box = .{ null, null, null, null, null },
+        /// Buttons that open the URL bound to each row.
         recent_buttons: [recent_capacity]?*gtk.Button = .{ null, null, null, null, null },
+        /// Buttons that remove the URL bound to each row.
+        recent_remove_buttons: [recent_capacity]?*gtk.Button = .{ null, null, null, null, null },
         /// Whether each custom row has been registered with the popover menu.
         recent_children_added: [recent_capacity]bool = .{ false, false, false, false, false },
         /// Owned URLs shown by `recent_buttons`, newest first.
@@ -143,7 +147,6 @@ pub const NewTabButton = extern struct {
         C.initInstance(self);
         self.registerActions();
         self.bindMenu();
-        self.setupRecentButtons();
     }
 
     /// Creates a new-tab button.
@@ -207,8 +210,10 @@ pub const NewTabButton = extern struct {
     }
 
     /// Adds the custom rows used by the dynamic recent-URL menu section.
-    fn setupRecentButtons(self: *Self) void {
-        for (0..recent_capacity) |i| {
+    fn setupRecentButtons(self: *Self, popover_menu: *gtk.PopoverMenu) void {
+        const data = private(self);
+        for (recent_ids, 0..) |id, i| {
+            if (data.recent_children_added[i]) continue;
             const button = gtk.Button.newWithLabel("");
             gtk.Button.setUseUnderline(button, 0);
             gtk.Button.setCanShrink(button, 1);
@@ -225,8 +230,43 @@ pub const NewTabButton = extern struct {
                 }
             }
             _ = gtk.Button.signals.clicked.connect(button, *Self, &onRecentClicked, self, .{});
-            private(self).recent_buttons[i] = button;
+            self.createRecentRow(i, button);
+            const row = data.recent_rows[i].?;
+            const object = gobject.ext.as(gobject.Object, row);
+            _ = gobject.Object.refSink(object);
+            defer gobject.Object.unref(object);
+            if (gtk.PopoverMenu.addChild(popover_menu, gobject.ext.as(gtk.Widget, row), id.ptr) != 0) {
+                data.recent_children_added[i] = true;
+            } else {
+                data.recent_rows[i] = null;
+                data.recent_buttons[i] = null;
+                data.recent_remove_buttons[i] = null;
+            }
         }
+    }
+
+    /// Pairs a recent address with its independent remove action.
+    fn createRecentRow(self: *Self, i: usize, button: *gtk.Button) void {
+        const row = gtk.Box.new(.horizontal, 4);
+        gtk.Widget.addCssClass(gobject.ext.as(gtk.Widget, row), "new-tab-recent-row");
+        gtk.Box.append(row, gobject.ext.as(gtk.Widget, button));
+
+        const remove = gtk.Button.newFromIconName("edit-delete-symbolic");
+        const remove_widget = gobject.ext.as(gtk.Widget, remove);
+        gtk.Widget.addCssClass(remove_widget, "flat");
+        const label = i18n._("Remove from recent");
+        gtk.Widget.setTooltipText(remove_widget, label);
+        var properties = [_]gtk.AccessibleProperty{.label};
+        var values = [_]gobject.Value{gobject.ext.Value.newFrom(label)};
+        defer values[0].unset();
+        gtk.Accessible.updatePropertyValue(gobject.ext.as(gtk.Accessible, remove), 1, &properties, &values);
+        _ = gtk.Button.signals.clicked.connect(remove, *Self, &onRecentRemoveClicked, self, .{});
+        gtk.Box.append(row, remove_widget);
+
+        const data = private(self);
+        data.recent_rows[i] = row;
+        data.recent_buttons[i] = button;
+        data.recent_remove_buttons[i] = remove;
     }
 
     /// Emits the recent URL represented by the clicked custom row.
@@ -237,6 +277,22 @@ pub const NewTabButton = extern struct {
             const url = data.recent_urls[i] orelse return;
             self.dismiss();
             signals.open_url.impl.emit(self, null, .{url.ptr}, null);
+            return;
+        }
+    }
+
+    /// Removes the bound URL before rebuilding the open menu frees its copy.
+    fn onRecentRemoveClicked(button: *gtk.Button, self: *Self) callconv(.c) void {
+        const data = private(self);
+        for (data.recent_remove_buttons, 0..) |candidate, i| {
+            if (candidate != button) continue;
+            const url = data.recent_urls[i] orelse return;
+            {
+                var store = settings.Store.open() catch return;
+                defer store.deinit();
+                if (!store.removeRecentUrl(url)) return;
+            }
+            self.rebuildRecent();
             return;
         }
     }
@@ -255,53 +311,70 @@ pub const NewTabButton = extern struct {
         if (private(self).popover) |popover| gtk.Popover.popdown(popover);
     }
 
-    /// Updates the menu model's recent-URL section from the stored URLs.
+    /// Rebinds the existing rows while the recent section is nonempty.
     fn rebuildRecent(self: *Self) void {
         const data = private(self);
         const menu = data.menu orelse return;
-        if (data.recent_section_present) {
-            gio.Menu.remove(menu, 1);
-            data.recent_section_present = false;
-        }
-        self.freeRecentUrls();
+        const popover = data.popover orelse return;
+        const popover_menu: *gtk.PopoverMenu = @ptrCast(@alignCast(popover));
         const urls = blk: {
             var store = settings.Store.open() catch return;
             defer store.deinit();
             break :blk store.readRecentUrls();
         };
         defer settings.Store.freeRecentUrls(urls);
+        self.freeRecentUrls();
         var count: usize = 0;
         for (urls) |url| {
-            if (count >= recent_capacity) break;
-            const owned = allocator.dupeSentinel(u8, url, 0) catch continue;
-            data.recent_urls[count] = owned;
-            if (data.recent_buttons[count]) |button| {
-                gtk.Button.setLabel(button, owned.ptr);
-                gtk.Widget.setTooltipText(gobject.ext.as(gtk.Widget, button), owned.ptr);
-            }
+            if (count == recent_capacity) break;
+            data.recent_urls[count] = allocator.dupeSentinel(u8, url, 0) catch continue;
             count += 1;
         }
-        if (count == 0) return;
+        if (count == 0) {
+            if (data.recent_section_present) self.removeRecentSection(menu, popover_menu);
+            return;
+        }
+        if (!data.recent_section_present) self.addRecentSection(menu);
+        self.setupRecentButtons(popover_menu);
+        for (data.recent_rows, 0..) |slot, i| {
+            const row = slot orelse continue;
+            gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, row), @intFromBool(i < count));
+            const url = data.recent_urls[i] orelse continue;
+            const button = data.recent_buttons[i] orelse continue;
+            gtk.Button.setLabel(button, url.ptr);
+            gtk.Widget.setTooltipText(gobject.ext.as(gtk.Widget, button), url.ptr);
+        }
+    }
 
+    /// Registers one custom slot per possible address for this section's lifetime.
+    fn addRecentSection(self: *Self, menu: *gio.Menu) void {
+        const data = private(self);
         const section = gio.Menu.new();
         defer gobject.Object.unref(@ptrCast(@alignCast(section)));
-        for (0..count) |i| {
+        for (recent_ids) |id| {
             const item = gio.MenuItem.new(null, null);
             defer gobject.Object.unref(@ptrCast(@alignCast(item)));
-            gio.MenuItem.setAttributeValue(item, "custom", glib.Variant.newString(recent_ids[i].ptr));
+            gio.MenuItem.setAttributeValue(item, "custom", glib.Variant.newString(id.ptr));
             gio.Menu.appendItem(section, item);
         }
         gio.Menu.insertSection(menu, 1, i18n._("Recent"), gobject.ext.as(gio.MenuModel, section));
         data.recent_section_present = true;
-        const popover = data.popover orelse return;
-        const popover_menu: *gtk.PopoverMenu = @ptrCast(@alignCast(popover));
-        for (0..count) |i| {
-            if (data.recent_children_added[i]) continue;
-            const button = data.recent_buttons[i] orelse continue;
-            if (gtk.PopoverMenu.addChild(popover_menu, gobject.ext.as(gtk.Widget, button), recent_ids[i].ptr) != 0) {
-                data.recent_children_added[i] = true;
-            }
-        }
+    }
+
+    /// Detach the model to discard GTK's custom IDs along with the old rows.
+    fn removeRecentSection(self: *Self, menu: *gio.Menu, popover_menu: *gtk.PopoverMenu) void {
+        const data = private(self);
+        data.recent_rows = @splat(null);
+        data.recent_buttons = @splat(null);
+        data.recent_remove_buttons = @splat(null);
+        data.recent_children_added = @splat(false);
+        data.recent_section_present = false;
+        const object = gobject.ext.as(gobject.Object, menu);
+        _ = gobject.Object.ref(object);
+        defer gobject.Object.unref(object);
+        gtk.PopoverMenu.setMenuModel(popover_menu, null);
+        gio.Menu.remove(menu, 1);
+        gtk.PopoverMenu.setMenuModel(popover_menu, gobject.ext.as(gio.MenuModel, menu));
     }
 
     /// Frees the URLs owned by the recent menu rows.
