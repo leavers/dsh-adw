@@ -4,11 +4,11 @@ const adw = @import("adw");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const coordinator = @import("../../connect/coordinator.zig");
+const coordinator = @import("../../session/coordinator.zig");
 const url = @import("../../connect/url.zig");
 const ConnectContent = @import("connect_content/connect_content.zig").ConnectContent;
-const i18n = @import("../../i18n.zig");
-const WebView = @import("../../web/web_view.zig").WebView;
+const i18n = @import("../../shared/i18n.zig");
+const WebView = @import("../../web/page/web_view.zig").WebView;
 const watch = @import("../../session/watch.zig");
 const allocator = std.heap.page_allocator;
 

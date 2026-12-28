@@ -7,8 +7,7 @@ from subprocess import Popen
 
 import pytest
 from common.desktop import Desktop, Node
-
-from .helpers import connected
+from e2e.tab_helpers import connected
 
 
 @pytest.fixture

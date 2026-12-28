@@ -23,62 +23,66 @@ msgstr "Background permission was denied."
 msgid "Allow it in system settings or use the system tray instead."
 msgstr "Allow it in system settings or use the system tray instead."
 
-#: src/connect/coordinator.zig:839
+#: src/session/background.zig:116
+msgid "Keep dsh-adw running in the background to keep the session open."
+msgstr "Keep dsh-adw running in the background to keep the session open."
+
+#: src/session/coordinator.zig:839
 msgid "Missing token."
 msgstr "Missing token."
 
-#: src/connect/coordinator.zig:840
+#: src/session/coordinator.zig:840
 msgid "Token rejected."
 msgstr "Token rejected."
 
-#: src/connect/coordinator.zig:841
+#: src/session/coordinator.zig:841
 msgid "That address is not a dsh web server."
 msgstr "That address is not a dsh web server."
 
-#: src/connect/coordinator.zig:842
+#: src/session/coordinator.zig:842
 msgid "That address could not be reached."
 msgstr "That address could not be reached."
 
-#: src/connect/coordinator.zig:843
+#: src/session/coordinator.zig:843
 msgid "Built-in dsh is still in use. Try again after it stops."
 msgstr "Built-in dsh is still in use. Try again after it stops."
 
-#: src/connect/coordinator.zig:846
+#: src/session/coordinator.zig:846
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
-#: src/connect/coordinator.zig:847
+#: src/session/coordinator.zig:847
 #: src/ui/window/connect_content/connect_content.zig:436
 msgid "There is no ~/.dsh directory yet."
 msgstr "There is no ~/.dsh directory yet."
 
-#: src/connect/coordinator.zig:848
+#: src/session/coordinator.zig:848
 msgid "The built-in runtime does not support this processor."
 msgstr "The built-in runtime does not support this processor."
 
-#: src/connect/coordinator.zig:849 src/ui/dialogs/share/share_dialog.zig:265
+#: src/session/coordinator.zig:849 src/ui/dialogs/share/share_dialog.zig:265
 #: src/update/manager.zig:505
 msgid "No free port available to start."
 msgstr "No free port available to start."
 
-#: src/connect/coordinator.zig:850
+#: src/session/coordinator.zig:850
 msgid "The dsh web server did not start."
 msgstr "The dsh web server did not start."
 
-#: src/connect/coordinator.zig:851
+#: src/session/coordinator.zig:851
 msgid "The built-in runtime could not be installed."
 msgstr "The built-in runtime could not be installed."
 
-#: src/connect/coordinator.zig:852
+#: src/session/coordinator.zig:852
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "The credentials in ~/.dsh could not be read."
 
-#: src/connect/coordinator.zig:853 src/ui/dialogs/share/share_dialog.zig:121
+#: src/session/coordinator.zig:853 src/ui/dialogs/share/share_dialog.zig:121
 #: src/ui/dialogs/share/share_dialog.zig:269
 msgid "Not enough memory."
 msgstr "Not enough memory."
 
-#: src/connect/job.zig:680 src/update/matrix_compat.zig:52
+#: src/session/job.zig:680 src/web/page/matrix_compat.zig:52
 msgid ""
 "This dsh version is not verified with this app version and may be "
 "incompatible"
@@ -86,29 +90,25 @@ msgstr ""
 "This dsh version is not verified with this app version and may be "
 "incompatible"
 
-#: src/connect/job.zig:684
+#: src/session/job.zig:684
 msgid "Unverified dsh version"
 msgstr "Unverified dsh version"
 
-#: src/connect/job.zig:685
+#: src/session/job.zig:685
 #: src/ui/dialogs/preferences/preferences_dialog.zig:265
 msgid "_Cancel"
 msgstr "_Cancel"
 
-#: src/connect/job.zig:686
+#: src/session/job.zig:686
 msgid "_Continue"
 msgstr "_Continue"
 
-#: src/session/background.zig:116
-msgid "Keep dsh-adw running in the background to keep the session open."
-msgstr "Keep dsh-adw running in the background to keep the session open."
-
-#: src/tray.zig:453 src/ui/window/chrome/chrome.blp:51
+#: src/session/tray.zig:453 src/ui/window/chrome/chrome.blp:51
 #: src/ui/window/init_page/init-page.blp:19
 msgid "Quit"
 msgstr "Quit"
 
-#: src/tray.zig:453
+#: src/session/tray.zig:453
 msgid "Show Window"
 msgstr "Show Window"
 

@@ -3,8 +3,8 @@
 from subprocess import Popen
 
 from common.desktop import Desktop, Node, wait_for, win_action
+from e2e.tab_helpers import CONTROL, PAGE, SHIFT, activate, chord, tabs, window_title
 
-from .helpers import CONTROL, PAGE, SHIFT, activate, chord, tabs, window_title
 from .test_connect_transfer import open_page
 
 

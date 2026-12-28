@@ -22,21 +22,15 @@ from .a11y import (
     DBUS_BUS,
     PROPERTIES,
     ROOT,
-    Endpoint,
     Node,
     accessible_name,
     activate_gtk_action,
-    call,
     connect_a11y,
     do_action,
     find_app,
     find_node,
     get_a11y,
-    log_tail,
-    redact,
     set_entry_text,
-    spawn,
-    wait_for,
     walk_tree,
 )
 from .compositors import BaseCompositor, GnomeShellCompositor, StartedCompositor
@@ -47,6 +41,8 @@ from .narration import (
     load_config,
     parse_hold,
 )
+from .services.dbus import Endpoint, call, wait_for
+from .services.process import log_tail, redact, spawn
 from .target import AppTarget
 
 SHELL = "org.gnome.Shell"

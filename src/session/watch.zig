@@ -1,7 +1,7 @@
 //! Bind status to a particular service generation, independently of tab placement.
 const std = @import("std");
 const glib = @import("glib");
-const coordinator = @import("../connect/coordinator.zig");
+const coordinator = @import("coordinator.zig");
 const monitor = @import("monitor.zig");
 const history = @import("load.zig");
 const probe = @import("../connect/probe.zig");

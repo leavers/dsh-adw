@@ -9,9 +9,9 @@ from pathlib import Path
 from subprocess import Popen
 from time import sleep
 
-from common.a11y import spawn
 from common.desktop import COMPOSER, Desktop, Node, launch_app, press, wait_for
 from common.dsh_runtime import resolve_host_runtime
+from common.services.process import spawn
 from common.target import AppTarget
 
 CONTROL = 0xFFE3

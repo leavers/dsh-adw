@@ -1,22 +1,15 @@
-"""Low-level D-Bus, AT-SPI, process spawning, and log redaction helpers."""
+"""AT-SPI tree queries and GTK actions on private test buses."""
 
 from __future__ import annotations
 
-import os
-import re
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import ExitStack
-from pathlib import Path
-from subprocess import Popen, TimeoutExpired
-from tempfile import TemporaryFile
-from time import monotonic, sleep
-from typing import IO, Any
+from collections.abc import Iterator
+from typing import Any
 
-from jeepney import DBusAddress, new_method_call
 from jeepney.io.blocking import DBusConnection, open_dbus_connection
-from jeepney.wrappers import DBusErrorResponse, unwrap_msg
+from jeepney.wrappers import DBusErrorResponse
 
-Endpoint = tuple[str, str, str]
+from .services.dbus import Endpoint, call, wait_for
+
 Node = tuple[str, str]
 
 ACCESS = "org.a11y.atspi"
@@ -39,73 +32,6 @@ APP_OBJ = "/io/github/leavers/dsh_adw"
 WIN_OBJ = "/io/github/leavers/dsh_adw/window/1"
 
 _ROLE_LABEL_ID = 79
-
-
-def call(
-    bus: DBusConnection, endpoint: Endpoint, method: str, *payload: Any
-) -> tuple[Any, ...]:
-    """Make a bounded D-Bus call and return its reply fields."""
-    destination, path, interface = endpoint
-    address = DBusAddress(path, bus_name=destination, interface=interface)
-    signature, *args = payload or (None,)
-    message = new_method_call(address, method, signature, tuple(args))
-    return unwrap_msg(bus.send_and_get_reply(message, timeout=5))
-
-
-def wait_for[T](
-    check: Callable[[], T | None], description: str, timeout: float = 25
-) -> T:
-    """Wait for a truthy result, retrying while a service or widget is starting."""
-    deadline = monotonic() + timeout
-    last_error: Exception | None = None
-    while monotonic() < deadline:
-        try:
-            if result := check():
-                return result
-        except (DBusErrorResponse, TimeoutError, OSError) as error:
-            last_error = error
-        sleep(0.1)
-    raise AssertionError(f"Timed out waiting for {description}") from last_error
-
-
-def redact(text: str) -> str:
-    """Do not persist launch URLs, which can contain dsh session tokens."""
-    return re.sub(r"https?://[^\s]+", "[URL]", text)
-
-
-def log_tail(log: IO[bytes]) -> str:
-    """Read recent output without moving the running child's write offset."""
-    fd = log.fileno()
-    offset = max(0, os.fstat(fd).st_size - 32_768)
-    return redact(os.pread(fd, 32_768, offset).decode(errors="replace"))
-
-
-def spawn(
-    stack: ExitStack,
-    name: str,
-    args: Sequence[str | Path],
-    env: Mapping[str, str],
-) -> tuple[Popen[bytes], IO[bytes]]:
-    """Start a child process, terminate it on exit, and write redacted log tail."""
-    log = stack.enter_context(TemporaryFile())
-    process = Popen([str(part) for part in args], env=dict(env), stdout=log, stderr=log)
-
-    def stop() -> None:
-        """Stop the child process and persist a redacted log tail if configured."""
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=3)
-            except TimeoutExpired:
-                process.kill()
-                process.wait()
-        if log_root := os.environ.get("E2E_LOGS"):
-            target_dir = Path(log_root)
-            target_dir.mkdir(parents=True, exist_ok=True)
-            (target_dir / f"{name}.log").write_text(log_tail(log))
-
-    stack.callback(stop)
-    return process, log
 
 
 def get_a11y(access: DBusConnection, node: Node, query: str, *args: Any) -> Any:

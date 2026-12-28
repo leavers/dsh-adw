@@ -180,7 +180,7 @@ _HANDLERS = {
                 "just check::health check gtk-rules",
             ),
         ),
-        ["uv", "run", "--locked", "code-health"],
+        ["uv", "run", "--locked", "code-health", "--allow-rules"],
         arg_name="CODE_HEALTH_ARGS",
         arg_help="Subcommand and flags forwarded to `code-health`.",
     ),

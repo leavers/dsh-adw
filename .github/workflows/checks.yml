@@ -131,6 +131,13 @@ jobs:
           key: deps-${{ hashFiles('scripts/ci/ci-setup.sh', '**/uv.lock') }}
           restore-keys: deps-
 
+      - name: Install pinned code-health rules
+        uses: actions/checkout@v7
+        with:
+          repository: leavers/code-health
+          ref: 3905c21f366ef99f68f14c6dc0f6615fa1202316
+          path: .code-health/rules
+          persist-credentials: false
       - run: sh scripts/ci/ci-setup.sh health
       - run: just check::health check
 

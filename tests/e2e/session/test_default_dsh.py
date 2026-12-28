@@ -5,10 +5,10 @@ from contextlib import ExitStack, chdir
 from pathlib import Path
 
 import pytest
-from common.a11y import log_tail, spawn
 from common.compositors import BaseCompositor
 from common.desktop import Desktop, launch_app, press, wait_for
 from common.dsh_runtime import resolve_host_runtime
+from common.services.process import log_tail, spawn
 
 
 @pytest.mark.parametrize("removed", [False, True])

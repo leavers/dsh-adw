@@ -49,7 +49,8 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 ├── LICENSE
 ├── build.zig
 ├── build.zig.zon
-├── .code-health.toml     # repository-specific code-health thresholds
+├── .code-health.toml     # explicit rule selection and repository thresholds
+├── .code-health/rules/   # trusted local rule checkout or pinned CI snapshot
 ├── justfile
 ├── package.json          # local-only dev dependencies and biome config
 ├── pnpm-lock.yaml
@@ -62,7 +63,7 @@ This repository uses a tree of `AGENTS.md` files. Read this file first, then the
 
 - Linux only. Do not add a `src/platform/` split or a non-Linux backend.
 - Data lives in `$XDG_DATA_HOME/dsh-adw/data` and cache in `$XDG_CACHE_HOME/dsh-adw`.
-- The optional system tray is GTK4 only: a session-bus StatusNotifierItem and Canonical DBusMenu exported by `src/tray.zig`, shown by the GNOME appindicator extension. Never add a GTK3 tray backend.
+- The optional system tray is GTK4 only: a session-bus StatusNotifierItem and Canonical DBusMenu exported by `src/session/tray.zig`, shown by the GNOME appindicator extension. Never add a GTK3 tray backend.
 - Keep the gobject dependency pinned to the version in `build.zig.zon`.
 - The released binary supports libadwaita 1.8 and later. Do not use newer
   Adwaita or GTK symbols without raising the floor in `README.md` and
@@ -133,6 +134,8 @@ zig fmt --check src build.zig
 Run `just` to list all modules and recipes, and pass `--help` to any `just <module>::<recipe>` for usage and examples.
 
 Enable the repository hooks once per clone with `git config core.hooksPath .githooks`.
+
+`just check::health` authorizes Python code in `.code-health/rules`. Link a trusted rules checkout there and add `.code-health/rules` to `.worktreeinclude` for local development. Keep the engine revision in `pyproject.toml` and the rules revision in the health workflow compatible.
 
 `just worktree::*` uses [worktree-helper](https://github.com/leavers/worktree-helper) pinned in the root `uv.lock`. `just worktree::add --shell feat/my-change` creates a worktree. The optional, ignored `.worktreeinclude` in the invoking checkout lists local files to inherit. Include `.worktreeinclude` itself to pass the rules on to nested worktrees.
 

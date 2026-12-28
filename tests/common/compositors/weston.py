@@ -6,7 +6,8 @@ from collections.abc import Mapping
 from contextlib import ExitStack
 from pathlib import Path
 
-from common.a11y import log_tail, spawn, wait_for
+from common.services.dbus import wait_for
+from common.services.process import log_tail, spawn
 
 from .base import DISPLAY, BaseCompositor, StartedCompositor
 

@@ -32,5 +32,7 @@ ENV PATH=/opt/zig:$PATH
 
 WORKDIR /opt/e2e
 COPY pyproject.toml uv.lock ./
+# The test runner does not need the two Git-backed development tools.
 RUN UV_PROJECT_ENVIRONMENT=/opt/e2e-venv UV_PYTHON_DOWNLOADS=never \
-    uv sync --locked --python /usr/bin/python3.15 --no-install-project --no-cache
+    uv sync --locked --python /usr/bin/python3.15 --no-install-project --no-cache \
+    --no-install-package code-health --no-install-package worktree-helper

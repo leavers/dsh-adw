@@ -11,11 +11,12 @@ from contextlib import ExitStack
 from pathlib import Path
 from time import sleep
 
-from common.a11y import connect_a11y, find_app, get_a11y, spawn, wait_for, walk_tree
+from common.a11y import connect_a11y, find_app, get_a11y, wait_for, walk_tree
 from common.compositors import DISPLAY
 from common.desktop import Desktop, Node, launch_app, press
 from common.marks import compositor, requires
 from common.mock_llm import MockLlmServer
+from common.services.process import spawn
 from common.target import AppTarget
 from jeepney.io.blocking import DBusConnection, open_dbus_connection
 

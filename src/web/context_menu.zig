@@ -3,7 +3,7 @@
 //! no menu anywhere else.
 const gio = @import("gio");
 const gobject = @import("gobject");
-const i18n = @import("../i18n.zig");
+const i18n = @import("../shared/i18n.zig");
 const menu = @import("menu.zig");
 const std = @import("std");
 const webkit = @import("webkit_abi");

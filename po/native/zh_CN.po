@@ -24,90 +24,90 @@ msgstr "后台运行权限被拒绝。"
 msgid "Allow it in system settings or use the system tray instead."
 msgstr "请在系统设置中允许，或改用系统托盘。"
 
-#: src/connect/coordinator.zig:839
+#: src/session/background.zig:116
+msgid "Keep dsh-adw running in the background to keep the session open."
+msgstr "在后台保持 dsh-adw 运行，以保留当前会话。"
+
+#: src/session/coordinator.zig:839
 msgid "Missing token."
 msgstr "链接缺少 token。"
 
-#: src/connect/coordinator.zig:840
+#: src/session/coordinator.zig:840
 msgid "Token rejected."
 msgstr "服务器拒绝了 token。"
 
-#: src/connect/coordinator.zig:841
+#: src/session/coordinator.zig:841
 msgid "That address is not a dsh web server."
 msgstr "该地址不是 dsh web 服务器。"
 
-#: src/connect/coordinator.zig:842
+#: src/session/coordinator.zig:842
 msgid "That address could not be reached."
 msgstr "无法连接到该地址。"
 
-#: src/connect/coordinator.zig:843
+#: src/session/coordinator.zig:843
 msgid "Built-in dsh is still in use. Try again after it stops."
 msgstr "内置 dsh 仍在使用中。请等它停止后重试。"
 
-#: src/connect/coordinator.zig:846
+#: src/session/coordinator.zig:846
 msgid "The dsh command is not installed."
 msgstr "未安装 dsh 命令。"
 
-#: src/connect/coordinator.zig:847
+#: src/session/coordinator.zig:847
 #: src/ui/window/connect_content/connect_content.zig:436
 msgid "There is no ~/.dsh directory yet."
 msgstr "还没有 ~/.dsh 目录。"
 
-#: src/connect/coordinator.zig:848
+#: src/session/coordinator.zig:848
 msgid "The built-in runtime does not support this processor."
 msgstr "内置运行时暂不支持此处理器。"
 
-#: src/connect/coordinator.zig:849 src/ui/dialogs/share/share_dialog.zig:265
+#: src/session/coordinator.zig:849 src/ui/dialogs/share/share_dialog.zig:265
 #: src/update/manager.zig:505
 msgid "No free port available to start."
 msgstr "没有找到空闲端口启动。"
 
-#: src/connect/coordinator.zig:850
+#: src/session/coordinator.zig:850
 msgid "The dsh web server did not start."
 msgstr "dsh web 服务未能启动。"
 
-#: src/connect/coordinator.zig:851
+#: src/session/coordinator.zig:851
 msgid "The built-in runtime could not be installed."
 msgstr "内置运行时安装失败。"
 
-#: src/connect/coordinator.zig:852
+#: src/session/coordinator.zig:852
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "无法读取 ~/.dsh 中的凭据。"
 
-#: src/connect/coordinator.zig:853 src/ui/dialogs/share/share_dialog.zig:121
+#: src/session/coordinator.zig:853 src/ui/dialogs/share/share_dialog.zig:121
 #: src/ui/dialogs/share/share_dialog.zig:269
 msgid "Not enough memory."
 msgstr "内存不足。"
 
-#: src/connect/job.zig:680 src/update/matrix_compat.zig:52
+#: src/session/job.zig:680 src/web/page/matrix_compat.zig:52
 msgid ""
 "This dsh version is not verified with this app version and may be "
 "incompatible"
 msgstr "此 dsh 版本未与当前应用版本一起验证，可能存在兼容性问题。"
 
-#: src/connect/job.zig:684
+#: src/session/job.zig:684
 msgid "Unverified dsh version"
 msgstr "未验证的 dsh 版本"
 
-#: src/connect/job.zig:685
+#: src/session/job.zig:685
 #: src/ui/dialogs/preferences/preferences_dialog.zig:265
 msgid "_Cancel"
 msgstr "取消(_C)"
 
-#: src/connect/job.zig:686
+#: src/session/job.zig:686
 msgid "_Continue"
 msgstr "_继续"
 
-#: src/session/background.zig:116
-msgid "Keep dsh-adw running in the background to keep the session open."
-msgstr "在后台保持 dsh-adw 运行，以保留当前会话。"
-
-#: src/tray.zig:453 src/ui/window/chrome/chrome.blp:51
+#: src/session/tray.zig:453 src/ui/window/chrome/chrome.blp:51
 #: src/ui/window/init_page/init-page.blp:19
 msgid "Quit"
 msgstr "退出"
 
-#: src/tray.zig:453
+#: src/session/tray.zig:453
 msgid "Show Window"
 msgstr "显示窗口"
 

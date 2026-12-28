@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 from pathlib import Path
 
@@ -12,7 +11,15 @@ from common.desktop import Desktop, launch_app, win_action
 from common.marks import compositor, requires
 from common.target import APP_ID, AppTarget
 
-from ..helpers import ci_env, dsh_html, find_tray_item, gsettings, start_html_server
+from ..helpers import (
+    ci_env,
+    dsh_html,
+    find_tray_item,
+    grant_background_permission,
+    gsettings,
+    prepare_portals,
+    start_html_server,
+)
 
 pytestmark = [
     compositor("gnome-shell"),
@@ -38,11 +45,6 @@ PROPERTIES = "org.freedesktop.DBus.Properties"
 BACKGROUND_MONITOR = (
     "org.freedesktop.background.Monitor",
     "/org/freedesktop/background/monitor",
-)
-PERMISSION_STORE = (
-    "org.freedesktop.impl.portal.PermissionStore",
-    "/org/freedesktop/impl/portal/PermissionStore",
-    "org.freedesktop.impl.portal.PermissionStore",
 )
 APP_FREEDESKTOP = (
     APP_ID,
@@ -73,51 +75,6 @@ def _background_apps(desktop: Desktop) -> list[dict]:
 
 def _listed(desktop: Desktop) -> bool:
     return any(entry.get("app_id") == APP_ID for entry in _background_apps(desktop))
-
-
-def _prepare_portals(desktop: Desktop, env: dict[str, str]) -> None:
-    """Expose Flatpak state to portals and pre-grant background permission."""
-    run_dir = Path(env["XDG_RUNTIME_DIR"])
-    # xdg-desktop-portal runs `flatpak ps` to map the peer's PID to its Flatpak
-    # instance; expose the host per-user instance state on the private runtime dir.
-    flatpak_link = run_dir / ".flatpak"
-    if not flatpak_link.exists() and not flatpak_link.is_symlink():
-        host_info = Path(f"/run/user/{os.getuid()}") / ".flatpak"
-        if host_info.is_dir():
-            flatpak_link.symlink_to(host_info, target_is_directory=True)
-
-    # Route D-Bus-activated portals to the GNOME backend and this test's
-    # isolated HOME/XDG dirs before anything activates them on the private bus.
-    call(
-        desktop.session,
-        ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus"),
-        "UpdateActivationEnvironment",
-        "a{ss}",
-        {
-            "XDG_CURRENT_DESKTOP": "GNOME",
-            "XDG_SESSION_DESKTOP": "GNOME",
-            "XDG_SESSION_TYPE": "wayland",
-            "HOME": env["HOME"],
-            "XDG_DATA_HOME": env["XDG_DATA_HOME"],
-            "XDG_CONFIG_HOME": env["XDG_CONFIG_HOME"],
-        },
-    )
-    _grant_background_permission(desktop, "yes")
-
-
-def _grant_background_permission(desktop: Desktop, value: str) -> None:
-    """Set the PermissionStore background permission to `[value]` or `no`."""
-    call(
-        desktop.session,
-        PERMISSION_STORE,
-        "SetPermission",
-        "sbssas",
-        "background",
-        True,
-        "background",
-        APP_ID,
-        [value],
-    )
 
 
 def _open_background_prefs(desktop: Desktop, root: object) -> None:
@@ -164,7 +121,7 @@ def test_flatpak_background_portal_and_monitor(
 ) -> None:
     """Flatpak background switch holds the app, lists it, and restores it."""
     env = ci_env(tmp_path)
-    _prepare_portals(desktop, env)
+    prepare_portals(desktop, env)
 
     with (
         start_html_server({"/": (200, dsh_html("BG_PAGE"))}) as base,
@@ -213,7 +170,7 @@ def test_flatpak_tray_greys_out_without_turning_off(
 ) -> None:
     """Tray row is greyed out while background is off, but keeps its value."""
     env = ci_env(tmp_path)
-    _prepare_portals(desktop, env)
+    prepare_portals(desktop, env)
 
     with (
         start_html_server({"/": (200, dsh_html("BG_TRAY"))}) as base,
@@ -277,7 +234,7 @@ def test_flatpak_tray_greys_out_without_turning_off(
 def test_flatpak_background_revoke_and_denial(desktop: Desktop, tmp_path: Path) -> None:
     """Disabling while hidden restores the window; denial rolls back the switch."""
     env = ci_env(tmp_path)
-    _prepare_portals(desktop, env)
+    prepare_portals(desktop, env)
 
     with (
         start_html_server({"/": (200, dsh_html("BG_REVOKE"))}) as base,
@@ -306,7 +263,7 @@ def test_flatpak_background_revoke_and_denial(desktop: Desktop, tmp_path: Path) 
 
         # Revoke portal permission, then request it: the switch must roll back
         # and the application must not enter background-active mode.
-        _grant_background_permission(desktop, "no")
+        grant_background_permission(desktop, "no")
         _open_background_prefs(desktop, root)
         assert desktop.do_action(root, "Run in the Background")
         wait_for(

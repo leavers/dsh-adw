@@ -4,7 +4,7 @@ const std = @import("std");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
-const i18n = @import("../i18n.zig");
+const i18n = @import("../shared/i18n.zig");
 
 const allocator = std.heap.page_allocator;
 

@@ -4,8 +4,7 @@ from pathlib import Path
 
 from common.desktop import Desktop, Node, press, wait_for
 from common.target import AppTarget
-
-from .helpers import PAGE, tabs
+from e2e.tab_helpers import PAGE, tabs
 
 
 def press_node(desktop: Desktop, node: Node) -> None:

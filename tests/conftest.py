@@ -15,7 +15,7 @@ from time import monotonic, sleep
 from types import FrameType
 
 import pytest
-from common.a11y import spawn, wait_for
+from common.a11y import wait_for
 from common.compositors import get_compositor
 from common.desktop import Desktop, launch_app
 from common.dsh_runtime import SESSION
@@ -28,6 +28,7 @@ from common.marks import (
 )
 from common.narration import CliOptions, load_config, parse_hold, validate_cli_options
 from common.sandbox import RunOptions, get_sandbox
+from common.services.process import spawn
 from common.target import AppTarget
 
 pytest_plugins = ("common.ci_guards.plugin",)

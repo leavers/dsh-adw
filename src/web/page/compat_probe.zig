@@ -4,8 +4,8 @@ const gio = @import("gio");
 const gobject = @import("gobject");
 const glib = @import("glib");
 const webkit = @import("webkit_abi");
-const actions = @import("../actions.zig");
-const ManualCompat = @import("../update/matrix_compat.zig").ManualCompat;
+const actions = @import("../../shared/actions.zig");
+const ManualCompat = @import("matrix_compat.zig").ManualCompat;
 const allocator = std.heap.page_allocator;
 
 /// WebKit retains its engine during evaluation, but the page may be destroyed.
