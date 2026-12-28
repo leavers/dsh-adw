@@ -13,7 +13,7 @@ const user_dsh = @import("../../../connect/user_dsh.zig");
 const template = @import("../../../host/template.zig");
 const UrlEntryRow = @import("../../widgets/url_entry_row/url_entry_row.zig").UrlEntryRow;
 const PermissionRow = @import("permission_row/permission_row.zig").PermissionRow;
-const permission_store = @import("../../../web/permission_store.zig");
+const permission_store = @import("../../../shared/permission_store.zig");
 const RowTarget = permission_store.Target;
 
 const allocator = std.heap.page_allocator;

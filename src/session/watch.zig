@@ -6,7 +6,7 @@ const monitor = @import("monitor.zig");
 const history = @import("load.zig");
 const probe = @import("../connect/probe.zig");
 const relay = @import("../share/relay.zig");
-const permission_store = @import("../web/permission_store.zig");
+const permission_store = @import("../shared/permission_store.zig");
 const Target = coordinator.Target;
 const allocator = std.heap.page_allocator;
 

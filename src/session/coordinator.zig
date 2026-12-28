@@ -13,7 +13,7 @@ const updates = @import("../update/manager.zig");
 const settings = @import("../shared/settings.zig");
 const url = @import("../connect/url.zig");
 const user_dsh = @import("../connect/user_dsh.zig");
-const permission_store = @import("../web/permission_store.zig");
+const permission_store = @import("../shared/permission_store.zig");
 
 const allocator = std.heap.page_allocator;
 const gobject = @import("gobject");

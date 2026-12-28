@@ -2,17 +2,17 @@
 const std = @import("std");
 const gio = @import("gio");
 const glib = @import("glib");
-const auth = @import("../connect/cookie.zig");
-const coordinator = @import("coordinator.zig");
-const probe = @import("../connect/probe.zig");
-const url = @import("../connect/url.zig");
-const watch = @import("watch.zig");
-const permission_store = @import("../web/permission_store.zig");
-const permissions = @import("../web/permissions.zig");
+const auth = @import("../../connect/cookie.zig");
+const coordinator = @import("../../session/coordinator.zig");
+const probe = @import("../../connect/probe.zig");
+const url = @import("../../connect/url.zig");
+const watch = @import("../../session/watch.zig");
+const permission_store = @import("../../shared/permission_store.zig");
+const permissions = @import("../permissions.zig");
 const webkit = @import("webkit_abi");
 const allocator = std.heap.page_allocator;
 
-const Load = @import("load.zig").Load;
+const Load = @import("../../session/load.zig").Load;
 
 /// States exposed to the selected tab's connection banner.
 pub const Connection = enum(c_uint) {

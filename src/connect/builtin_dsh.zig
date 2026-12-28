@@ -7,7 +7,7 @@ const gobject = @import("gobject");
 const soup = @import("soup_abi");
 const probe = @import("probe.zig");
 const user_dsh = @import("user_dsh.zig");
-const installer = @import("../update/npm/installer.zig");
+const installer = @import("../npm/installer.zig");
 
 /// Pinned runtime versions. Bump them together with the checksums they name.
 const node_version = "v26.13.1";

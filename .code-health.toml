@@ -27,7 +27,7 @@ singleton-excludes = [
   "/data/images/banner/",  # Single promotional banner image.
 ]
 
-[dependency-direction]
+[dependency-cycles]
 
 [gtk-rules]
 includes = ["src/**/*.zig", "src/ui/**/*.blp"]
