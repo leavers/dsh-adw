@@ -5,3 +5,9 @@
 .new-tab-recent > label {
   min-width: 0;
 }
+.new-tab-recent-row {
+  padding-right: 6px;
+}
+.new-tab-recent-row > button.image-button {
+  padding: 4px;
+}
