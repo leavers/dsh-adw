@@ -158,6 +158,42 @@ pub const Scope = struct {
     label: []const u8,
 };
 
+/// Permission binding carried by navigation actions and tab snapshots.
+pub const BoundScope = struct {
+    /// Origin for which the scope overrides the default site permissions.
+    origin: []const u8 = "",
+    /// Stable permission key, empty when unbound.
+    key: []const u8 = "",
+    /// Optional display name, which may contain newlines.
+    label: []const u8 = "",
+
+    /// Return an owned string. Never truncate a home path into a different key.
+    pub fn encode(allocator: std.mem.Allocator, origin: []const u8, key: []const u8, label: []const u8) ![:0]u8 {
+        if (origin.len == 0 or key.len == 0 or origin[0] == '@' or std.mem.indexOfScalar(u8, origin, '\n') != null) return error.InvalidScope;
+        // Only multiline Linux paths need a byte count. HTTP origins never start with '@'.
+        if (std.mem.indexOfScalar(u8, key, '\n') != null) {
+            return std.fmt.allocPrintSentinel(allocator, "@{d}\n{s}\n{s}\n{s}", .{ key.len, origin, key, label }, 0);
+        }
+        return std.fmt.allocPrintSentinel(allocator, "{s}\n{s}\n{s}", .{ origin, key, label }, 0);
+    }
+
+    /// Borrow the fields from text. A missing identity clears the previous binding.
+    pub fn decode(text: []const u8) BoundScope {
+        var parts = std.mem.splitScalar(u8, text, '\n');
+        var origin = parts.next() orelse return .{};
+        if (std.mem.startsWith(u8, origin, "@")) {
+            const len = std.fmt.parseInt(usize, origin[1..], 10) catch return .{};
+            origin = parts.next() orelse return .{};
+            const rest = parts.rest();
+            if (origin.len == 0 or len == 0 or len >= rest.len or rest[len] != '\n') return .{};
+            return .{ .origin = origin, .key = rest[0..len], .label = rest[len + 1 ..] };
+        }
+        const key = parts.next() orelse return .{};
+        if (origin.len == 0 or key.len == 0) return .{};
+        return .{ .origin = origin, .key = key, .label = parts.rest() };
+    }
+};
+
 /// One saved permission record.
 pub const Entry = struct {
     /// Stable scope key (`scheme://host[:port]` or `dsh-home:<path>`).
@@ -384,29 +420,40 @@ pub const Store = struct {
         self.notify();
     }
 
-    /// Removes the saved entry for `(scope_key, perm)` from GSettings and memory.
-    pub fn revoke(self: *Store, scope_key: []const u8, perm: Permission) !void {
-        for (self.entries.items, 0..) |entry, idx| {
-            if (entry.permission == perm and std.mem.eql(u8, entry.scope_key, scope_key)) {
-                const last_in_scope = !self.hasOtherEntriesForScope(scope_key, idx);
-                try self.resetPermission(scope_key, perm, last_in_scope);
-                var removed = self.entries.orderedRemove(idx);
-                removed.deinit(self.allocator);
-                self.notify();
-                return;
-            }
+    /// Revoke the whole row before notifying listeners, which may free scope_key.
+    pub fn revokeTarget(self: *Store, scope_key: []const u8, target: Target) !void {
+        if (try self.removePermissions(scope_key, target.permissions())) self.notify();
+    }
+
+    /// Clear one scope at a time and publish any completed removals even on error.
+    pub fn clearAll(self: *Store) !void {
+        const before = self.entries.items.len;
+        defer if (self.entries.items.len != before) self.notify();
+        while (self.entries.last()) |entry| {
+            _ = try self.removePermissions(entry.scope_key, std.enums.values(Permission));
         }
     }
 
-    /// Removes every saved permission entry from GSettings and memory.
-    pub fn clearAll(self: *Store) !void {
-        if (self.entries.items.len == 0) return;
-        for (self.entries.items) |entry| {
-            try self.resetPermission(entry.scope_key, entry.permission, true);
+    /// Collect matching indices before freeing any key that may alias scope_key.
+    fn removePermissions(self: *Store, scope_key: []const u8, perms: []const Permission) !bool {
+        var indices: [std.enums.values(Permission).len]usize = undefined;
+        var count: usize = 0;
+        var reset_metadata = true;
+        for (self.entries.items, 0..) |entry, idx| {
+            if (!std.mem.eql(u8, entry.scope_key, scope_key)) continue;
+            if (std.mem.indexOfScalar(Permission, perms, entry.permission) == null) {
+                reset_metadata = false;
+                continue;
+            }
+            indices[count] = idx;
+            count += 1;
         }
-        for (self.entries.items) |entry| entry.deinit(self.allocator);
-        self.entries.clearRetainingCapacity();
-        self.notify();
+        if (count == 0) return false;
+        const matches = indices[0..count];
+        try self.resetPermissions(scope_key, matches, reset_metadata);
+        for (matches) |idx| self.entries.items[idx].deinit(self.allocator);
+        self.entries.orderedRemoveMany(matches);
+        return true;
     }
 
     /// Registers a callback invoked after any mutation.
@@ -446,14 +493,6 @@ pub const Store = struct {
             .permission = perm,
             .decision = decision,
         });
-    }
-
-    /// Returns whether another entry besides `skip_idx` belongs to `scope_key`.
-    fn hasOtherEntriesForScope(self: *const Store, scope_key: []const u8, skip_idx: usize) bool {
-        for (self.entries.items, 0..) |entry, idx| {
-            if (idx != skip_idx and std.mem.eql(u8, entry.scope_key, scope_key)) return true;
-        }
-        return false;
     }
 
     /// Opens a `GSettings` instance for an explicit relocatable `path`.
@@ -511,13 +550,29 @@ pub const Store = struct {
         self.restrictKeyfilePermissions();
     }
 
-    /// Resets `perm` in GSettings (and scope metadata if no keys remain for that scope).
-    fn resetPermission(self: *const Store, scope_key: []const u8, perm: Permission, reset_metadata: bool) !void {
-        const gs = (try self.openSettingsForScope(scope_key)) orelse return;
+    /// Discard cached decisions when the backend no longer mirrors the file.
+    fn reopenBackend(self: *Store, file: [:0]const u8) void {
+        gobject.Object.unref(@ptrCast(@alignCast(self.backend.?)));
+        self.backend = gio.keyfileSettingsBackendNew(file, "/", null);
+    }
+
+    /// Apply all resets for this scope in one GSettings batch.
+    fn resetPermissions(self: *Store, scope_key: []const u8, indices: []const usize, reset_metadata: bool) !void {
+        if (self.schema == null) return;
+        if (self.keyfile_path) |file| {
+            if (glib.fileTest(file, .{ .is_regular = true }) == 0) {
+                if (std.posix.errno(std.c.access(file, std.posix.F_OK)) != .NOENT) return error.SaveFailed;
+                // Nothing remains on disk. Don't rewrite the old cache on the next save.
+                return self.reopenBackend(file);
+            }
+        }
+        const path = try scopeGSettingsPath(self.allocator, scope_key);
+        defer self.allocator.free(path);
+        const gs = self.openSettingsAtPath(path) orelse return;
         defer gobject.Object.unref(@ptrCast(@alignCast(gs)));
 
         gio.Settings.delay(gs);
-        gio.Settings.reset(gs, perm.key());
+        for (indices) |idx| gio.Settings.reset(gs, self.entries.items[idx].permission.key());
         if (reset_metadata) {
             gio.Settings.reset(gs, key_scope_key);
             gio.Settings.reset(gs, key_scope_label);
@@ -525,6 +580,19 @@ pub const Store = struct {
         gio.Settings.apply(gs);
         gio.Settings.sync();
         self.restrictKeyfilePermissions();
+
+        // A failed write still clears GSettings' cache. Verify the file before notifying.
+        if (self.keyfile_path) |file| {
+            errdefer self.reopenBackend(file);
+            const kf = glib.KeyFile.new();
+            defer glib.KeyFile.unref(kf);
+            if (glib.KeyFile.loadFromFile(kf, file, .{}, null) == 0) return error.SaveFailed;
+            path[path.len - 1] = 0;
+            const group = path[1 .. path.len - 1 :0];
+            for (indices) |idx| {
+                if (glib.KeyFile.hasKey(kf, group, self.entries.items[idx].permission.key(), null) != 0) return error.SaveFailed;
+            }
+        }
     }
 
     /// Enumerates existing groups in `keyfile_path` via `GKeyFile` and reads
@@ -614,6 +682,53 @@ pub fn shared() *Store {
     return &shared_store.?;
 }
 
+test "bound scope keeps the wire format and borrows the entire multiline label" {
+    const alloc = std.testing.allocator;
+    const origin = "http://localhost:3080";
+    const key = "dsh-home:/tmp/site";
+    const label = "Team\nWorkspace";
+    const encoded = try BoundScope.encode(alloc, origin, key, label);
+    defer alloc.free(encoded);
+    try std.testing.expectEqualStrings("http://localhost:3080\ndsh-home:/tmp/site\nTeam\nWorkspace", encoded);
+    const decoded = BoundScope.decode(encoded);
+    try std.testing.expectEqualStrings(origin, decoded.origin);
+    try std.testing.expectEqualStrings(key, decoded.key);
+    try std.testing.expectEqualStrings(label, decoded.label);
+}
+
+test "bound scope clears missing identities and leaves optional labels to the controller" {
+    for ([_][]const u8{
+        "",
+        "http://host",
+        "\nkey\nlabel",
+        "http://host\n\nlabel",
+        "@bad\nhttp://host\nkey",
+        "@99\nhttp://host\nkey",
+        "@2\nhttp://host\nkey\nlabel",
+    }) |text| {
+        const decoded = BoundScope.decode(text);
+        try std.testing.expectEqualStrings("", decoded.origin);
+        try std.testing.expectEqualStrings("", decoded.key);
+    }
+    for ([_][]const u8{ "http://host\nkey", "http://host\nkey\n" }) |text| {
+        const decoded = BoundScope.decode(text);
+        try std.testing.expectEqualStrings("key", decoded.key);
+        try std.testing.expectEqualStrings("", decoded.label);
+    }
+}
+
+test "a newline in a Linux home path does not truncate the permission key" {
+    const alloc = std.testing.allocator;
+    const key = "dsh-home:/one\ntwo";
+    const encoded = try BoundScope.encode(alloc, "http://host", key, "A\nB");
+    defer alloc.free(encoded);
+    const decoded = BoundScope.decode(encoded);
+    try std.testing.expectEqualStrings("http://host", decoded.origin);
+    try std.testing.expectEqualStrings(key, decoded.key);
+    try std.testing.expectEqualStrings("A\nB", decoded.label);
+    try std.testing.expectError(error.InvalidScope, BoundScope.encode(alloc, "http://host\nother", "key", "label"));
+}
+
 test "normalizeOrigin standardizes scheme, host, and default ports" {
     const alloc = std.testing.allocator;
     const a = (try normalizeOrigin(alloc, "HTTPS://Example.COM:443/chat?x=1")).?;
@@ -636,12 +751,34 @@ test "normalizeOrigin standardizes scheme, host, and default ports" {
 const TestCounter = struct {
     /// Number of observed store mutations.
     count: usize = 0,
-    /// Increments `count` on each mutation.
+    /// Simulate disposal of a row that owns the borrowed key.
+    row_key: ?[]u8 = null,
+    /// Invalidate the row on the first notification and count every mutation.
     fn onChange(ctx: ?*anyopaque) void {
         const self: *@This() = @ptrCast(@alignCast(ctx.?));
+        if (self.row_key) |key| @memset(key, 0);
         self.count += 1;
     }
 };
+
+test "revoking a combined row finishes before a listener invalidates its key" {
+    var store = Store.initMemory(std.testing.allocator);
+    defer store.deinit();
+    var key = "site".*;
+    var counter = TestCounter{ .row_key = &key };
+    const scope = Scope{ .key = &key, .label = "Site" };
+    try store.set(scope, .camera, .allow);
+    try store.set(scope, .microphone, .allow);
+    try store.set(.{ .key = "other", .label = "Other" }, .camera, .allow);
+    try store.addListener(&counter, TestCounter.onChange);
+    try store.revokeTarget(scope.key, .camera_and_microphone);
+    try std.testing.expectEqual(null, store.lookup("site", .microphone));
+    try std.testing.expectEqual(null, store.lookup("site", .camera));
+    try std.testing.expectEqual(.allow, store.lookup("other", .camera));
+    try std.testing.expectEqual(1, counter.count);
+    try store.revokeTarget("site", .camera_and_microphone);
+    try std.testing.expectEqual(1, counter.count);
+}
 
 /// Temporary directory and compiled `GSettingsSchema` fixture for unit tests.
 const LoadedTestSchema = struct {
@@ -712,7 +849,15 @@ test "GSettings Store persists allow, deny, deny-forever, revokes, and ignores s
     }
 
     {
-        var reloaded = try Store.openKeyfileAt(alloc, loaded.schema, ini_path);
+        // A backend writing a private copy simulates a reset visible only in its cache.
+        const copy = try std.fmt.allocPrintSentinel(alloc, "{s}/copy.ini", .{loaded.dir}, 0);
+        defer alloc.free(copy);
+        try std.Io.Dir.cwd().copyFile(ini_path, .cwd(), copy, std.testing.io, .{});
+        defer _ = glib.unlink(copy);
+        const backend = gio.keyfileSettingsBackendNew(copy, "/", null);
+        defer gobject.Object.unref(@ptrCast(@alignCast(backend)));
+        var failing = std.testing.FailingAllocator.init(alloc, .{});
+        var reloaded = try Store.openWithBackend(failing.allocator(), loaded.schema, backend, ini_path);
         defer reloaded.deinit();
         try std.testing.expectEqual(@as(usize, 5), reloaded.entries.items.len);
         try std.testing.expectEqual(@as(?Decision, .allow), reloaded.lookup("https://dsh.example.com", .microphone));
@@ -721,10 +866,54 @@ test "GSettings Store persists allow, deny, deny-forever, revokes, and ignores s
         try std.testing.expectEqual(@as(?Decision, .deny), reloaded.lookup("https://dsh.example.com", .screen));
         try std.testing.expectEqual(@as(?Decision, .deny_forever), reloaded.lookup("http://127.0.0.1:36373", .notifications));
 
-        try reloaded.revoke("https://dsh.example.com", .microphone);
-        try std.testing.expectEqual(@as(?Decision, null), reloaded.lookup("https://dsh.example.com", .microphone));
+        const key = "https://dsh.example.com";
+        counter.count = 0;
+        try reloaded.addListener(&counter, TestCounter.onChange);
+        failing.fail_index = failing.alloc_index;
+        try std.testing.expectError(error.OutOfMemory, reloaded.revokeTarget(key, .camera_and_microphone));
+        try std.testing.expectEqual(0, counter.count);
+        try std.testing.expectEqual(.allow, reloaded.lookup(key, .microphone));
+        try std.testing.expectEqual(.deny, reloaded.lookup(key, .camera));
+        failing.fail_index = std.math.maxInt(usize);
 
+        try std.testing.expectError(error.SaveFailed, reloaded.revokeTarget(key, .camera_and_microphone));
+        try std.testing.expectEqual(0, counter.count);
+        try std.testing.expectEqual(.allow, reloaded.lookup(key, .microphone));
+        try std.testing.expectEqual(.deny, reloaded.lookup(key, .camera));
+        try reloaded.revokeTarget(key, .camera_and_microphone);
+        try std.testing.expectEqual(1, counter.count);
+    }
+
+    {
+        var failing = std.testing.FailingAllocator.init(alloc, .{});
+        var reloaded = try Store.openKeyfileAt(failing.allocator(), loaded.schema, ini_path);
+        defer reloaded.deinit();
+        const key = "https://dsh.example.com";
+        try std.testing.expectEqual(null, reloaded.lookup(key, .microphone));
+        try std.testing.expectEqual(null, reloaded.lookup(key, .camera));
+        try std.testing.expectEqual(.deny_forever, reloaded.lookup(key, .notifications));
+        try reloaded.revokeTarget(key, .notifications);
+        try std.testing.expectEqual(null, reloaded.lookup(key, .notifications));
+        try std.testing.expectEqual(.deny, reloaded.lookup(key, .screen));
+        counter.count = 0;
+        try reloaded.addListener(&counter, TestCounter.onChange);
+        // Move the failure point until one scope has been committed.
+        var budget: usize = 0;
+        while (reloaded.entries.items.len == 2) : (budget += 1) {
+            try std.testing.expectEqual(0, counter.count);
+            failing.fail_index = failing.alloc_index + budget;
+            try std.testing.expectError(error.OutOfMemory, reloaded.clearAll());
+        }
+        try std.testing.expectEqual(1, counter.count);
+        try std.testing.expectEqual(1, reloaded.entries.items.len);
+        var partial = try Store.openKeyfileAt(alloc, loaded.schema, ini_path);
+        defer partial.deinit();
+        const remaining = reloaded.entries.items[0];
+        try std.testing.expectEqual(1, partial.entries.items.len);
+        try std.testing.expectEqual(remaining.decision, partial.lookup(remaining.scope_key, remaining.permission));
+        failing.fail_index = std.math.maxInt(usize);
         try reloaded.clearAll();
+        try std.testing.expectEqual(2, counter.count);
         try std.testing.expectEqual(@as(usize, 0), reloaded.entries.items.len);
     }
 
@@ -732,6 +921,22 @@ test "GSettings Store persists allow, deny, deny-forever, revokes, and ignores s
         var after_clear = try Store.openKeyfileAt(alloc, loaded.schema, ini_path);
         defer after_clear.deinit();
         try std.testing.expectEqual(@as(usize, 0), after_clear.entries.items.len);
+
+        // An externally removed file must not leave active grants in memory or cache.
+        const site = Scope{ .key = "https://example.com", .label = "Site" };
+        try after_clear.set(site, .camera, .allow);
+        try after_clear.set(site, .microphone, .allow);
+        try std.testing.expectEqual(0, glib.unlink(ini_path));
+        counter.count = 0;
+        try after_clear.addListener(&counter, TestCounter.onChange);
+        try after_clear.revokeTarget(site.key, .camera_and_microphone);
+        try std.testing.expectEqual(1, counter.count);
+        try std.testing.expectEqual(0, after_clear.entries.items.len);
+        try after_clear.set(site, .notifications, .deny);
+        var reopened = try Store.openKeyfileAt(alloc, loaded.schema, ini_path);
+        defer reopened.deinit();
+        try std.testing.expectEqual(1, reopened.entries.items.len);
+        try std.testing.expectEqual(.deny, reopened.lookup(site.key, .notifications));
     }
 }
 

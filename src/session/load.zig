@@ -3,6 +3,7 @@ const glib = @import("glib");
 const coordinator = @import("coordinator.zig");
 const allocator = std.heap.page_allocator;
 const Listener = @import("../connect/user_dsh.zig").Listener;
+const BoundScope = @import("../shared/permission_store.zig").BoundScope;
 var last_binding: u64 = 0;
 
 /// The process-wide restore stack also carries the service binding of closed tabs.
@@ -92,7 +93,7 @@ pub const Load = struct {
             value.name, value.value, @divTrunc(value.expires_at_ms - @divTrunc(glib.getRealTime(), 1000), 1000),
         }, 0) else null;
         defer if (minted) |header| allocator.free(header);
-        const scope = if (link.scope) |value| try std.fmt.allocPrintSentinel(allocator, "{s}\n{s}\n{s}", .{ value.origin, value.key, value.label }, 0) else null;
+        const scope = if (link.scope) |value| try BoundScope.encode(allocator, value.origin, value.key, value.label) else null;
         defer if (scope) |text| allocator.free(text);
         const external = link.source == .manual or link.source == .attached;
         last_binding += 1;
