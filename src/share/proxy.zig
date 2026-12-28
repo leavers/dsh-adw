@@ -170,6 +170,7 @@ pub fn forward(target: Target, group: *zio.Group, client: zio.net.Stream, head: 
     const rest = storage[response.head_end..response.total];
     try client.writeAll(response_head, .fromMilliseconds(write_ms));
     if (status == 101) {
+        try client.writeAll(rest, .fromMilliseconds(write_ms));
         owned = false;
         tunnel(group, client, upstream);
         return .handed;
