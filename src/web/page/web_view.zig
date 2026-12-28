@@ -23,6 +23,7 @@ const shortcut_bridge = @import("../shortcut_bridge.zig");
 const allocator = std.heap.page_allocator;
 
 const Load = @import("../../session/load.zig").Load;
+const BoundScope = @import("../../shared/permission_store.zig").BoundScope;
 const Connection = connection.Connection;
 const observedConnection = connection.observedConnection;
 const isLocal = connection.isLocal;
@@ -493,7 +494,7 @@ pub const WebView = extern struct {
         return std.mem.span(uri);
     }
 
-    /// Returns the bound `dsh-home` scope encoded as `origin\nkey\nlabel`, if any.
+    /// Returns the encoded `dsh-home` binding for a tab snapshot, if any.
     fn getPermissionScope(self: *Self) ?[:0]const u8 {
         const controller = private(self).permissions orelse return null;
         return controller.serializedScope();
@@ -898,13 +899,12 @@ pub const WebView = extern struct {
         if (state.bound_home) |home| allocator.free(home);
         state.bound_home = null;
         if (state.permissions) |controller| {
-            var parts = std.mem.splitScalar(u8, scope, '\n');
-            const origin = parts.next() orelse "";
-            const key = parts.next() orelse "";
-            if (std.mem.startsWith(u8, key, "dsh-home:") and key.len > "dsh-home:".len) {
-                state.bound_home = allocator.dupeSentinel(u8, key["dsh-home:".len..], 0) catch null;
+            const binding = BoundScope.decode(scope);
+            const prefix = "dsh-home:";
+            if (std.mem.startsWith(u8, binding.key, prefix) and binding.key.len > prefix.len) {
+                state.bound_home = allocator.dupeSentinel(u8, binding.key[prefix.len..], 0) catch null;
             }
-            controller.setScope(origin, key, parts.rest());
+            controller.setScope(binding.origin, binding.key, binding.label);
         }
         state.navigated = true;
         self.setConnection(.online);

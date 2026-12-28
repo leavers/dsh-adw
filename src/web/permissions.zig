@@ -65,7 +65,7 @@ pub const Controller = struct {
     scope_key: ?[:0]u8 = null,
     /// Friendly label for `scope_key`.
     scope_label: ?[:0]u8 = null,
-    /// Cached `origin\nkey\nlabel` string exposed as `WebView.permission-scope`.
+    /// Cached `BoundScope` encoding for tab snapshots.
     serialized_scope: ?[:0]u8 = null,
     /// Sequential queue of requests waiting for user confirmation.
     queue: std.ArrayList(*PendingRequest) = .empty,
@@ -96,12 +96,7 @@ pub const Controller = struct {
             allocator.free(key_copy);
             return;
         };
-        const packed_scope = std.fmt.allocPrintSentinel(
-            allocator,
-            "{s}\n{s}\n{s}",
-            .{ normalized, key_copy, label_copy },
-            0,
-        ) catch {
+        const packed_scope = store.BoundScope.encode(allocator, normalized, key_copy, label_copy) catch {
             allocator.free(normalized);
             allocator.free(key_copy);
             allocator.free(label_copy);
@@ -113,7 +108,7 @@ pub const Controller = struct {
         self.serialized_scope = packed_scope;
     }
 
-    /// Returns the bound scope encoded as `origin\nkey\nlabel`, if set.
+    /// Borrows the encoded binding until the scope changes.
     pub fn serializedScope(self: *const Controller) ?[:0]const u8 {
         return self.serialized_scope;
     }

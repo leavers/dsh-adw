@@ -116,44 +116,44 @@ msgstr "显示窗口"
 msgid "Revoke Permission"
 msgstr "撤销权限"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:108
-#: src/ui/window/tabs.zig:488 src/web/permissions.zig:570
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:105
+#: src/ui/window/tabs.zig:488 src/web/permissions.zig:565
 msgid "Built-in dsh web"
 msgstr "内置 dsh web"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:124
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:121
 msgid "Microphone"
 msgstr "麦克风"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:125
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:122
 msgid "Camera"
 msgstr "摄像头"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:126
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:123
 msgid "Camera and Microphone"
 msgstr "摄像头和麦克风"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:127
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:124
 msgid "Screen Sharing"
 msgstr "屏幕共享"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:128
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:125
 msgid "Clipboard"
 msgstr "剪贴板"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:129
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:126
 msgid "Notifications"
 msgstr "通知"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:132
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:129
 msgid "Allowed"
 msgstr "已允许"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:133
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:130
 msgid "Denied (Ask Again)"
 msgstr "已拒绝（下次仍询问）"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:134
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:131
 msgid "Never Allowed"
 msgstr "拒绝且不再询问"
 
@@ -811,71 +811,71 @@ msgstr "粘贴"
 msgid "Select All"
 msgstr "全选"
 
-#: src/web/permissions.zig:251
+#: src/web/permissions.zig:246
 msgid "DeepSeek Harness"
 msgstr "DeepSeek Harness"
 
-#: src/web/permissions.zig:379
+#: src/web/permissions.zig:374
 msgid "Allow _Once"
 msgstr "本次允许(_O)"
 
-#: src/web/permissions.zig:381
+#: src/web/permissions.zig:376
 msgid "_Always Allow"
 msgstr "永久允许(_A)"
 
-#: src/web/permissions.zig:383
+#: src/web/permissions.zig:378
 msgid "_Deny"
 msgstr "拒绝(_D)"
 
-#: src/web/permissions.zig:385
+#: src/web/permissions.zig:380
 msgid "Deny and Do _Not Ask Again"
 msgstr "拒绝且不再询问(_N)"
 
-#: src/web/permissions.zig:609
+#: src/web/permissions.zig:604
 msgid "Allow microphone access?"
 msgstr "允许访问麦克风？"
 
-#: src/web/permissions.zig:610
+#: src/web/permissions.zig:605
 msgid "{s} wants to use your microphone."
 msgstr "{s} 请求使用麦克风。"
 
-#: src/web/permissions.zig:613
+#: src/web/permissions.zig:608
 msgid "Allow camera access?"
 msgstr "允许访问摄像头？"
 
-#: src/web/permissions.zig:614
+#: src/web/permissions.zig:609
 msgid "{s} wants to use your camera."
 msgstr "{s} 请求使用摄像头。"
 
-#: src/web/permissions.zig:617
+#: src/web/permissions.zig:612
 msgid "Allow camera and microphone access?"
 msgstr "允许访问摄像头和麦克风？"
 
-#: src/web/permissions.zig:618
+#: src/web/permissions.zig:613
 msgid "{s} wants to use your camera and microphone."
 msgstr "{s} 请求使用摄像头和麦克风。"
 
-#: src/web/permissions.zig:621
+#: src/web/permissions.zig:616
 msgid "Allow screen sharing?"
 msgstr "允许共享屏幕？"
 
-#: src/web/permissions.zig:622
+#: src/web/permissions.zig:617
 msgid "{s} wants to share your screen for this request only."
 msgstr "{s} 请求仅在本次共享屏幕。"
 
-#: src/web/permissions.zig:625
+#: src/web/permissions.zig:620
 msgid "Allow clipboard reading?"
 msgstr "允许读取剪贴板？"
 
-#: src/web/permissions.zig:626
+#: src/web/permissions.zig:621
 msgid "{s} wants to read text and images from your clipboard."
 msgstr "{s} 请求读取剪贴板中的文本和图片。"
 
-#: src/web/permissions.zig:629
+#: src/web/permissions.zig:624
 msgid "Allow notifications?"
 msgstr "允许显示通知？"
 
-#: src/web/permissions.zig:630
+#: src/web/permissions.zig:625
 msgid "{s} wants to show desktop notifications."
 msgstr "{s} 请求发送桌面通知。"
 

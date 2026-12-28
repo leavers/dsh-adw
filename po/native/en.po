@@ -117,44 +117,44 @@ msgstr "Show Window"
 msgid "Revoke Permission"
 msgstr "Revoke Permission"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:108
-#: src/ui/window/tabs.zig:488 src/web/permissions.zig:570
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:105
+#: src/ui/window/tabs.zig:488 src/web/permissions.zig:565
 msgid "Built-in dsh web"
 msgstr "Built-in dsh web"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:124
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:121
 msgid "Microphone"
 msgstr "Microphone"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:125
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:122
 msgid "Camera"
 msgstr "Camera"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:126
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:123
 msgid "Camera and Microphone"
 msgstr "Camera and Microphone"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:127
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:124
 msgid "Screen Sharing"
 msgstr "Screen Sharing"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:128
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:125
 msgid "Clipboard"
 msgstr "Clipboard"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:129
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:126
 msgid "Notifications"
 msgstr "Notifications"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:132
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:129
 msgid "Allowed"
 msgstr "Allowed"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:133
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:130
 msgid "Denied (Ask Again)"
 msgstr "Denied (Ask Again)"
 
-#: src/ui/dialogs/preferences/permission_row/permission_row.zig:134
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:131
 msgid "Never Allowed"
 msgstr "Never Allowed"
 
@@ -821,71 +821,71 @@ msgstr "Paste"
 msgid "Select All"
 msgstr "Select All"
 
-#: src/web/permissions.zig:251
+#: src/web/permissions.zig:246
 msgid "DeepSeek Harness"
 msgstr "DeepSeek Harness"
 
-#: src/web/permissions.zig:379
+#: src/web/permissions.zig:374
 msgid "Allow _Once"
 msgstr "Allow _Once"
 
-#: src/web/permissions.zig:381
+#: src/web/permissions.zig:376
 msgid "_Always Allow"
 msgstr "_Always Allow"
 
-#: src/web/permissions.zig:383
+#: src/web/permissions.zig:378
 msgid "_Deny"
 msgstr "_Deny"
 
-#: src/web/permissions.zig:385
+#: src/web/permissions.zig:380
 msgid "Deny and Do _Not Ask Again"
 msgstr "Deny and Do _Not Ask Again"
 
-#: src/web/permissions.zig:609
+#: src/web/permissions.zig:604
 msgid "Allow microphone access?"
 msgstr "Allow microphone access?"
 
-#: src/web/permissions.zig:610
+#: src/web/permissions.zig:605
 msgid "{s} wants to use your microphone."
 msgstr "{s} wants to use your microphone."
 
-#: src/web/permissions.zig:613
+#: src/web/permissions.zig:608
 msgid "Allow camera access?"
 msgstr "Allow camera access?"
 
-#: src/web/permissions.zig:614
+#: src/web/permissions.zig:609
 msgid "{s} wants to use your camera."
 msgstr "{s} wants to use your camera."
 
-#: src/web/permissions.zig:617
+#: src/web/permissions.zig:612
 msgid "Allow camera and microphone access?"
 msgstr "Allow camera and microphone access?"
 
-#: src/web/permissions.zig:618
+#: src/web/permissions.zig:613
 msgid "{s} wants to use your camera and microphone."
 msgstr "{s} wants to use your camera and microphone."
 
-#: src/web/permissions.zig:621
+#: src/web/permissions.zig:616
 msgid "Allow screen sharing?"
 msgstr "Allow screen sharing?"
 
-#: src/web/permissions.zig:622
+#: src/web/permissions.zig:617
 msgid "{s} wants to share your screen for this request only."
 msgstr "{s} wants to share your screen for this request only."
 
-#: src/web/permissions.zig:625
+#: src/web/permissions.zig:620
 msgid "Allow clipboard reading?"
 msgstr "Allow clipboard reading?"
 
-#: src/web/permissions.zig:626
+#: src/web/permissions.zig:621
 msgid "{s} wants to read text and images from your clipboard."
 msgstr "{s} wants to read text and images from your clipboard."
 
-#: src/web/permissions.zig:629
+#: src/web/permissions.zig:624
 msgid "Allow notifications?"
 msgstr "Allow notifications?"
 
-#: src/web/permissions.zig:630
+#: src/web/permissions.zig:625
 msgid "{s} wants to show desktop notifications."
 msgstr "{s} wants to show desktop notifications."
 

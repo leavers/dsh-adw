@@ -82,12 +82,9 @@ pub const PermissionRow = extern struct {
     fn onRevoke(_: *gtk.Button, self: *Self) callconv(.c) void {
         const data = private(self);
         const key = data.scope_key orelse return;
-        const db = permission_store.shared();
-        for (data.target.permissions()) |perm| {
-            db.revoke(key, perm) catch |err| {
-                std.debug.print("Cannot revoke permission: {s}\n", .{@errorName(err)});
-            };
-        }
+        permission_store.shared().revokeTarget(key, data.target) catch |err| {
+            std.debug.print("Cannot revoke permission: {s}\n", .{@errorName(err)});
+        };
     }
 
     /// Releases owned scope strings and template children.
