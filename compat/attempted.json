@@ -549,6 +549,96 @@
     },
     {
       "client": "0.0.10",
+      "dsh": "0.0.0-stage.1",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:33:49Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.0.1-rc.1",
+      "reason": "npm install failed",
+      "tested_at": "2026-12-28T19:34:33Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.0.1-rc.2",
+      "reason": "npm install failed",
+      "tested_at": "2026-12-28T19:32:50Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.0.1-rc.5",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:30:30Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.0-rc.2",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:32:23Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.0-rc.3",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:35:04Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.0-rc.6",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:27:53Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.0-rc.7",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:25:11Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.0-rc.8",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:22:19Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.1-rc.1",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:18:52Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.1-rc.2",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:18:49Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.2-alpha.2",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:11:12Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.2-alpha.3",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:09:42Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.2-alpha.4",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:09:50Z"
+    },
+    {
+      "client": "0.0.10",
+      "dsh": "0.1.2-alpha.5",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-28T19:09:42Z"
+    },
+    {
+      "client": "0.0.10",
       "dsh": "0.1.2-rc.1",
       "reason": "dsh web did not start",
       "tested_at": "2026-12-28T06:59:14Z"
