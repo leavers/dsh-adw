@@ -4,25 +4,25 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const coordinator = @import("../connect/coordinator.zig");
-const job = @import("../connect/job.zig");
-const watch = @import("../session/watch.zig");
-const actions = @import("../actions.zig");
-const template = @import("../host/template.zig");
+const coordinator = @import("../../session/coordinator.zig");
+const job = @import("../../session/job.zig");
+const watch = @import("../../session/watch.zig");
+const actions = @import("../../shared/actions.zig");
+const template = @import("../../host/template.zig");
 const webkit = @import("webkit_abi");
-const ManualCompat = @import("../update/matrix_compat.zig").ManualCompat;
+const ManualCompat = @import("matrix_compat.zig").ManualCompat;
 const compat_probe = @import("compat_probe.zig");
-const connection = @import("../session/connection.zig");
-const context_menu = @import("context_menu.zig");
-const menu = @import("menu.zig");
-const zoom = @import("zoom.zig");
-const settings = @import("../settings.zig");
-const web_fonts = @import("web_fonts.zig");
-const permissions = @import("permissions.zig");
-const shortcut_bridge = @import("shortcut_bridge.zig");
+const connection = @import("../../session/connection.zig");
+const context_menu = @import("../context_menu.zig");
+const menu = @import("../menu.zig");
+const zoom = @import("../zoom.zig");
+const settings = @import("../../shared/settings.zig");
+const web_fonts = @import("../web_fonts.zig");
+const permissions = @import("../permissions.zig");
+const shortcut_bridge = @import("../shortcut_bridge.zig");
 const allocator = std.heap.page_allocator;
 
-const Load = @import("../session/load.zig").Load;
+const Load = @import("../../session/load.zig").Load;
 const Connection = connection.Connection;
 const observedConnection = connection.observedConnection;
 const isLocal = connection.isLocal;
@@ -358,7 +358,7 @@ pub const WebView = extern struct {
 
     /// One session for the whole process, so a tab opened from another tab
     /// reuses its cookies instead of handshaking again. Never released: the
-    /// app owns it for its lifetime, like the tray flag in `src/tray.zig`.
+    /// app owns it for its lifetime, like the tray flag in `src/session/tray.zig`.
     /// Process-wide WebKit network session reused across views.
     var shared_session: ?*webkit.NetworkSession = null;
     /// Guards one-time configuration of the default WebKit context.

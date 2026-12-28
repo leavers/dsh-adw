@@ -1,9 +1,9 @@
 //! Compatibility warnings for a single manually opened page.
 const std = @import("std");
-const matrix = @import("matrix.zig");
+const matrix = @import("../../update/matrix.zig");
 const options = @import("build_options");
-const i18n = @import("../i18n.zig");
-const Source = @import("../connect/coordinator.zig").Source;
+const i18n = @import("../../shared/i18n.zig");
+const Source = @import("../../session/coordinator.zig").Source;
 const allocator = std.heap.page_allocator;
 
 /// Warning and dismissal belong to a navigation, even when the page changes windows.

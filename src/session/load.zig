@@ -1,6 +1,6 @@
 const std = @import("std");
 const glib = @import("glib");
-const coordinator = @import("../connect/coordinator.zig");
+const coordinator = @import("coordinator.zig");
 const allocator = std.heap.page_allocator;
 const Listener = @import("../connect/user_dsh.zig").Listener;
 var last_binding: u64 = 0;

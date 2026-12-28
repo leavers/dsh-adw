@@ -175,6 +175,8 @@ class PodmanSandbox(BaseSandbox):
                 "build",
                 "--layers",
                 "--pull=missing",
+                "-f",
+                str(context / DOCKERFILE),
                 *(
                     ("--build-arg", f"CN_MIRROR={os.environ['DSH_ADW_CN_MIRROR']}")
                     if os.environ.get("DSH_ADW_CN_MIRROR")

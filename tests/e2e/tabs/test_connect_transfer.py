@@ -8,8 +8,8 @@ from common.a11y import APP_OBJ
 from common.desktop import Desktop, Node, press, wait_for, win_action
 from common.narration import NarrationCue
 from e2e.session.runtime_fixture import Runtime
+from e2e.tab_helpers import CONTROL, chord, drag, shrink, tab_boxes, tabs, window_count
 
-from .helpers import CONTROL, chord, drag, shrink, tab_boxes, tabs, window_count
 from .test_new_tab_menu import activate_menu_item, menu_items
 
 CONNECT = "Connect to Dsh"

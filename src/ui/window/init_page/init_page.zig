@@ -8,7 +8,7 @@ const gtk = @import("gtk");
 const connect_content = @import("../connect_content/connect_content.zig");
 const ConnectContent = connect_content.ConnectContent;
 const LinkedSignal = connect_content.LinkedSignal;
-const actions = @import("../../../actions.zig");
+const actions = @import("../../../shared/actions.zig");
 const template = @import("../../../host/template.zig");
 
 /// Setup page embedding the connection chooser inside a header bar.

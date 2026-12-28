@@ -6,12 +6,12 @@ const gobject = @import("gobject");
 const builtin = @import("../connect/builtin_dsh.zig");
 const user = @import("../connect/user_dsh.zig");
 const probe = @import("../connect/probe.zig");
-const settings = @import("../settings.zig");
+const settings = @import("../shared/settings.zig");
 const matrix = @import("matrix.zig");
 const matrix_verify = @import("matrix_verify.zig");
 const options = @import("build_options");
 const slots = @import("slots.zig");
-const catalog = @import("catalog.zig");
+const catalog = @import("npm/catalog.zig");
 const alloc = std.heap.page_allocator;
 
 /// The main thread freezes the candidate before dispatch. Only this worker changes the report.

@@ -1,5 +1,5 @@
 const std = @import("std");
-const names = @import("src/names.zig");
+const names = @import("src/shared/names.zig");
 
 /// Reads the package version from the manifest for the About dialog.
 fn manifestVersion(b: *std.Build) [:0]const u8 {
@@ -221,7 +221,7 @@ pub fn build(b: *std.Build) void {
     install.has_side_effects = true;
     install.stdio = .inherit;
     b.step("e2e-runtime", "Prepare the built-in runtime in XDG_DATA_HOME").dependOn(&install.step);
-    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/dsh_path.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/settings.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/update/matrix.zig", "src/update/matrix_verify.zig" };
+    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/dsh_path.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/shared/settings.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/update/matrix.zig", "src/update/matrix_verify.zig" };
     for (test_roots) |root| {
         addUnitTest(b, test_step, root, .{
             .target = target,
@@ -336,7 +336,7 @@ fn addUnitTest(b: *std.Build, test_step: *std.Build.Step, root: []const u8, deps
         addMatrixSnapshot(b, test_module);
     }
     const tests = b.addTest(.{ .root_module = test_module });
-    if (std.mem.eql(u8, root, "src/web/permission_store.zig") or std.mem.eql(u8, root, "src/settings.zig")) {
+    if (std.mem.eql(u8, root, "src/web/permission_store.zig") or std.mem.eql(u8, root, "src/shared/settings.zig")) {
         const schema_files = b.addWriteFiles();
         _ = schema_files.addCopyFile(deps.compiled_schemas.path(b, "gschemas.compiled"), "gschemas.compiled");
         const schema_root = schema_files.add("root.zig", "pub const compiled = @embedFile(\"gschemas.compiled\");\n");

@@ -11,6 +11,7 @@ dev = [
   "pytest>=9.2.0",
   "pytest-xdist>=3.9.0",
   "ruff>=0.17.6",
+  "tree-sitter-language-pack==1.25.2",
   "worktree-helper",
 ]
 
@@ -46,5 +47,5 @@ indent-width = 2
 enabled = false
 
 [tool.uv.sources]
-code-health = { git = "https://github.com/leavers/code-health.git", branch = "main" }
+code-health = { git = "https://github.com/leavers/code-health.git", rev = "4199e51ef65a3585a3ef5e52c3380a0ba234f165" }
 worktree-helper = { git = "https://github.com/leavers/worktree-helper.git", branch = "main" }

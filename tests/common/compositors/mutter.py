@@ -9,7 +9,8 @@ from pathlib import Path
 
 from jeepney.io.blocking import DBusConnection
 
-from common.a11y import log_tail, spawn, wait_for
+from common.services.dbus import wait_for
+from common.services.process import log_tail, spawn
 
 from .base import DISPLAY, BaseCompositor, StartedCompositor
 

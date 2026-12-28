@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import partial
@@ -12,14 +13,21 @@ from time import sleep
 
 from common.a11y import (
     ACCESS,
+    DBUS_BUS,
     do_action,
     get_a11y,
     wait_for,
     walk_tree,
 )
 from common.desktop import COMPOSER, Desktop, Node, call, transcript
-from common.target import AppTarget
+from common.target import APP_ID, AppTarget
 from jeepney.io.blocking import DBusConnection
+
+PERMISSION_STORE = (
+    "org.freedesktop.impl.portal.PermissionStore",
+    "/org/freedesktop/impl/portal/PermissionStore",
+    "org.freedesktop.impl.portal.PermissionStore",
+)
 
 
 def app_prefix() -> Path:
@@ -105,16 +113,60 @@ def start_html_server(routes: dict[str, tuple[int, str]]) -> Iterator[str]:
         thread.join(timeout=2)
 
 
+def prepare_portals(desktop: Desktop, env: dict[str, str]) -> None:
+    """Expose Flatpak state to portals and pre-grant background permission."""
+    run_dir = Path(env["XDG_RUNTIME_DIR"])
+    # xdg-desktop-portal runs `flatpak ps` to map the peer's PID to its Flatpak
+    # instance; expose the host per-user instance state on the private runtime dir.
+    flatpak_link = run_dir / ".flatpak"
+    if not flatpak_link.exists() and not flatpak_link.is_symlink():
+        host_info = Path(f"/run/user/{os.getuid()}") / ".flatpak"
+        if host_info.is_dir():
+            flatpak_link.symlink_to(host_info, target_is_directory=True)
+
+    # Route D-Bus-activated portals to the GNOME backend and this test's
+    # isolated HOME/XDG dirs before anything activates them on the private bus.
+    call(
+        desktop.session,
+        DBUS_BUS,
+        "UpdateActivationEnvironment",
+        "a{ss}",
+        {
+            "XDG_CURRENT_DESKTOP": "GNOME",
+            "XDG_SESSION_DESKTOP": "GNOME",
+            "XDG_SESSION_TYPE": "wayland",
+            "HOME": env["HOME"],
+            "XDG_DATA_HOME": env["XDG_DATA_HOME"],
+            "XDG_CONFIG_HOME": env["XDG_CONFIG_HOME"],
+        },
+    )
+    grant_background_permission(desktop, "yes")
+
+
+def grant_background_permission(desktop: Desktop, value: str) -> None:
+    """Set the PermissionStore background permission to `[value]` or `no`."""
+    call(
+        desktop.session,
+        PERMISSION_STORE,
+        "SetPermission",
+        "sbssas",
+        "background",
+        True,
+        "background",
+        APP_ID,
+        [value],
+    )
+
+
 def find_tray_item(desktop: Desktop) -> tuple[str, str, str] | None:
     """Return the exported `StatusNotifierItem` D-Bus address, if present."""
     from jeepney import DBusAddress, new_method_call
     from jeepney.wrappers import DBusErrorResponse, unwrap_msg
 
-    bus = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
     item_iface = "org.kde.StatusNotifierItem"
     props_iface = "org.freedesktop.DBus.Properties"
     self_name = desktop.session.unique_name
-    for name in call(desktop.session, bus, "ListNames")[0]:
+    for name in call(desktop.session, DBUS_BUS, "ListNames")[0]:
         if not name.startswith(":") or name == self_name:
             continue
         try:

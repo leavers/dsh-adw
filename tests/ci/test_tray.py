@@ -14,6 +14,7 @@ from .helpers import (
     dsh_html,
     find_tray_item,
     gsettings,
+    prepare_portals,
     start_html_server,
 )
 
@@ -29,9 +30,7 @@ def test_tray_export_hide_restore_and_quit(desktop: Desktop, tmp_path: Path) -> 
     env = ci_env(tmp_path)
     if AppTarget.current().is_flatpak:
         # Flatpak gates the tray switch on Run in the Background.
-        from .flatpak.test_flatpak_background import _prepare_portals
-
-        _prepare_portals(desktop, env)
+        prepare_portals(desktop, env)
         gsettings(env, "set", APP_ID, "background-portal", "true")
     with (
         start_html_server(routes) as base,

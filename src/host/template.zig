@@ -3,7 +3,7 @@
 const std = @import("std");
 const gtk = @import("gtk");
 const gobject = @import("gobject");
-const names = @import("../names.zig");
+const names = @import("../shared/names.zig");
 
 /// Generates the `GtkBuildable` child handler for a class that routes its own
 /// children. `route` returns whether it took the child; a false falls through

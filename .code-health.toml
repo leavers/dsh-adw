@@ -1,5 +1,11 @@
 # Repository-specific code-health configuration.
 
+[readability]
+
+[duplication]
+
+[document-quality]
+
 [parameter-sanity]
 includes = ["src/**/*.zig"]
 
@@ -15,7 +21,6 @@ max-code-files = 10
 count-excludes = [
   "/scripts/ci/",  # CI packaging and smoke scripts live together.
   "/scripts/just/",  # Modular justfile recipes and helper package config.
-  "/scripts/just/tests/",  # Unit tests for the just helper package.
 ]
 singleton-excludes = [
   "/compat/",  # Compatibility matrix attempt ledger.
@@ -23,7 +28,6 @@ singleton-excludes = [
 ]
 
 [dependency-direction]
-ignore-cycles = []
 
 [gtk-rules]
 includes = ["src/**/*.zig", "src/ui/**/*.blp"]
@@ -38,9 +42,6 @@ excludes = [
   ".agents/",
   ".pi/",
   ".zig-cache/",
-  # Throwaway prototypes: never shipped, so nothing in them is held to the
-  # repository's size, documentation or duplication rules.
-  "experiments/",
   "flatpak/.flatpak-builder/",
   "flatpak/build-dir/",
   "scripts/just/.venv/",

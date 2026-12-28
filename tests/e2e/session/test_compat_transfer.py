@@ -10,7 +10,7 @@ import pytest
 from common.desktop import Desktop, Node, launch_app, wait_for, win_action
 from common.dsh_runtime import app_version
 from common.narration import NarrationCue
-from e2e.tabs.helpers import activate, tabs, window_count
+from e2e.tab_helpers import activate, tabs, window_count
 from test_compat_warnings import (
     BASELINE,
     UNVERIFIED,

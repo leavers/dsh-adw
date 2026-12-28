@@ -6,7 +6,7 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const i18n = @import("../i18n.zig");
+const i18n = @import("../shared/i18n.zig");
 const webkit = @import("webkit_abi");
 const store = @import("permission_store.zig");
 

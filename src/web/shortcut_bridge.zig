@@ -6,7 +6,7 @@ const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
 const webkit = @import("webkit_abi");
-const settings = @import("../settings.zig");
+const settings = @import("../shared/settings.zig");
 
 const allocator = std.heap.page_allocator;
 const channel_name = "dshShortcuts";

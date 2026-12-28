@@ -3,7 +3,7 @@ const std = @import("std");
 const adw = @import("adw");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const i18n = @import("../../../../i18n.zig");
+const i18n = @import("../../../../shared/i18n.zig");
 const template = @import("../../../../host/template.zig");
 const permission_store = @import("../../../../web/permission_store.zig");
 

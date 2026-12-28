@@ -17,8 +17,9 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
-from common.a11y import connect_a11y, find_app, log_tail, spawn, wait_for
+from common.a11y import connect_a11y, find_app, wait_for
 from common.compositors import BaseCompositor, StartedCompositor, WestonCompositor
+from common.services.process import log_tail, spawn
 from jeepney.io.blocking import DBusConnection, open_dbus_connection
 
 SCHEMA = "io.github.leavers.dsh-adw"

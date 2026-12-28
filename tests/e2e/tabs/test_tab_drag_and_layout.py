@@ -1,8 +1,7 @@
 """Tab drag tear-off, reordering, overflow scroll, and header-bar geometry."""
 
 from common.desktop import Desktop, Node, wait_for, win_action
-
-from .helpers import (
+from e2e.tab_helpers import (
     F11,
     PAGE,
     drag,

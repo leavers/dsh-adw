@@ -4,9 +4,9 @@ const std = @import("std");
 const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
-const i18n = @import("i18n.zig");
-const names = @import("names.zig");
-const user_dsh = @import("connect/user_dsh.zig");
+const i18n = @import("../shared/i18n.zig");
+const names = @import("../shared/names.zig");
+const user_dsh = @import("../connect/user_dsh.zig");
 
 const allocator = std.heap.page_allocator;
 

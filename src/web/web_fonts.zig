@@ -4,7 +4,7 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const pango = @import("pango");
-const settings = @import("../settings.zig");
+const settings = @import("../shared/settings.zig");
 const webkit = @import("webkit_abi");
 
 /// Applies the stored font choices to a view's WebKit settings, or clears them.
