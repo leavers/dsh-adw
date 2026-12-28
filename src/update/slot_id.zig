@@ -1,6 +1,6 @@
 //! Persistent identity of a versioned dsh installation.
 const std = @import("std");
-const catalog = @import("npm/catalog.zig");
+const catalog = @import("../npm/catalog.zig");
 const Id = @This();
 
 /// Generation assigned when the slot is published.

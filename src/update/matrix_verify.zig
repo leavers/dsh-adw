@@ -1,7 +1,7 @@
 //! Pure verification, schema validation, and selection helpers for the compatibility matrix.
 const std = @import("std");
 const build_options = @import("build_options");
-const catalog = @import("npm/catalog.zig");
+const catalog = @import("../npm/catalog.zig");
 
 /// Embedded trusted Ed25519 public key (standard base64 of 32 raw bytes).
 pub const public_key_b64: [:0]const u8 = "LcMn1iKGzngZs4G3Fm0jhMq8R1aYM5khqf9Mzyyr+TY=";

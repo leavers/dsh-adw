@@ -1,6 +1,6 @@
 //! Local loading and background refresh of the signed compatibility matrix.
 const std = @import("std");
-const catalog = @import("npm/catalog.zig");
+const catalog = @import("../npm/catalog.zig");
 const matrix_verify = @import("matrix_verify.zig");
 const snapshot = @import("matrix_snapshot");
 const options = @import("build_options");

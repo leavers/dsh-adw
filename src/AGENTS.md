@@ -19,9 +19,11 @@ src/
 │   ├── template.zig       # extern struct + GtkWidget template plumbing
 │   ├── soup.zig           # libsoup 3 ABI used by the probe and the installer
 │   └── webkit.zig         # WebKitGTK 6 ABI used by web_view.zig and shortcut_bridge.zig
+├── npm/
+│   ├── catalog.zig        # registry versions and npm lock validation
+│   └── installer.zig      # isolated npm execution, budgets and cancellation
 ├── session/
 │   ├── background.zig     # Flatpak Background portal hold and GNOME Background Apps listing
-│   ├── connection.zig     # pure connection state transitions, snapshots, cookie matching
 │   ├── coordinator.zig    # resolves the three connection modes into a link
 │   ├── job.zig            # runs a connection attempt off the main loop
 │   ├── load.zig           # tab navigation, closed-tab history and service identity
@@ -42,6 +44,7 @@ src/
 │   ├── actions.zig        # small helper for registering GSimpleActions
 │   ├── i18n.zig           # gettext catalog binding and translation helper
 │   ├── names.zig          # app id, resource paths, gettext domain
+│   ├── permission_store.zig # per-origin / per-dsh-home permission persistence
 │   └── settings.zig       # shared GSettings schema and startup values
 ├── ui/
 │   ├── dsh-adw.gresource.xml # stable template and icon aliases, CSS paths
@@ -69,18 +72,15 @@ src/
 │   ├── manager.zig        # matrix-driven check schedule, activation and preferences observers
 │   ├── matrix.zig         # cached/embedded signed matrix and refresh
 │   ├── matrix_verify.zig  # matrix schema, Ed25519 verification and channel helpers
-│   ├── npm/
-│   │   ├── catalog.zig    # registry versions and npm lock validation
-│   │   └── installer.zig  # isolated npm execution, budgets and cancellation
 │   ├── slot_id.zig        # persistent version and installation directory identity
 │   └── slots.zig          # runtime leases, publication and crash recovery
 ├── web/
 │   ├── context_menu.zig   # right-click menu: editing actions or copy-only
 │   ├── page/
 │   │   ├── compat_probe.zig # page-owned boot version probe and compatibility action
+│   │   ├── connection.zig # tab connection state, snapshots and cookie matching
 │   │   ├── matrix_compat.zig # manual URL compatibility warning for one navigation
 │   │   └── web_view.zig   # WebKitGTK wrapper, view.* actions, title-changed signal
-│   ├── permission_store.zig # per-origin / per-dsh-home permission persistence
 │   ├── permissions.zig    # WebKit permission requests, state queries, notifications
 │   ├── shortcut_bridge.zig # dsh desktop shortcut bridge backed by GSettings
 │   ├── shortcuts/         # injected shortcut protocol and module-loader bridge scripts
@@ -94,8 +94,9 @@ src/
 ### 2.1 Where a file goes
 
 - Keep the entry point and Application at the `src/` root and process-wide helpers in `shared/`. Application owns `session/tray.zig` and `ui/window/window.zig` checks its `active` flag.
-- Keep connection primitives in `connect/`, connection jobs and coordination in `session/`, and the sharing relay in `share/`. Import `Connection` from `session/connection.zig` and `Load` from `session/load.zig`.
-- Keep page navigation and compatibility checks in `web/page/` and lower-level WebKit helpers in `web/`.
+- Keep connection primitives in `connect/`, connection jobs and coordination in `session/`, and the sharing relay in `share/`. Import `Load` from `session/load.zig`.
+- Keep npm installation and validation shared by the built-in runtime and updater in `npm/`.
+- Keep page navigation and compatibility checks in `web/page/` and lower-level WebKit helpers in `web/`. Import `Connection` from `web/page/connection.zig`.
 - Each Window owns one `Tabs` in its private state. It lends template widgets to `Tabs`, receives values via `win.*` actions and stops subscriptions before releasing the template.
 - Keep native window controls in `ui/window/` and dialogs in `ui/dialogs/`. Move a widget to `ui/widgets/` when a second scenario embeds it.
 - Keep a widget’s Zig, Blueprint and optional CSS together under `ui/` (e.g. `ui/widgets/theme_selector/{theme_selector.zig,theme-selector.blp,theme_selector.css}`). Import styles from `ui/style.css` in cascade order.

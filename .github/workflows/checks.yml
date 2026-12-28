@@ -135,7 +135,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: leavers/code-health
-          ref: 3905c21f366ef99f68f14c6dc0f6615fa1202316
+          ref: fac46a18a6b66598f016ef55db615b14a0860049
           path: .code-health/rules
           persist-credentials: false
       - run: sh scripts/ci/ci-setup.sh health

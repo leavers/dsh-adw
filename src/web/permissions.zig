@@ -8,7 +8,7 @@ const gobject = @import("gobject");
 const gtk = @import("gtk");
 const i18n = @import("../shared/i18n.zig");
 const webkit = @import("webkit_abi");
-const store = @import("permission_store.zig");
+const store = @import("../shared/permission_store.zig");
 
 const allocator = std.heap.page_allocator;
 

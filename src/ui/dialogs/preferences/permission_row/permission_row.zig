@@ -5,7 +5,7 @@ const gobject = @import("gobject");
 const gtk = @import("gtk");
 const i18n = @import("../../../../shared/i18n.zig");
 const template = @import("../../../../host/template.zig");
-const permission_store = @import("../../../../web/permission_store.zig");
+const permission_store = @import("../../../../shared/permission_store.zig");
 
 const allocator = std.heap.page_allocator;
 

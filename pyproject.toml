@@ -47,5 +47,5 @@ indent-width = 2
 enabled = false
 
 [tool.uv.sources]
-code-health = { git = "https://github.com/leavers/code-health.git", rev = "999f464933e802512d291124b5ca8871326f3804" }
+code-health = { git = "https://github.com/leavers/code-health.git", rev = "3ad60d4aaad577b7e8b9a5acbd9346daf63415e6" }
 worktree-helper = { git = "https://github.com/leavers/worktree-helper.git", branch = "main" }

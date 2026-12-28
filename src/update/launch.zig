@@ -11,7 +11,7 @@ const matrix = @import("matrix.zig");
 const matrix_verify = @import("matrix_verify.zig");
 const options = @import("build_options");
 const slots = @import("slots.zig");
-const catalog = @import("npm/catalog.zig");
+const catalog = @import("../npm/catalog.zig");
 const alloc = std.heap.page_allocator;
 
 /// The main thread freezes the candidate before dispatch. Only this worker changes the report.

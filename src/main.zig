@@ -19,18 +19,20 @@ test {
     _ = @import("session/coordinator.zig");
     _ = @import("session/job.zig");
     _ = @import("session/background.zig");
-    _ = @import("session/connection.zig");
     _ = @import("session/monitor.zig");
     _ = @import("session/watch.zig");
     _ = @import("share/proxy.zig");
     _ = @import("share/relay.zig");
     _ = @import("ui/window/connect_content/connect_content.zig");
     _ = @import("web/page/compat_probe.zig");
+    _ = @import("web/page/connection.zig");
     _ = @import("web/page/web_view.zig");
     _ = @import("web/page/matrix_compat.zig");
     _ = @import("connect/builtin_dsh.zig");
-    _ = @import("update/npm/installer.zig");
+    _ = @import("npm/installer.zig");
     _ = @import("update/launch.zig");
     _ = @import("update/slots.zig");
     _ = @import("update/manager.zig");
+    _ = @import("update/matrix.zig");
+    _ = @import("update/matrix_verify.zig");
 }

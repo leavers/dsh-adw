@@ -5,7 +5,7 @@ requires-python = "==3.15.*"
 [[package]]
 name = "code-health"
 version = "0.1.0"
-source = { git = "https://github.com/leavers/code-health.git?rev=999f464933e802512d291124b5ca8871326f3804#999f464933e802512d291124b5ca8871326f3804" }
+source = { git = "https://github.com/leavers/code-health.git?rev=3ad60d4aaad577b7e8b9a5acbd9346daf63415e6#3ad60d4aaad577b7e8b9a5acbd9346daf63415e6" }
 dependencies = [
     { name = "flexexecutor" },
     { name = "pathspec" },
@@ -40,7 +40,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "code-health", git = "https://github.com/leavers/code-health.git?rev=999f464933e802512d291124b5ca8871326f3804" },
+    { name = "code-health", git = "https://github.com/leavers/code-health.git?rev=3ad60d4aaad577b7e8b9a5acbd9346daf63415e6" },
     { name = "jeepney", specifier = "==0.9.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-xdist", specifier = ">=3.9.0" },

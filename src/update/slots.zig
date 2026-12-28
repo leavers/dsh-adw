@@ -2,7 +2,7 @@
 //! lives outside this store and is represented by a null current ID.
 const std = @import("std");
 const gio = @import("gio");
-const catalog = @import("npm/catalog.zig");
+const catalog = @import("../npm/catalog.zig");
 const c = std.c;
 const testing = std.testing;
 const Dir = std.Io.Dir;
