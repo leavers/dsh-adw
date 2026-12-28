@@ -24,7 +24,10 @@ test {
     _ = @import("session/watch.zig");
     _ = @import("share/proxy.zig");
     _ = @import("share/relay.zig");
+    _ = @import("ui/window/connect_content/connect_content.zig");
+    _ = @import("web/compat_probe.zig");
     _ = @import("web/web_view.zig");
+    _ = @import("update/matrix_compat.zig");
     _ = @import("connect/builtin_dsh.zig");
     _ = @import("update/installer.zig");
     _ = @import("update/launch.zig");

@@ -14,7 +14,7 @@ const updates = @import("update/manager.zig");
 const job = @import("connect/job.zig");
 const i18n = @import("i18n.zig");
 const names = @import("names.zig");
-const settings = @import("preferences/settings.zig");
+const settings = @import("settings.zig");
 const share = @import("share/relay.zig");
 const template = @import("host/template.zig");
 const tray = @import("tray.zig");
@@ -22,7 +22,7 @@ const url = @import("connect/url.zig");
 const permissions = @import("web/permissions.zig");
 const permission_store = @import("web/permission_store.zig");
 const shortcut_bridge = @import("web/shortcut_bridge.zig");
-const Window = @import("window.zig").Window;
+const Window = @import("ui/window/window.zig").Window;
 const resources = @import("native_resources");
 
 const choose_option = "choose";

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/leavers/dsh-adw">
+    <file alias="ui/chrome.ui">window/chrome/chrome.ui</file>
+    <file alias="ui/connect-content.ui">window/connect_content/connect-content.ui</file>
+    <file alias="ui/header-bar.ui">window/header_bar/header-bar.ui</file>
+    <file alias="ui/init-page.ui">window/init_page/init-page.ui</file>
+    <file alias="ui/new-tab-button.ui">window/new_tab_button/new-tab-button.ui</file>
+    <file alias="ui/permission-row.ui">dialogs/preferences/permission_row/permission-row.ui</file>
+    <file alias="ui/preferences-dialog.ui">dialogs/preferences/preferences-dialog.ui</file>
+    <file alias="ui/share-dialog.ui">dialogs/share/share-dialog.ui</file>
+    <file alias="ui/theme-selector.ui">widgets/theme_selector/theme-selector.ui</file>
+    <file alias="ui/url-entry-row.ui">widgets/url_entry_row/url-entry-row.ui</file>
+    <file alias="ui/window.ui">window/window.ui</file>
+    <file>style.css</file>
+    <file>widgets/theme_selector/theme_selector.css</file>
+    <file>shared.css</file>
+    <file>dialogs/preferences/preferences_dialog.css</file>
+    <file>window/header_bar/header_bar.css</file>
+    <file>window/chrome/chrome.css</file>
+    <file>window/new_tab_button/new_tab_button.css</file>
+    <file alias="icons/scalable/apps/io.github.leavers.dsh-adw.svg">icons/hicolor/scalable/apps/io.github.leavers.dsh-adw.svg</file>
+    <file alias="icons/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg">icons/hicolor/scalable/apps/io.github.leavers.dsh-adw-tray-symbolic.svg</file>
+  </gresource>
+</gresources>

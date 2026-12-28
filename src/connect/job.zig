@@ -59,10 +59,36 @@ pub const Callback = *const fn (?*anyopaque, *const Outcome) callconv(.c) void;
 /// Receives install progress on the main loop.
 pub const ProgressCallback = *const fn (?*anyopaque, *const builtin_dsh.Progress) callconv(.c) void;
 
+/// The tab owns this state. Only the main loop reads it through the held widget.
+pub const Host = enum {
+    /// Between windows or waiting for a root.
+    waiting,
+    /// Signals and bindings belong to a rooted host.
+    ready,
+    /// This caller can no longer receive a result.
+    closed,
+
+    /// Transfer only the affected dialog. Other callers keep their shared worker.
+    pub fn set(self: *Host, next: Host) void {
+        if (self.* == .closed or self.* == next) return;
+        self.* = next;
+        if (active_prompt) |*prompt| {
+            if (prompt.parent.host == self and next != .ready) prompt.dismiss();
+        } else showPending();
+    }
+
+    /// Prevent reattachment even if a later root notification arrives.
+    pub fn close(self: *Host) void {
+        self.set(.closed);
+    }
+};
+
 /// Worker-thread job state owning the request, callback, and outcome.
 const Work = struct {
-    /// Ref-held widget keeping the receiver alive until delivery on the main loop.
-    widget: *gtk.Widget,
+    /// Holds the widget and its host state through delivery and confirmation.
+    owner: *gobject.Object,
+    /// Only transferable requests can wait for a new root.
+    host: ?*Host,
     /// Caller-owned opaque pointer passed to callbacks.
     context: ?*anyopaque,
     /// Completion callback invoked on the GTK main loop.
@@ -93,6 +119,24 @@ const Work = struct {
     rejected: ?[:0]u8 = null,
     /// Next caller waiting for the same outcome.
     next: ?*Work = null,
+
+    /// A closed caller still owns its place in the chain until final delivery.
+    fn closed(self: *Work) bool {
+        return if (self.host) |host| host.* == .closed else false;
+    }
+
+    /// Only tabs may wait for a root. Other callers need one immediately.
+    fn promptHost(self: *Work) Host {
+        if (!self.interactive) return .closed;
+        if (self.host) |host| return host.*;
+        const widget = gobject.ext.cast(gtk.Widget, self.owner) orelse return .closed;
+        return if (gtk.Widget.getRoot(widget) != null) .ready else .closed;
+    }
+
+    /// Check again after either reattachment or a modal response.
+    fn current(self: *Work) bool {
+        return !stopped and self.epoch == coordinator.epoch and self.cancel.isCancelled() == 0;
+    }
 };
 
 /// Progress reported from the worker thread, detached from the work item.
@@ -107,8 +151,10 @@ const Report = struct {
 
 var user_work: ?*Work = null;
 var builtin_work: ?*Work = null;
-/// True while a Default dsh incompatibility modal dialog is on screen.
-var default_prompt_open = false;
+/// Paused chain whose outcome still owns the incompatible version.
+var pending_prompt: ?*Work = null;
+/// Only the choose callback may finish this chain after presentation.
+var active_prompt: ?Prompt = null;
 var lifetime: ?*gio.Cancellable = null;
 var stopped = false;
 
@@ -133,6 +179,8 @@ pub fn shutdown() void {
         cancel.cancel();
         cancel.unref();
     }
+    if (active_prompt) |*prompt| prompt.dismiss();
+    showPending();
 }
 
 /// Returns the shared job slot for a local server. Manual URLs run independently.
@@ -282,6 +330,8 @@ fn releaseReverify(work: *ReverifyWork) void {
 pub const StartOpts = struct {
     /// Widget whose lifetime bounds the job.
     widget: *gtk.Widget,
+    /// Optional state stored in the held widget for the entire request.
+    host: ?*Host = null,
     /// Caller-owned opaque context forwarded to callbacks.
     context: ?*anyopaque,
     /// Connection target and parameters.
@@ -314,7 +364,8 @@ pub fn start(opts: StartOpts) void {
     };
     work.* = .{
         .cancel = cancel,
-        .widget = widget,
+        .owner = gobject.ext.as(gobject.Object, widget).ref(),
+        .host = opts.host,
         .context = context,
         .callback = callback,
         .progress = progress,
@@ -323,7 +374,6 @@ pub fn start(opts: StartOpts) void {
         .epoch = coordinator.epoch,
         .binding_limit = watch.bindingLimit(),
     };
-    _ = gobject.Object.ref(@ptrCast(@alignCast(widget)));
     if (gio.Application.getDefault()) |app| gio.Application.hold(app);
     if (flight(request)) |pending| {
         if (pending.*) |first| return join(first, work);
@@ -514,6 +564,7 @@ fn adoptCurrent(link: *coordinator.Link, epoch: u64) coordinator.Failure!void {
 /// Release the launch slot and any restart exclusion together on every exit.
 fn clearFlight(work: *Work) void {
     const pending = flight(work.request) orelse return;
+    if (pending.* != work) return;
     pending.* = null;
     if (pending == &builtin_work and work.reuse != null) updates.verifyingBuiltin(false);
 }
@@ -523,11 +574,8 @@ fn deliver(data: ?*anyopaque) callconv(.c) void {
     const work: *Work = @ptrCast(@alignCast(data.?));
     clearFlight(work);
     const outcome = work.outcome orelse Outcome{ .canceled = {} };
+    if (outcome == .user_incompatible) return queuePrompt(work);
     work.outcome = null;
-    if (outcome == .user_incompatible and !work.confirmed_incompatible and work.request == .user and work.interactive) {
-        presentDefaultDialog(work, outcome.user_incompatible);
-        return;
-    }
     deliverFinish(work, outcome);
 }
 
@@ -548,92 +596,114 @@ fn deliverFinish(work: *Work, outcome: Outcome) void {
     var next: ?*Work = work;
     while (next) |waiting| {
         next = waiting.next;
+        defer release(waiting);
+        if (waiting.closed()) continue;
         if (!stopped and waiting.epoch == coordinator.epoch) {
             waiting.callback(waiting.context, &shared);
         } else if (waiting.request == .reconnect) waiting.callback(waiting.context, &.{ .failed = error.Offline });
-        release(waiting);
     }
 }
 
-/// Presents the modal Default dsh warning, or finishes canceled when superseded.
-fn presentDefaultDialog(work: *Work, version: [:0]u8) void {
-    if (default_prompt_open or work.cancel.isCancelled() != 0) {
-        allocator.free(version);
-        deliverFinish(work, .{ .canceled = {} });
-        return;
+/// The original chain owns the result even if a different caller hosts the dialog.
+const Prompt = struct {
+    /// Chain head, also used when resuming the worker.
+    work: *Work,
+    /// Rooted interactive request providing the dialog parent.
+    parent: *Work,
+    /// Borrowed until choose completes, cleared before forceClose can reenter.
+    dialog: ?*adw.AlertDialog = null,
+
+    /// Use a distinct close response so an explicit Cancel remains final.
+    fn dismiss(self: *Prompt) void {
+        const dialog = self.dialog orelse return;
+        self.dialog = null;
+        adw.AlertDialog.setCloseResponse(dialog, "transfer");
+        adw.Dialog.forceClose(gobject.ext.as(adw.Dialog, dialog));
     }
-    if (gtk.Widget.getRoot(work.widget) == null) {
-        allocator.free(version);
-        deliverFinish(work, .{ .canceled = {} });
-        return;
+
+    /// Only Continue consumes the version before handing work back to a thread.
+    fn respond(self: Prompt, response: []const u8) void {
+        const work = self.work;
+        if (std.mem.eql(u8, response, "transfer")) return queuePrompt(work);
+        if (!work.current() or !std.mem.eql(u8, response, "continue")) return deliverFinish(work, .{ .canceled = {} });
+        if (self.parent.closed()) return queuePrompt(work);
+        allocator.free(work.outcome.?.user_incompatible);
+        work.outcome = null;
+        work.confirmed_incompatible = true;
+        const thread = std.Thread.spawn(.{}, run, .{work}) catch return deliverFinish(work, .{ .failed = error.SpawnFailed });
+        thread.detach();
+    }
+};
+
+/// Preserve the single Default confirmation while its parent changes windows.
+fn queuePrompt(work: *Work) void {
+    if (pending_prompt != null or active_prompt != null) return deliverFinish(work, .{ .canceled = {} });
+    pending_prompt = work;
+    showPending();
+}
+
+/// Wait only for transferable callers. A non-tab request still requires a root now.
+fn takePrompt() ?Prompt {
+    const work = pending_prompt orelse return null;
+    if (work.current() and active_prompt == null) {
+        var waiting = false;
+        var next: ?*Work = work;
+        while (next) |caller| : (next = caller.next) {
+            switch (caller.promptHost()) {
+                .closed => {},
+                .waiting => waiting = true,
+                .ready => {
+                    pending_prompt = null;
+                    return .{ .work = work, .parent = caller };
+                },
+            }
+        }
+        if (waiting) return null;
+    }
+    pending_prompt = null;
+    deliverFinish(work, .{ .canceled = {} });
+    return null;
+}
+
+/// Choose once from a live widget after its host has finished attaching.
+fn showPending() void {
+    var prompt = takePrompt() orelse return;
+    const parent = gobject.ext.cast(gtk.Widget, prompt.parent.owner) orelse return prompt.respond("cancel");
+    if (gtk.Widget.getRoot(parent) == null) {
+        const host = prompt.parent.host orelse return prompt.respond("cancel");
+        host.set(.waiting);
+        return queuePrompt(prompt.work);
     }
     const body = std.fmt.allocPrintSentinel(
         allocator,
         "{s}: {s}",
-        .{ i18n._("This dsh version is not verified with this app version and may be incompatible"), version },
+        .{ i18n._("This dsh version is not verified with this app version and may be incompatible"), prompt.work.outcome.?.user_incompatible },
         0,
-    ) catch {
-        allocator.free(version);
-        deliverFinish(work, .{ .canceled = {} });
-        return;
-    };
-    default_prompt_open = true;
-    showDialog(work, version, work.widget, body) catch {
-        default_prompt_open = false;
-        allocator.free(body);
-        allocator.free(version);
-        deliverFinish(work, .{ .canceled = {} });
-    };
-}
-
-/// Box keeping the worker pointer and owned strings alive across async choose.
-const PromptCtx = struct {
-    /// Job paused while the dialog is open.
-    work: *Work,
-    /// Owned incompatible version string, freed exactly once.
-    version: [:0]u8,
-};
-
-/// Creates the Adw.AlertDialog and starts async response handling.
-fn showDialog(work: *Work, version: [:0]u8, parent: *gtk.Widget, body: [:0]u8) !void {
-    const ctx = try allocator.create(PromptCtx);
-    ctx.* = .{ .work = work, .version = version };
+    ) catch return prompt.respond("cancel");
+    defer allocator.free(body);
     const dialog = adw.AlertDialog.new(i18n._("Unverified dsh version"), body.ptr);
-    allocator.free(body);
     adw.AlertDialog.addResponse(dialog, "cancel", i18n._("_Cancel"));
     adw.AlertDialog.addResponse(dialog, "continue", i18n._("_Continue"));
     adw.AlertDialog.setResponseAppearance(dialog, "continue", .suggested);
     adw.AlertDialog.setDefaultResponse(dialog, "cancel");
     adw.AlertDialog.setCloseResponse(dialog, "cancel");
-    adw.AlertDialog.choose(dialog, parent, null, &onDefaultDialogResponse, ctx);
+    prompt.dialog = dialog;
+    active_prompt = prompt;
+    adw.AlertDialog.choose(dialog, parent, null, &onDefaultDialogResponse, null);
 }
 
-/// Handles the modal choice: Continue resumes the same work once; Cancel finishes.
-fn onDefaultDialogResponse(object: ?*gobject.Object, result: *gio.AsyncResult, user_data: ?*anyopaque) callconv(.c) void {
-    const ctx: *PromptCtx = @ptrCast(@alignCast(user_data.?));
-    defer {
-        default_prompt_open = false;
-        allocator.destroy(ctx);
-    }
-    const work = ctx.work;
-    const version = ctx.version;
-    var go_continue = false;
-    if (object) |obj| {
-        if (gobject.ext.cast(adw.AlertDialog, obj)) |dialog| {
-            go_continue = std.mem.eql(u8, std.mem.span(adw.AlertDialog.chooseFinish(dialog, result)), "continue");
-        }
-    }
-    allocator.free(version);
-    if (!go_continue or work.cancel.isCancelled() != 0) {
-        deliverFinish(work, .{ .canceled = {} });
-        return;
-    }
-    work.confirmed_incompatible = true;
-    const thread = std.Thread.spawn(.{}, run, .{work}) catch {
-        deliverFinish(work, .{ .failed = error.SpawnFailed });
-        return;
-    };
-    thread.detach();
+/// Only the async callback may finish a presented dialog.
+fn onDefaultDialogResponse(object: ?*gobject.Object, result: *gio.AsyncResult, _: ?*anyopaque) callconv(.c) void {
+    const source = object orelse return finishPrompt("cancel");
+    const dialog = gobject.ext.cast(adw.AlertDialog, source) orelse return finishPrompt("cancel");
+    finishPrompt(std.mem.span(adw.AlertDialog.chooseFinish(dialog, result)));
+}
+
+/// Release the modal slot before responding, including programmatic transfers.
+fn finishPrompt(response: []const u8) void {
+    const prompt = active_prompt.?;
+    active_prompt = null;
+    prompt.respond(response);
 }
 
 /// Revoke the actual endpoint checked, which may differ from the requesting tab.
@@ -663,7 +733,7 @@ fn release(work: *Work) void {
     if (work.reuse) |target| target.deinit();
     if (gio.Application.getDefault()) |app| gio.Application.release(app);
     freeRequest(work.request);
-    gobject.Object.unref(@ptrCast(@alignCast(work.widget)));
+    work.owner.unref();
     allocator.destroy(work);
 }
 
@@ -698,4 +768,199 @@ test "shutdown cancels every connection, rejects new jobs and cannot adopt a lat
     }
     try std.testing.expect(process.getIdentifier() == null);
     while (glib.MainContext.iteration(null, 0) != 0) {}
+}
+
+/// Observes real work delivery and finalization without creating a GTK display.
+const TestReceiver = struct {
+    /// Weak pointer cleared on final release.
+    owner: ?*gobject.Object = null,
+    /// Current main-loop host for this request.
+    host: Host = .waiting,
+    /// Number of final deliveries.
+    calls: usize = 0,
+    /// Whether the last result was a cancellation.
+    canceled: bool = false,
+    /// Whether the last result was a connection.
+    connected: bool = false,
+
+    /// Builds the waiting caller normally created by start().
+    fn waiting(self: *TestReceiver) !*Work {
+        const work = try allocator.create(Work);
+        errdefer allocator.destroy(work);
+        const cancel = acquireCancellation() orelse return error.UnexpectedShutdown;
+        const owner = gobject.ext.newInstance(gobject.Object, .{});
+        self.owner = owner;
+        owner.addWeakPointer(@ptrCast(&self.owner));
+        work.* = .{
+            .owner = owner,
+            .host = &self.host,
+            .context = self,
+            .callback = &receive,
+            .progress = null,
+            .request = .user,
+            .cancel = cancel,
+            .interactive = true,
+            .epoch = coordinator.epoch,
+            .binding_limit = watch.bindingLimit(),
+        };
+        return work;
+    }
+
+    /// Supply the worker's outcome after any other request has joined.
+    fn requireConfirmation(self: *TestReceiver, other: ?*TestReceiver) !void {
+        const work = try self.waiting();
+        if (other) |peer| join(work, try peer.waiting());
+        work.outcome = .{ .user_incompatible = try allocator.dupeSentinel(u8, "0.0.1", 0) };
+        deliver(work);
+    }
+
+    /// Records the callback without retaining its borrowed result.
+    fn receive(data: ?*anyopaque, outcome: *const Outcome) callconv(.c) void {
+        const self: *TestReceiver = @ptrCast(@alignCast(data.?));
+        self.calls += 1;
+        self.canceled = outcome.* == .canceled;
+        self.connected = outcome.* == .link;
+    }
+};
+
+/// Drop the shared cancellation reference between tests.
+fn finishTestJobs() void {
+    shutdown();
+    stopped = false;
+}
+
+test "a rootless Default prompt follows the surviving requester and Cancel finishes it once" {
+    var first = TestReceiver{};
+    var other = TestReceiver{};
+    defer finishTestJobs();
+    try first.requireConfirmation(&other);
+    try std.testing.expect(first.calls == 0 and other.calls == 0);
+    try std.testing.expect(first.owner != null and other.owner != null);
+    try std.testing.expect(takePrompt() == null);
+    first.host.close();
+    try std.testing.expect(takePrompt() == null and other.owner != null);
+    other.host = .ready;
+    const prompt = takePrompt() orelse return error.MissingConfirmation;
+    {
+        defer prompt.respond("cancel");
+        try std.testing.expectEqualStrings("0.0.1", prompt.work.outcome.?.user_incompatible);
+        try std.testing.expect(prompt.parent.owner == other.owner);
+        try std.testing.expect(takePrompt() == null);
+    }
+    try std.testing.expectEqual(@as(usize, 0), first.calls);
+    try std.testing.expect(other.canceled and other.calls == 1);
+    try std.testing.expect(first.owner == null and other.owner == null);
+}
+
+test "closing one shared requester leaves the connection available to its peer" {
+    var first = TestReceiver{ .host = .ready };
+    var other = TestReceiver{ .host = .ready };
+    defer finishTestJobs();
+    const work = try first.waiting();
+    join(work, try other.waiting());
+    first.host.close();
+    try std.testing.expect(work.cancel.isCancelled() == 0);
+    work.outcome = .{ .link = .{ .source = .user, .uri = try allocator.dupeSentinel(u8, "http://localhost/", 0) } };
+    deliver(work);
+    try std.testing.expectEqual(@as(usize, 0), first.calls);
+    try std.testing.expect(other.connected and other.calls == 1);
+    try std.testing.expect(first.owner == null and other.owner == null);
+}
+
+test "a deferred Default prompt releases its receiver on last close or shutdown" {
+    for ([_]bool{ false, true }) |quit| {
+        var receiver = TestReceiver{};
+        defer finishTestJobs();
+        try receiver.requireConfirmation(null);
+        try std.testing.expect(receiver.owner != null);
+        if (quit) shutdown() else receiver.host.close();
+        try std.testing.expect(receiver.owner == null and receiver.calls == 0);
+        try std.testing.expect(takePrompt() == null);
+    }
+}
+
+test "Default prompt rechecks cancellation and service epoch before it can be shown" {
+    for ([_]bool{ false, true }) |cancel| {
+        var receiver = TestReceiver{};
+        defer finishTestJobs();
+        const epoch = coordinator.epoch;
+        defer coordinator.epoch = epoch;
+        try receiver.requireConfirmation(null);
+        try std.testing.expect(receiver.owner != null);
+        if (cancel) lifetime.?.cancel() else coordinator.epoch +%= 1;
+        receiver.host = .ready;
+        try std.testing.expect(takePrompt() == null);
+        try std.testing.expect(receiver.owner == null and !receiver.connected);
+    }
+}
+
+test "a transferred Default dialog keeps its original chain until the next host is ready" {
+    var first = TestReceiver{};
+    var other = TestReceiver{};
+    defer finishTestJobs();
+    try first.requireConfirmation(&other);
+    first.host = .ready;
+    const original = takePrompt() orelse return error.MissingConfirmation;
+    first.host.set(.waiting);
+    original.respond("transfer");
+    try std.testing.expect(first.calls == 0 and other.calls == 0);
+    other.host = .ready;
+    const moved = takePrompt() orelse return error.MissingConfirmation;
+    try std.testing.expect(moved.work == original.work and moved.parent.owner == other.owner);
+    moved.respond("cancel");
+    try std.testing.expect(first.canceled and other.canceled);
+    try std.testing.expect(first.owner == null and other.owner == null);
+}
+
+test "completion after Continue cannot clear a newer Default flight" {
+    var first = TestReceiver{};
+    var other = TestReceiver{};
+    defer finishTestJobs();
+    const resumed = try first.waiting();
+    resumed.confirmed_incompatible = true;
+    const current = try other.waiting();
+    user_work = current;
+    defer deliver(current);
+    deliver(resumed);
+    try std.testing.expect(user_work == current);
+    try std.testing.expect(first.owner == null and other.owner != null);
+}
+
+test "an outstanding Default response excludes a second prompt and drains on shutdown" {
+    var first = TestReceiver{};
+    var other = TestReceiver{};
+    defer finishTestJobs();
+    try first.requireConfirmation(null);
+    first.host = .ready;
+    active_prompt = takePrompt() orelse return error.MissingConfirmation;
+    try other.requireConfirmation(null);
+    try std.testing.expect(other.canceled and other.owner == null);
+    shutdown();
+    try std.testing.expect(first.owner != null and first.calls == 0);
+    finishPrompt("transfer");
+    try std.testing.expect(first.owner == null and first.calls == 0);
+    try std.testing.expect(active_prompt == null and takePrompt() == null);
+}
+
+test "closing the only Default prompt host cancels a joined web retry once" {
+    var chooser = TestReceiver{};
+    var page = TestReceiver{};
+    defer finishTestJobs();
+    const work = try chooser.waiting();
+    const retry = try page.waiting();
+    retry.host = null;
+    retry.interactive = false;
+    retry.request = .{ .reconnect = .{ .target = try coordinator.Target.init(.user, 1, "http://localhost/") } };
+    try std.testing.expect(flight(retry.request) == flight(work.request));
+    join(work, retry);
+    work.outcome = .{ .user_incompatible = try allocator.dupeSentinel(u8, "0.0.1", 0) };
+    deliver(work);
+    chooser.host = .ready;
+    active_prompt = takePrompt() orelse return error.MissingConfirmation;
+    chooser.host.close();
+    try std.testing.expect(page.calls == 0 and page.owner != null);
+    finishPrompt("transfer");
+    try std.testing.expect(chooser.calls == 0 and page.calls == 1 and page.canceled);
+    try std.testing.expect(chooser.owner == null and page.owner == null);
+    try std.testing.expect(active_prompt == null and pending_prompt == null);
 }

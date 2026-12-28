@@ -10,18 +10,20 @@ const watch = @import("../session/watch.zig");
 const actions = @import("../actions.zig");
 const template = @import("../host/template.zig");
 const webkit = @import("webkit_abi");
+const ManualCompat = @import("../update/matrix_compat.zig").ManualCompat;
+const compat_probe = @import("compat_probe.zig");
 const connection = @import("../session/connection.zig");
 const context_menu = @import("context_menu.zig");
 const menu = @import("menu.zig");
 const zoom = @import("zoom.zig");
-const settings = @import("../preferences/settings.zig");
+const settings = @import("../settings.zig");
 const web_fonts = @import("web_fonts.zig");
 const permissions = @import("permissions.zig");
 const shortcut_bridge = @import("shortcut_bridge.zig");
 const allocator = std.heap.page_allocator;
 
-pub const Load = connection.Load;
-pub const Connection = connection.Connection;
+const Load = @import("../session/load.zig").Load;
+const Connection = connection.Connection;
 const observedConnection = connection.observedConnection;
 const isLocal = connection.isLocal;
 const currentGeneration = connection.currentGeneration;
@@ -51,6 +53,8 @@ pub const WebView = extern struct {
         shortcuts: ?*shortcut_bridge.Bridge = null,
         /// Owned identity of the service, independent of the current route.
         target: ?coordinator.Target = null,
+        /// Manual compatibility warnings follow this page between windows.
+        compat: ManualCompat = .{},
         /// A probe cannot complete a navigation aborted before WebKit loaded the URI.
         navigated: bool = false,
         /// Status mirrored by the selected tab’s banner.
@@ -80,6 +84,8 @@ pub const WebView = extern struct {
     const C = template.Common(Self, Private);
     /// Private state accessor for `Self` instances.
     const private = C.private;
+    /// Page-scoped compatibility callbacks.
+    const Compat = compat_probe.Probe(Self, private);
 
     /// Registers and returns the `dsh-adw-web-view` GType.
     pub const getGObjectType = C.defineClass("dsh-adw-web-view", &init, &.{});
@@ -118,8 +124,6 @@ pub const WebView = extern struct {
         pub const authentication_required = gobject.ext.defineSignal("authentication-required", Self, &.{}, void);
         /// Emitted when the bound target appears, changes, or is cleared.
         pub const source_changed = gobject.ext.defineSignal("source-changed", Self, &.{}, void);
-        /// Emitted on load start (`false`) or finish (`true`).
-        pub const load_changed = gobject.ext.defineSignal("load-changed", Self, &.{bool}, void);
         /// Emitted whenever the loaded page's `title` property changes.
         pub const title_changed = struct {
             /// GObject signal name.
@@ -133,6 +137,8 @@ pub const WebView = extern struct {
 
     /// GObject properties exposed by `WebView` for Blueprint bindings.
     pub const properties = struct {
+        /// Manual compatibility warning for the current navigation.
+        pub const @"compat-title" = Compat.title;
         /// Rounded for display; the engine keeps the full zoom factor.
         pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
             .minimum = 0,
@@ -173,8 +179,8 @@ pub const WebView = extern struct {
         signals.source_changed.register(.{});
         signals.snapshot_ready.register(.{});
         signals.authentication_required.register(.{});
-        signals.load_changed.register(.{});
         gobject.ext.registerProperties(class, &.{
+            properties.@"compat-title",
             properties.@"zoom-percent",
             properties.connection,
             properties.@"banner-dismissed",
@@ -324,6 +330,7 @@ pub const WebView = extern struct {
         const map = gobject.ext.as(gio.ActionMap, group);
         actions.add(Self, self, map, .{ .name = "snapshot", .callback = &onSnapshot, .parameter_type = "b" });
         actions.add(Self, self, map, .{ .name = "reconnect", .callback = &onReconnect });
+        actions.add(Self, self, map, Compat.dismiss);
         actions.add(Self, self, map, .{ .name = "dismiss-banner", .callback = &onDismissBanner });
         actions.add(Self, self, map, .{ .name = "select", .callback = &onSelect });
         actions.add(Self, self, map, .{ .name = "attach", .callback = &onAttach });
@@ -609,6 +616,7 @@ pub const WebView = extern struct {
             target.deinit();
         }
         state.target = null;
+        Compat.reset(self);
         signals.source_changed.emit(self, null, .{}, null);
         if (state.bound_home) |home| allocator.free(home);
         state.bound_home = null;
@@ -830,19 +838,24 @@ pub const WebView = extern struct {
         const pending: *Pending = @ptrCast(@alignCast(context.?));
         defer allocator.destroy(pending);
         const self = pending.current() orelse return;
-        switch (outcome.*) {
-            .link => |link| self.loadVerified(link),
+        if (outcome.* == .link) return self.loadVerified(outcome.link);
+        const next = retryState(outcome, pending.recheck) orelse return;
+        self.setConnection(next);
+        if (next == .auth) signals.authentication_required.emit(self, null, .{}, null);
+    }
+
+    /// Only a second network failure should offer a different connection.
+    fn retryState(outcome: *const job.Outcome, recheck: bool) ?Connection {
+        return switch (outcome.*) {
             .failed => |failure| switch (failure) {
-                error.AuthenticationRequired, error.NoCookie => {
-                    self.setConnection(.auth);
-                    signals.authentication_required.emit(self, null, .{}, null);
-                },
-                error.NotDshWeb => self.setConnection(.changed),
-                error.Offline, error.Refused => self.setConnection(if (pending.recheck) .still_unresponsive else .retry_failed),
-                else => self.setConnection(.failed),
+                error.AuthenticationRequired, error.NoCookie => .auth,
+                error.NotDshWeb => .changed,
+                error.Offline, error.Refused => if (recheck) .still_unresponsive else .retry_failed,
+                else => .failed,
             },
-            .canceled, .user_incompatible => {},
-        }
+            .canceled => .retry_failed,
+            .link, .user_incompatible => null,
+        };
     }
 
     /// Replaces the old binding before dispatching navigation or cookie insertion.
@@ -926,7 +939,7 @@ pub const WebView = extern struct {
     }
 
     /// A navigation that commits on another origin no longer represents this dsh.
-    fn onLoadChanged(_: *webkit.WebView, event: webkit.LoadEvent, self: *Self) callconv(.c) void {
+    fn onLoadChanged(engine: *webkit.WebView, event: webkit.LoadEvent, self: *Self) callconv(.c) void {
         const state = private(self);
         const target = state.target orelse return;
         if ((event == .started or event == .committed) and target.listener.replaced()) {
@@ -934,7 +947,7 @@ pub const WebView = extern struct {
         }
         switch (event) {
             .started => {
-                signals.load_changed.emit(self, null, .{false}, null);
+                Compat.reset(self);
                 state.tls_failure = false;
                 if (state.connection.busy()) {
                     state.serial +%= 1;
@@ -948,7 +961,7 @@ pub const WebView = extern struct {
                 } else if (state.connection == .remote) self.setConnection(.online);
             },
             .redirected => {},
-            .finished => signals.load_changed.emit(self, null, .{true}, null),
+            .finished => Compat.start(self, engine),
         }
     }
 
@@ -1061,3 +1074,9 @@ pub const WebView = extern struct {
         C.chainDispose(self);
     }
 };
+
+test "a canceled shared launch leaves the current web retry available even on recheck" {
+    const canceled = job.Outcome{ .canceled = {} };
+    try std.testing.expect(WebView.retryState(&canceled, false) == .retry_failed);
+    try std.testing.expect(WebView.retryState(&canceled, true) == .retry_failed);
+}

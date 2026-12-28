@@ -107,8 +107,13 @@ def preset_manual_url(env: dict[str, str], url: str) -> None:
 
 def open_workspace_resilient(desktop: Desktop, root: Node) -> None:
     """Pick the `workspace` folder and open it, closing any API-key modal on the way."""
-    wait_for(lambda: desktop.find(root, "Choose workspace"), "Choose workspace")
-    desktop.do_action(root, "Choose workspace")
+    wait_for(
+        lambda: (
+            not dismiss_onboarding(desktop, root)
+            and desktop.do_action(root, "Choose workspace")
+        ),
+        "Choose workspace",
+    )
     wait_for(lambda: desktop.find(root, "Open"), "workspace dialog")
     press(desktop, root, "workspace")
     press(desktop, root, "Open")

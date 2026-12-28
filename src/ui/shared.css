@@ -1,0 +1,7 @@
+/* Give the validity icon the same slot libadwaita's own entry indicator uses. */
+row .status-icon {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 5px;
+  margin-right: 6px;
+}

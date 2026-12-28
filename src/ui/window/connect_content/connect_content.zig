@@ -6,16 +6,16 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const web = @import("../web/web_view.zig");
-const actions = @import("../actions.zig");
-const builtin_dsh = @import("builtin_dsh.zig");
-const coordinator = @import("coordinator.zig");
-const job = @import("job.zig");
-const settings = @import("../preferences/settings.zig");
-const user_dsh = @import("user_dsh.zig");
-const UrlEntryRow = @import("../widgets/url_entry_row.zig").UrlEntryRow;
-const i18n = @import("../i18n.zig");
-const template = @import("../host/template.zig");
+const Load = @import("../../../session/load.zig").Load;
+const actions = @import("../../../actions.zig");
+const builtin_dsh = @import("../../../connect/builtin_dsh.zig");
+const coordinator = @import("../../../connect/coordinator.zig");
+const job = @import("../../../connect/job.zig");
+const settings = @import("../../../settings.zig");
+const user_dsh = @import("../../../connect/user_dsh.zig");
+const UrlEntryRow = @import("../../widgets/url_entry_row/url_entry_row.zig").UrlEntryRow;
+const i18n = @import("../../../i18n.zig");
+const template = @import("../../../host/template.zig");
 
 const allocator = std.heap.page_allocator;
 
@@ -59,6 +59,62 @@ pub const ConnectContent = extern struct {
         builtin,
     };
 
+    /// An owned navigation outlives the worker's shared Link.
+    const Result = struct {
+        /// Sunk Load tuple lending strings through the synchronous linked signal.
+        payload: *glib.Variant,
+        /// Connection choice at completion.
+        busy: Busy,
+        /// Save the choice only if checked when the connection succeeded.
+        remember: bool,
+    };
+
+    /// Tab attachment and GTK rooting can arrive in either order.
+    const Delivery = struct {
+        /// Null on the initial page, which has a permanent linked handler.
+        host: ?job.Host = null,
+        /// Whether the current host has installed its handlers and binding.
+        attached: bool = true,
+        /// Single-use result retained across any number of moves.
+        pending: ?Result = null,
+
+        /// Mark the tab wired before waiting for a root.
+        fn attach(self: *Delivery) void {
+            if (self.host == .closed) return;
+            if (self.host == null) self.host = .waiting;
+            self.attached = true;
+        }
+
+        /// Keep the pending result, but stop using the old window.
+        fn detach(self: *Delivery) void {
+            self.attached = false;
+            if (self.host) |*host| host.set(.waiting);
+        }
+
+        /// Take an independent reference before job.deliverFinish frees the Link.
+        fn finish(self: *Delivery, link: coordinator.Link, busy: Busy, remember: bool) !void {
+            if (self.host == .closed) return;
+            std.debug.assert(self.pending == null);
+            self.pending = .{ .payload = (try Load.fromLink(link)).refSink(), .busy = busy, .remember = remember };
+        }
+
+        /// Remove the result before any signal can synchronously close the tab.
+        fn take(self: *Delivery, rooted: bool) ?Result {
+            if (!self.attached or !rooted or self.host == .closed) return null;
+            const result = self.pending;
+            self.pending = null;
+            return result;
+        }
+
+        /// Discard an undelivered result and prevent any later callback.
+        fn close(self: *Delivery) void {
+            self.attached = false;
+            if (self.pending) |result| result.payload.unref();
+            self.pending = null;
+            if (self.host) |*host| host.close() else self.host = .closed;
+        }
+    };
+
     /// Per-instance private state registered with GType.
     const Private = struct {
         /// Entry row where the user types a manual `dsh web` URL.
@@ -75,6 +131,10 @@ pub const ConnectContent = extern struct {
         host_header_hidden: bool = false,
         /// Active connection mode, or `.idle` when no attempt is running.
         busy: Busy = .idle,
+        /// Connection outcome and main-loop host state shared with job.
+        delivery: Delivery = .{},
+        /// Resumes delivery after the TabView finishes attaching this page.
+        resume_source: c_uint = 0,
         /// GLib timeout source ID pulsing `builtin_progress` while busy.
         pulse: c_uint = 0,
         /// Guard preventing duplicate cleanup during GObject disposal.
@@ -180,6 +240,7 @@ pub const ConnectContent = extern struct {
     fn init(self: *Self, _: *Class) callconv(.c) void {
         C.initInstance(self);
         self.registerActions();
+        _ = gobject.signalConnectData(C.as(self, gobject.Object), "notify::root", @ptrCast(&onRoot), self, null, .{});
         _ = gtk.Widget.signals.map.connect(self.widget(), *Self, &onMap, self, .{});
         self.loadPreference();
         self.syncPrereq();
@@ -193,26 +254,100 @@ pub const ConnectContent = extern struct {
     /// Registers the actions that other components drive this content with.
     fn registerActions(self: *Self) void {
         const group = gio.SimpleActionGroup.new();
-        actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
+        const map = gobject.ext.as(gio.ActionMap, group);
+        actions.add(Self, self, map, .{
             .name = "show-error",
             .callback = &onShowError,
             .parameter_type = "s",
         });
-        actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
+        actions.add(Self, self, map, .{
             .name = "connect-default",
             .callback = &onConnectDefault,
         });
-        actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
+        actions.add(Self, self, map, .{
             .name = "connect-builtin",
             .callback = &onConnectBuiltin,
         });
-        actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
+        actions.add(Self, self, map, .{
             .name = "open-url",
             .callback = &onOpenUrl,
             .parameter_type = "s",
         });
+        actions.add(Self, self, map, .{ .name = "attach", .callback = &onAttach });
+        actions.add(Self, self, map, .{ .name = "detach", .callback = &onDetach });
+        actions.add(Self, self, map, .{ .name = "close", .callback = &onClose });
         gtk.Widget.insertActionGroup(self.widget(), "page", gobject.ext.as(gio.ActionGroup, group));
         gobject.Object.unref(@ptrCast(@alignCast(group)));
+    }
+
+    /// The destination has connected linked and synchronized the header.
+    fn onAttach(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        private(self).delivery.attach();
+        self.syncRoot();
+    }
+
+    /// Moving a page only suspends delivery.
+    fn onDetach(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        self.cancelResume();
+        private(self).delivery.detach();
+    }
+
+    /// A worker can keep a closed tab alive long after it leaves the TabView.
+    fn onClose(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(data.?));
+        self.close();
+    }
+
+    /// Background tabs can be rooted without mapping.
+    fn onRoot(_: *gobject.Object, _: *gobject.ParamSpec, self: *Self) callconv(.c) void {
+        self.syncRoot();
+    }
+
+    /// Lose the old parent immediately, but resume only outside the transfer stack.
+    fn syncRoot(self: *Self) void {
+        const data = private(self);
+        const host = if (data.delivery.host) |*host| host else return;
+        if (!data.delivery.attached or host.* == .closed) return;
+        if (gtk.Widget.getRoot(self.widget()) == null) {
+            self.cancelResume();
+            host.set(.waiting);
+        } else if (data.resume_source == 0 and (host.* == .waiting or data.delivery.pending != null)) {
+            data.resume_source = glib.idleAddOnce(&resumeDelivery, self);
+        }
+    }
+
+    /// Remove only an idle that has not started running.
+    fn cancelResume(self: *Self) void {
+        const data = private(self);
+        if (data.resume_source != 0) _ = glib.Source.remove(data.resume_source);
+        data.resume_source = 0;
+    }
+
+    /// Hold the content through signal handlers that can remove it from the view.
+    fn resumeDelivery(context: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(context.?));
+        const data = private(self);
+        data.resume_source = 0;
+        if (job.isStopping() or !data.delivery.attached or gtk.Widget.getRoot(self.widget()) == null) return;
+        const owner = C.as(self, gobject.Object).ref();
+        defer owner.unref();
+        data.delivery.host.?.set(.ready);
+        self.publish();
+    }
+
+    /// Stop all delivery sources at logical close, even if the worker still runs.
+    fn close(self: *Self) void {
+        const data = private(self);
+        if (data.delivery.host == .closed) return;
+        self.cancelResume();
+        self.stopPulse();
+        data.delivery.close();
+        if (data.store) |store| {
+            store.writeRemember(data.remember);
+            gio.Settings.sync();
+        }
     }
 
     /// Shows a failure message reported by another component.
@@ -324,8 +459,7 @@ pub const ConnectContent = extern struct {
             self.report(error.OutOfMemory, .manual);
             return;
         };
-        self.begin(.manual);
-        job.start(.{ .widget = self.widget(), .context = self, .request = .{ .manual = copy }, .callback = &onOutcome });
+        self.begin(.manual, .{ .manual = copy });
     }
 
     /// Starts attaching to the default dsh web.
@@ -337,8 +471,7 @@ pub const ConnectContent = extern struct {
     /// Starts attaching to the default dsh web.
     fn connectDefault(self: *Self) void {
         if (private(self).busy != .idle) return;
-        self.begin(.user);
-        job.start(.{ .widget = self.widget(), .context = self, .request = .user, .callback = &onOutcome, .interactive = true });
+        self.begin(.user, .user);
     }
 
     /// Starts the built-in runtime, installing it when it is missing.
@@ -350,8 +483,7 @@ pub const ConnectContent = extern struct {
     /// Starts the built-in runtime, installing it when it is missing.
     fn connectBuiltin(self: *Self) void {
         if (private(self).busy != .idle) return;
-        self.begin(.builtin);
-        job.start(.{ .widget = self.widget(), .context = self, .request = .builtin, .callback = &onOutcome, .progress = &onProgress });
+        self.begin(.builtin, .builtin);
     }
 
     /// Updates the busy state and notifies the matching spinner property.
@@ -377,12 +509,21 @@ pub const ConnectContent = extern struct {
     }
 
     /// Marks one attempt as running and shows its spinner.
-    fn begin(self: *Self, busy: Busy) void {
+    fn begin(self: *Self, busy: Busy, request: job.Request) void {
         const data = private(self);
         std.debug.assert(data.busy == .idle);
         gtk.Widget.setVisible(C.templateChild(self, "launch_failure", gtk.Widget), 0);
         self.setBusy(busy);
         if (busy == .builtin) self.startPulse();
+        job.start(.{
+            .widget = self.widget(),
+            .host = if (data.delivery.host) |*host| host else null,
+            .context = self,
+            .request = request,
+            .callback = &onOutcome,
+            .interactive = busy == .user,
+            .progress = if (busy == .builtin) &onProgress else null,
+        });
     }
 
     /// Stops the spinners and reports the outcome of the last attempt.
@@ -400,26 +541,34 @@ pub const ConnectContent = extern struct {
         }
     }
 
-    /// Stores the choice and hands the link to the host page or tab.
+    /// Preserve the shared Link before returning control to the job.
     fn finish(self: *Self, link: coordinator.Link, busy: Busy) void {
         const data = private(self);
-        if (gtk.Widget.getRoot(self.widget()) == null) return;
+        data.delivery.finish(link, busy, data.remember) catch {
+            self.setBusy(.idle);
+            return self.report(error.OutOfMemory, busy);
+        };
+        if (data.delivery.host == null) return self.publish();
+        self.syncRoot();
+    }
+
+    /// The Load tuple owns the strings until the last linked handler returns.
+    fn publish(self: *Self) void {
+        const data = private(self);
+        const result = data.delivery.take(gtk.Widget.getRoot(self.widget()) != null) orelse return;
+        defer result.payload.unref();
         self.setBusy(.idle);
-        if (busy == .manual) {
-            if (data.url_row) |row| gtk.Editable.setText(gobject.ext.as(gtk.Editable, row), link.clean.?);
-            if (data.store) |store| _ = store.recordRecentUrl(link.clean.?);
-        }
-        const payload = web.Load.fromLink(link) catch return self.report(error.OutOfMemory, busy);
-        if (data.remember) {
+        if (result.busy == .manual) {
+            const clean = std.mem.span(Load.unpack(result.payload).clean);
+            if (data.url_row) |row| gtk.Editable.setText(gobject.ext.as(gtk.Editable, row), clean);
             if (data.store) |store| {
-                if (busy == .manual) {
-                    _ = settings.Store.saveManual(link.clean.?);
-                } else {
-                    _ = store.writeMode(modeOf(busy));
-                }
+                _ = store.recordRecentUrl(clean);
+                if (result.remember) _ = settings.Store.saveManual(clean);
             }
+        } else if (result.remember) {
+            if (data.store) |store| _ = store.writeMode(modeOf(result.busy));
         }
-        signals.linked.emit(self, null, .{payload}, null);
+        signals.linked.emit(self, null, .{result.payload}, null);
     }
 
     /// Shows why an attempt failed and marks the entry when it was manual.
@@ -435,6 +584,7 @@ pub const ConnectContent = extern struct {
     /// Reports install progress and switches the bar between pulse and fill.
     fn onProgress(data: ?*anyopaque, progress: *const builtin_dsh.Progress) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
+        if (private(self).delivery.host == .closed) return;
         const bar = private(self).builtin_progress orelse return;
         gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, bar), 1);
         gtk.ProgressBar.setText(bar, stageText(progress.stage));
@@ -496,11 +646,9 @@ pub const ConnectContent = extern struct {
     /// Releases the settings object, the timer, and chains to the parent.
     fn dispose(self: *Self) callconv(.c) void {
         if (C.beginDispose(self)) {
-            self.stopPulse();
+            self.close();
             const data = private(self);
             if (data.store) |store| {
-                store.writeRemember(data.remember);
-                gio.Settings.sync();
                 store.deinit();
                 allocator.destroy(store);
                 data.store = null;
@@ -516,3 +664,71 @@ pub const ConnectContent = extern struct {
     /// Interval of the progress animation in milliseconds.
     const pulse_interval: c_uint = 80;
 };
+
+/// A single-use link with a distinct route and clean service address.
+fn manualResult() !coordinator.Link {
+    var link = coordinator.Link{ .uri = try allocator.dupeSentinel(u8, "http://localhost/", 0) };
+    errdefer link.deinit();
+    link.clean = try allocator.dupeSentinel(u8, "http://localhost/", 0);
+    link.route = try allocator.dupeSentinel(u8, "http://localhost/chat/42", 0);
+    link.set_cookie = try allocator.dupeSentinel(u8, "session=example; Path=/", 0);
+    return link;
+}
+
+test "ConnectContent delivers the original manual navigation once after transfer and rooting" {
+    var delivery = ConnectContent.Delivery{};
+    defer delivery.close();
+    delivery.attach();
+    try std.testing.expect(delivery.take(true) == null);
+    delivery.detach();
+    {
+        const link = try manualResult();
+        defer link.deinit();
+        try delivery.finish(link, .manual, true);
+    }
+    try std.testing.expect(delivery.take(true) == null);
+    delivery.attach();
+    try std.testing.expect(delivery.take(false) == null);
+    delivery.detach();
+    delivery.attach();
+    const result = delivery.take(true) orelse return error.MissingNavigation;
+    defer result.payload.unref();
+    try std.testing.expect(result.payload.isFloating() == 0);
+    try std.testing.expectEqualStrings("(ssuttssuutb)", std.mem.span(result.payload.getTypeString()));
+    const load = Load.unpack(result.payload);
+    try std.testing.expectEqualStrings("http://localhost/chat/42", std.mem.span(load.uri));
+    try std.testing.expectEqualStrings("http://localhost/", std.mem.span(load.clean));
+    try std.testing.expectEqualStrings("session=example; Path=/", std.mem.span(load.set_cookie));
+    try std.testing.expect(result.busy == .manual and result.remember);
+    try std.testing.expect(delivery.take(true) == null);
+    delivery.detach();
+    delivery.attach();
+    try std.testing.expect(delivery.take(true) == null);
+}
+
+test "ConnectContent discards a queued or late navigation on close" {
+    const link = try manualResult();
+    defer link.deinit();
+    for ([_]bool{ true, false }) |queued| {
+        var delivery = ConnectContent.Delivery{};
+        defer delivery.close();
+        delivery.attach();
+        delivery.detach();
+        if (queued) try delivery.finish(link, .manual, false);
+        delivery.close();
+        if (!queued) try delivery.finish(link, .manual, false);
+        delivery.attach();
+        try std.testing.expect(delivery.take(true) == null);
+    }
+}
+
+test "ConnectContent on the initial page delivers without a tab attachment" {
+    var delivery = ConnectContent.Delivery{};
+    defer delivery.close();
+    const link = try manualResult();
+    defer link.deinit();
+    try delivery.finish(link, .manual, false);
+    const result = delivery.take(true) orelse return error.MissingNavigation;
+    defer result.payload.unref();
+    try std.testing.expect(!result.remember and delivery.take(true) == null);
+}

@@ -9,8 +9,8 @@ from common.desktop import (
     Node,
     call,
     open_workspace,
-    press,
     wait_for,
+    win_action,
 )
 
 BUTTON_LAYOUT = "org.gnome.desktop.wm.preferences"
@@ -130,7 +130,7 @@ def wheel(desktop: Desktop, steps: int, shift: bool = False):
 def connected(desktop: Desktop) -> Node:
     """Open the built-in dsh web and return the application node."""
     root = wait_for(desktop.application, "dsh-adw to register with AT-SPI")
-    press(desktop, root, "Use the Built-in dsh web")
+    win_action(desktop, "open-builtin")
     open_workspace(desktop, root)
     wait_for(lambda: desktop.count(root, COMPOSER) == 1, "the first tab")
     return root

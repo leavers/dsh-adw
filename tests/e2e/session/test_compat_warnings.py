@@ -209,6 +209,10 @@ class BootHandler(BaseHTTPRequestHandler):
             b"<title>DeepSeek Harness</title><script>window.__DSH_BOOT__="
             b'{"release":{"version":"' + ver + b'"}};</script><h1>DeepSeek Harness</h1>'
         )
+        self.send_body(body)
+
+    def send_body(self, body: bytes) -> None:
+        """Never cache the page or its version across navigations."""
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")

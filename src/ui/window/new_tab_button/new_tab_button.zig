@@ -4,10 +4,10 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const actions = @import("../actions.zig");
-const i18n = @import("../i18n.zig");
-const settings = @import("../preferences/settings.zig");
-const template = @import("../host/template.zig");
+const actions = @import("../../../actions.zig");
+const i18n = @import("../../../i18n.zig");
+const settings = @import("../../../settings.zig");
+const template = @import("../../../host/template.zig");
 
 const allocator = std.heap.page_allocator;
 const recent_capacity = 5;

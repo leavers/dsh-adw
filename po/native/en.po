@@ -23,42 +23,6 @@ msgstr "Background permission was denied."
 msgid "Allow it in system settings or use the system tray instead."
 msgstr "Allow it in system settings or use the system tray instead."
 
-#: src/connect/connect_content.zig:300
-msgid "Install dsh to use this option."
-msgstr "Install dsh to use this option."
-
-#: src/connect/connect_content.zig:301 src/connect/coordinator.zig:847
-msgid "There is no ~/.dsh directory yet."
-msgstr "There is no ~/.dsh directory yet."
-
-#: src/connect/connect_content.zig:310
-msgid "Attach to the dsh web that uses ~/.dsh"
-msgstr "Attach to the dsh web that uses ~/.dsh"
-
-#: src/connect/connect_content.zig:450
-msgid "Locating the Node.js release…"
-msgstr "Locating the Node.js release…"
-
-#: src/connect/connect_content.zig:451
-msgid "Downloading Node.js…"
-msgstr "Downloading Node.js…"
-
-#: src/connect/connect_content.zig:452
-msgid "Unpacking Node.js…"
-msgstr "Unpacking Node.js…"
-
-#: src/connect/connect_content.zig:453
-msgid "Installing dsh…"
-msgstr "Installing dsh…"
-
-#: src/connect/connect_content.zig:454
-msgid "Finishing the installation…"
-msgstr "Finishing the installation…"
-
-#: src/connect/connect_content.zig:464
-msgid "Preparing the built-in dsh web…"
-msgstr "Preparing the built-in dsh web…"
-
 #: src/connect/coordinator.zig:839
 msgid "Missing token."
 msgstr "Missing token."
@@ -83,11 +47,16 @@ msgstr "Built-in dsh is still in use. Try again after it stops."
 msgid "The dsh command is not installed."
 msgstr "The dsh command is not installed."
 
+#: src/connect/coordinator.zig:847
+#: src/ui/window/connect_content/connect_content.zig:436
+msgid "There is no ~/.dsh directory yet."
+msgstr "There is no ~/.dsh directory yet."
+
 #: src/connect/coordinator.zig:848
 msgid "The built-in runtime does not support this processor."
 msgstr "The built-in runtime does not support this processor."
 
-#: src/connect/coordinator.zig:849 src/share/dialog.zig:265
+#: src/connect/coordinator.zig:849 src/ui/dialogs/share/share_dialog.zig:265
 #: src/update/manager.zig:505
 msgid "No free port available to start."
 msgstr "No free port available to start."
@@ -104,141 +73,38 @@ msgstr "The built-in runtime could not be installed."
 msgid "The credentials in ~/.dsh could not be read."
 msgstr "The credentials in ~/.dsh could not be read."
 
-#: src/connect/coordinator.zig:853 src/share/dialog.zig:121
-#: src/share/dialog.zig:269
+#: src/connect/coordinator.zig:853 src/ui/dialogs/share/share_dialog.zig:121
+#: src/ui/dialogs/share/share_dialog.zig:269
 msgid "Not enough memory."
 msgstr "Not enough memory."
 
-#: src/connect/job.zig:573 src/window.zig:693
-msgid "This dsh version is not verified with this app version and may be incompatible"
-msgstr "This dsh version is not verified with this app version and may be incompatible"
+#: src/connect/job.zig:680 src/update/matrix_compat.zig:52
+msgid ""
+"This dsh version is not verified with this app version and may be "
+"incompatible"
+msgstr ""
+"This dsh version is not verified with this app version and may be "
+"incompatible"
 
-#: src/connect/job.zig:601
+#: src/connect/job.zig:684
 msgid "Unverified dsh version"
 msgstr "Unverified dsh version"
 
-#: src/connect/job.zig:603 src/preferences/dialog.zig:265
+#: src/connect/job.zig:685
+#: src/ui/dialogs/preferences/preferences_dialog.zig:265
 msgid "_Cancel"
 msgstr "_Cancel"
 
-#: src/connect/job.zig:604
+#: src/connect/job.zig:686
 msgid "_Continue"
 msgstr "_Continue"
-
-#: src/preferences/dialog.zig:125
-msgid "Settings are unavailable."
-msgstr "Settings are unavailable."
-
-#: src/preferences/dialog.zig:154
-msgid "Show a tray icon to restore hidden windows."
-msgstr "Show a tray icon to restore hidden windows."
-
-#: src/preferences/dialog.zig:188
-msgid "Development"
-msgstr "Development"
-
-#: src/preferences/dialog.zig:188
-msgid "Release candidate (RC)"
-msgstr "Release candidate (RC)"
-
-#: src/preferences/dialog.zig:188
-msgid "Stable"
-msgstr "Stable"
-
-#: src/preferences/dialog.zig:207
-msgid "Current Version"
-msgstr "Current Version"
-
-#: src/preferences/dialog.zig:207
-msgid "Last Launched Version"
-msgstr "Last Launched Version"
-
-#: src/preferences/dialog.zig:219 src/ui/preferences-dialog.blp:211
-msgid "Restart Now"
-msgstr "Restart Now"
-
-#: src/preferences/dialog.zig:219
-msgid "Start New Version Now"
-msgstr "Start New Version Now"
-
-#: src/preferences/dialog.zig:262
-msgid "Use the New Version of Built-in dsh?"
-msgstr "Use the New Version of Built-in dsh?"
-
-#: src/preferences/dialog.zig:263
-msgid ""
-"This affects all built-in dsh tabs in every window and stops sharing those "
-"tabs. Existing share links will stop working."
-msgstr ""
-"This affects all built-in dsh tabs in every window and stops sharing those "
-"tabs. Existing share links will stop working."
-
-#: src/preferences/dialog.zig:323 src/preferences/dialog.zig:337
-msgid "Could not save the startup settings."
-msgstr "Could not save the startup settings."
-
-#: src/preferences/permission_row.zig:108 src/web/permissions.zig:570
-#: src/window.zig:851
-msgid "Built-in dsh web"
-msgstr "Built-in dsh web"
-
-#: src/preferences/permission_row.zig:124
-msgid "Microphone"
-msgstr "Microphone"
-
-#: src/preferences/permission_row.zig:125
-msgid "Camera"
-msgstr "Camera"
-
-#: src/preferences/permission_row.zig:126
-msgid "Camera and Microphone"
-msgstr "Camera and Microphone"
-
-#: src/preferences/permission_row.zig:127
-msgid "Screen Sharing"
-msgstr "Screen Sharing"
-
-#: src/preferences/permission_row.zig:128
-msgid "Clipboard"
-msgstr "Clipboard"
-
-#: src/preferences/permission_row.zig:129
-msgid "Notifications"
-msgstr "Notifications"
-
-#: src/preferences/permission_row.zig:132
-msgid "Allowed"
-msgstr "Allowed"
-
-#: src/preferences/permission_row.zig:133
-msgid "Denied (Ask Again)"
-msgstr "Denied (Ask Again)"
-
-#: src/preferences/permission_row.zig:134
-msgid "Never Allowed"
-msgstr "Never Allowed"
 
 #: src/session/background.zig:116
 msgid "Keep dsh-adw running in the background to keep the session open."
 msgstr "Keep dsh-adw running in the background to keep the session open."
 
-#: src/share/dialog.zig:264
-msgid "The credentials of the local dsh web could not be read."
-msgstr "The credentials of the local dsh web could not be read."
-
-#: src/share/dialog.zig:266
-msgid "Only a local dsh web can be shared."
-msgstr "Only a local dsh web can be shared."
-
-#: src/share/dialog.zig:267
-msgid "This computer is not connected to a network."
-msgstr "This computer is not connected to a network."
-
-#: src/share/dialog.zig:268
-msgid "Sharing could not be started."
-msgstr "Sharing could not be started."
-
-#: src/tray.zig:453 src/ui/chrome.blp:51 src/ui/init-page.blp:19
+#: src/tray.zig:453 src/ui/window/chrome/chrome.blp:51
+#: src/ui/window/init_page/init-page.blp:19
 msgid "Quit"
 msgstr "Quit"
 
@@ -246,193 +112,152 @@ msgstr "Quit"
 msgid "Show Window"
 msgstr "Show Window"
 
-#: src/ui/chrome.blp:20
-msgid "Fullscreen"
-msgstr "Fullscreen"
-
-#: src/ui/chrome.blp:27
-msgid "New Window"
-msgstr "New Window"
-
-#: src/ui/chrome.blp:32
-msgid "Share via QR Code…"
-msgstr "Share via QR Code…"
-
-#: src/ui/chrome.blp:39 src/ui/preferences-dialog.blp:10
-msgid "Preferences"
-msgstr "Preferences"
-
-#: src/ui/chrome.blp:46 src/ui/init-page.blp:14
-msgid "About dsh-adw"
-msgstr "About dsh-adw"
-
-#: src/ui/chrome.blp:103
-msgid "View Open Tabs"
-msgstr "View Open Tabs"
-
-#: src/ui/chrome.blp:115 src/ui/chrome.blp:118 src/ui/init-page.blp:41
-msgid "Main Menu"
-msgstr "Main Menu"
-
-#: src/ui/chrome.blp:136
-msgid "Zoom Out"
-msgstr "Zoom Out"
-
-#: src/ui/chrome.blp:149 src/ui/chrome.blp:157
-msgid "Reset Zoom"
-msgstr "Reset Zoom"
-
-#: src/ui/chrome.blp:163
-msgid "Zoom In"
-msgstr "Zoom In"
-
-#: src/ui/chrome.blp:180 src/ui/chrome.blp:225
-msgid "Dismiss"
-msgstr "Dismiss"
-
-#: src/ui/connect-content.blp:19 src/ui/init-page.blp:35
-msgid "Connect to dsh"
-msgstr "Connect to dsh"
-
-#: src/ui/connect-content.blp:26 src/ui/share-dialog.blp:47
-msgid "Address"
-msgstr "Address"
-
-#: src/ui/connect-content.blp:27
-msgid "Paste the URL that dsh web printed, including the token."
-msgstr "Paste the URL that dsh web printed, including the token."
-
-#: src/ui/connect-content.blp:30
-msgid "dsh web URL"
-msgstr "dsh web URL"
-
-#: src/ui/connect-content.blp:44
-msgid "This Computer"
-msgstr "This Computer"
-
-#: src/ui/connect-content.blp:47 src/ui/new-tab-button.blp:8
-#: src/ui/preferences-dialog.blp:117
-msgid "Open the Default dsh web"
-msgstr "Open the Default dsh web"
-
-#: src/ui/connect-content.blp:65 src/ui/new-tab-button.blp:13
-#: src/ui/preferences-dialog.blp:145
-msgid "Use the Built-in dsh web"
-msgstr "Use the Built-in dsh web"
-
-#: src/ui/connect-content.blp:67
-msgid "Run a private dsh web inside dsh-adw"
-msgstr "Run a private dsh web inside dsh-adw"
-
-#: src/ui/connect-content.blp:112
-msgid "Set as Default"
-msgstr "Set as Default"
-
-#: src/ui/connect-content.blp:113
-msgid "Open this connection automatically next time"
-msgstr "Open this connection automatically next time"
-
-#: src/ui/header-bar.blp:39 src/ui/header-bar.blp:57
-msgid "Exit Fullscreen"
-msgstr "Exit Fullscreen"
-
-#: src/ui/new-tab-button.blp:20
-msgid "Other"
-msgstr "Other"
-
-#: src/ui/new-tab-button.blp:32 src/ui/new-tab-button.blp:37 src/window.zig:452
-msgid "New Tab"
-msgstr "New Tab"
-
-#: src/ui/new-tab-button.blp:33
-msgid "Open a Connection"
-msgstr "Open a Connection"
-
-#: src/ui/permission-row.blp:11 src/ui/permission-row.blp:20
+#: src/ui/dialogs/preferences/permission_row/permission-row.blp:11
+#: src/ui/dialogs/preferences/permission_row/permission-row.blp:20
 msgid "Revoke Permission"
 msgstr "Revoke Permission"
 
-#: src/ui/preferences-dialog.blp:6
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:108
+#: src/ui/window/tabs.zig:488 src/web/permissions.zig:570
+msgid "Built-in dsh web"
+msgstr "Built-in dsh web"
+
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:124
+msgid "Microphone"
+msgstr "Microphone"
+
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:125
+msgid "Camera"
+msgstr "Camera"
+
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:126
+msgid "Camera and Microphone"
+msgstr "Camera and Microphone"
+
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:127
+msgid "Screen Sharing"
+msgstr "Screen Sharing"
+
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:128
+msgid "Clipboard"
+msgstr "Clipboard"
+
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:129
+msgid "Notifications"
+msgstr "Notifications"
+
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:132
+msgid "Allowed"
+msgstr "Allowed"
+
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:133
+msgid "Denied (Ask Again)"
+msgstr "Denied (Ask Again)"
+
+#: src/ui/dialogs/preferences/permission_row/permission_row.zig:134
+msgid "Never Allowed"
+msgstr "Never Allowed"
+
+#: src/ui/dialogs/preferences/preferences-dialog.blp:6
 msgid "Choose a Font"
 msgstr "Choose a Font"
 
-#: src/ui/preferences-dialog.blp:19
+#: src/ui/dialogs/preferences/preferences-dialog.blp:10
+#: src/ui/window/chrome/chrome.blp:39
+msgid "Preferences"
+msgstr "Preferences"
+
+#: src/ui/dialogs/preferences/preferences-dialog.blp:19
 msgid "Fonts"
 msgstr "Fonts"
 
-#: src/ui/preferences-dialog.blp:22
+#: src/ui/dialogs/preferences/preferences-dialog.blp:22
 msgid "Use Custom Fonts"
 msgstr "Use Custom Fonts"
 
-#: src/ui/preferences-dialog.blp:27
+#: src/ui/dialogs/preferences/preferences-dialog.blp:27
 msgid "Serif"
 msgstr "Serif"
 
-#: src/ui/preferences-dialog.blp:38
+#: src/ui/dialogs/preferences/preferences-dialog.blp:38
 msgid "Sans-Serif"
 msgstr "Sans-Serif"
 
-#: src/ui/preferences-dialog.blp:49
+#: src/ui/dialogs/preferences/preferences-dialog.blp:49
 msgid "Monospace"
 msgstr "Monospace"
 
-#: src/ui/preferences-dialog.blp:62
+#: src/ui/dialogs/preferences/preferences-dialog.blp:62
 msgid "Window"
 msgstr "Window"
 
-#: src/ui/preferences-dialog.blp:65
+#: src/ui/dialogs/preferences/preferences-dialog.blp:65
 msgid "Hide the Header Bar"
 msgstr "Hide the Header Bar"
 
-#: src/ui/preferences-dialog.blp:66
+#: src/ui/dialogs/preferences/preferences-dialog.blp:66
 msgid "Show it only while the pointer is at the top edge."
 msgstr "Show it only while the pointer is at the top edge."
 
-#: src/ui/preferences-dialog.blp:70
+#: src/ui/dialogs/preferences/preferences-dialog.blp:70
 msgid "Run in the Background"
 msgstr "Run in the Background"
 
-#: src/ui/preferences-dialog.blp:71
+#: src/ui/dialogs/preferences/preferences-dialog.blp:71
 msgid "Keep dsh-adw running when the last window closes."
 msgstr "Keep dsh-adw running when the last window closes."
 
-#: src/ui/preferences-dialog.blp:75
+#: src/ui/dialogs/preferences/preferences-dialog.blp:75
 msgid "Show in the System Tray"
 msgstr "Show in the System Tray"
 
-#: src/ui/preferences-dialog.blp:76
+#: src/ui/dialogs/preferences/preferences-dialog.blp:76
 msgid "Keep dsh-adw running in the tray when the last window closes."
 msgstr "Keep dsh-adw running in the tray when the last window closes."
 
-#: src/ui/preferences-dialog.blp:81
+#: src/ui/dialogs/preferences/preferences-dialog.blp:81
 msgid "Startup"
 msgstr "Startup"
 
-#: src/ui/preferences-dialog.blp:82
+#: src/ui/dialogs/preferences/preferences-dialog.blp:82
 msgid "Changes take effect the next time you open dsh-adw."
 msgstr "Changes take effect the next time you open dsh-adw."
 
-#: src/ui/preferences-dialog.blp:85 src/ui/preferences-dialog.blp:97
+#: src/ui/dialogs/preferences/preferences-dialog.blp:85
+#: src/ui/dialogs/preferences/preferences-dialog.blp:97
 msgid "Open a Fixed Address"
 msgstr "Open a Fixed Address"
 
-#: src/ui/preferences-dialog.blp:86
+#: src/ui/dialogs/preferences/preferences-dialog.blp:86
 msgid "A saved address may need an existing session cookie."
 msgstr "A saved address may need an existing session cookie."
 
-#: src/ui/preferences-dialog.blp:130 src/ui/preferences-dialog.blp:139
+#: src/ui/dialogs/preferences/preferences-dialog.blp:117
+#: src/ui/window/connect_content/connect-content.blp:47
+#: src/ui/window/new_tab_button/new-tab-button.blp:8
+msgid "Open the Default dsh web"
+msgstr "Open the Default dsh web"
+
+#: src/ui/dialogs/preferences/preferences-dialog.blp:130
+#: src/ui/dialogs/preferences/preferences-dialog.blp:139
 msgid "Needs ~/.dsh, and access to it in Flatseal"
 msgstr "Needs ~/.dsh, and access to it in Flatseal"
 
-#: src/ui/preferences-dialog.blp:157
+#: src/ui/dialogs/preferences/preferences-dialog.blp:145
+#: src/ui/window/connect_content/connect-content.blp:65
+#: src/ui/window/new_tab_button/new-tab-button.blp:13
+msgid "Use the Built-in dsh web"
+msgstr "Use the Built-in dsh web"
+
+#: src/ui/dialogs/preferences/preferences-dialog.blp:157
 msgid "Ask Every Time"
 msgstr "Ask Every Time"
 
-#: src/ui/preferences-dialog.blp:170
+#: src/ui/dialogs/preferences/preferences-dialog.blp:170
 msgid "Built-in dsh Updates"
 msgstr "Built-in dsh Updates"
 
-#: src/ui/preferences-dialog.blp:172
+#: src/ui/dialogs/preferences/preferences-dialog.blp:172
 msgid ""
 "An update may change the session format. Older versions may no longer be "
 "able to open your sessions."
@@ -440,11 +265,11 @@ msgstr ""
 "An update may change the session format. Older versions may no longer be "
 "able to open your sessions."
 
-#: src/ui/preferences-dialog.blp:177
+#: src/ui/dialogs/preferences/preferences-dialog.blp:177
 msgid "Update Automatically"
 msgstr "Update Automatically"
 
-#: src/ui/preferences-dialog.blp:179
+#: src/ui/dialogs/preferences/preferences-dialog.blp:179
 msgid ""
 "Download updates in the background and apply them the first time you use "
 "built-in dsh after restarting dsh-adw."
@@ -452,51 +277,106 @@ msgstr ""
 "Download updates in the background and apply them the first time you use "
 "built-in dsh after restarting dsh-adw."
 
-#: src/ui/preferences-dialog.blp:184
+#: src/ui/dialogs/preferences/preferences-dialog.blp:184
 msgid "Update channel"
 msgstr "Update channel"
 
-#: src/ui/preferences-dialog.blp:185
+#: src/ui/dialogs/preferences/preferences-dialog.blp:185
 msgid "Choose which built-in dsh releases are installed."
 msgstr "Choose which built-in dsh releases are installed."
 
-#: src/ui/preferences-dialog.blp:194
+#: src/ui/dialogs/preferences/preferences-dialog.blp:194
 msgid "Update Status"
 msgstr "Update Status"
 
-#: src/ui/preferences-dialog.blp:199 src/web/chrome.zig:337
+#: src/ui/dialogs/preferences/preferences-dialog.blp:199
+#: src/ui/window/chrome/chrome.zig:337
 msgid "Retry"
 msgstr "Retry"
 
-#: src/ui/preferences-dialog.blp:206
+#: src/ui/dialogs/preferences/preferences-dialog.blp:206
 msgid "Ready to Use"
 msgstr "Ready to Use"
 
-#: src/ui/preferences-dialog.blp:219
+#: src/ui/dialogs/preferences/preferences-dialog.blp:211
+#: src/ui/dialogs/preferences/preferences_dialog.zig:219
+msgid "Restart Now"
+msgstr "Restart Now"
+
+#: src/ui/dialogs/preferences/preferences-dialog.blp:219
 msgid "Permissions"
 msgstr "Permissions"
 
-#: src/ui/preferences-dialog.blp:223
+#: src/ui/dialogs/preferences/preferences-dialog.blp:223
 msgid "Clear All"
 msgstr "Clear All"
 
-#: src/ui/preferences-dialog.blp:234
+#: src/ui/dialogs/preferences/preferences-dialog.blp:234
 msgid "No saved site permissions"
 msgstr "No saved site permissions"
 
-#: src/ui/preferences-dialog.blp:235
+#: src/ui/dialogs/preferences/preferences-dialog.blp:235
 msgid "Site permission decisions will appear here."
 msgstr "Site permission decisions will appear here."
 
-#: src/ui/share-dialog.blp:6
+#: src/ui/dialogs/preferences/preferences_dialog.zig:125
+msgid "Settings are unavailable."
+msgstr "Settings are unavailable."
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:154
+msgid "Show a tray icon to restore hidden windows."
+msgstr "Show a tray icon to restore hidden windows."
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:188
+msgid "Development"
+msgstr "Development"
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:188
+msgid "Release candidate (RC)"
+msgstr "Release candidate (RC)"
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:188
+msgid "Stable"
+msgstr "Stable"
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:207
+msgid "Current Version"
+msgstr "Current Version"
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:207
+msgid "Last Launched Version"
+msgstr "Last Launched Version"
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:219
+msgid "Start New Version Now"
+msgstr "Start New Version Now"
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:262
+msgid "Use the New Version of Built-in dsh?"
+msgstr "Use the New Version of Built-in dsh?"
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:263
+msgid ""
+"This affects all built-in dsh tabs in every window and stops sharing those "
+"tabs. Existing share links will stop working."
+msgstr ""
+"This affects all built-in dsh tabs in every window and stops sharing those "
+"tabs. Existing share links will stop working."
+
+#: src/ui/dialogs/preferences/preferences_dialog.zig:323
+#: src/ui/dialogs/preferences/preferences_dialog.zig:337
+msgid "Could not save the startup settings."
+msgstr "Could not save the startup settings."
+
+#: src/ui/dialogs/share/share-dialog.blp:6
 msgid "Share via QR Code"
 msgstr "Share via QR Code"
 
-#: src/ui/share-dialog.blp:16
+#: src/ui/dialogs/share/share-dialog.blp:16
 msgid "Start Sharing"
 msgstr "Start Sharing"
 
-#: src/ui/share-dialog.blp:17
+#: src/ui/dialogs/share/share-dialog.blp:17
 msgid ""
 "Anyone with the link or QR code can open dsh. Only start sharing on a "
 "network you trust."
@@ -504,65 +384,279 @@ msgstr ""
 "Anyone with the link or QR code can open dsh. Only start sharing on a "
 "network you trust."
 
-#: src/ui/share-dialog.blp:38
+#: src/ui/dialogs/share/share-dialog.blp:38
 msgid "Share Link"
 msgstr "Share Link"
 
-#: src/ui/share-dialog.blp:41
+#: src/ui/dialogs/share/share-dialog.blp:41
 msgid "Network"
 msgstr "Network"
 
-#: src/ui/share-dialog.blp:55
+#: src/ui/dialogs/share/share-dialog.blp:47
+#: src/ui/window/connect_content/connect-content.blp:26
+msgid "Address"
+msgstr "Address"
+
+#: src/ui/dialogs/share/share-dialog.blp:55
 msgid "Copy Link"
 msgstr "Copy Link"
 
-#: src/ui/share-dialog.blp:66
+#: src/ui/dialogs/share/share-dialog.blp:66
 msgid "QR code holding the share link"
 msgstr "QR code holding the share link"
 
-#: src/ui/theme-selector.blp:26
+#: src/ui/dialogs/share/share_dialog.zig:264
+msgid "The credentials of the local dsh web could not be read."
+msgstr "The credentials of the local dsh web could not be read."
+
+#: src/ui/dialogs/share/share_dialog.zig:266
+msgid "Only a local dsh web can be shared."
+msgstr "Only a local dsh web can be shared."
+
+#: src/ui/dialogs/share/share_dialog.zig:267
+msgid "This computer is not connected to a network."
+msgstr "This computer is not connected to a network."
+
+#: src/ui/dialogs/share/share_dialog.zig:268
+msgid "Sharing could not be started."
+msgstr "Sharing could not be started."
+
+#: src/ui/widgets/theme_selector/theme-selector.blp:26
 msgid "Automatic"
 msgstr "Automatic"
 
-#: src/ui/theme-selector.blp:58
+#: src/ui/widgets/theme_selector/theme-selector.blp:58
 msgid "Light"
 msgstr "Light"
 
-#: src/ui/theme-selector.blp:90
+#: src/ui/widgets/theme_selector/theme-selector.blp:90
 msgid "Dark"
 msgstr "Dark"
 
-#: src/ui/url-entry-row.blp:18
+#: src/ui/widgets/url_entry_row/url-entry-row.blp:18
 msgid "Connect"
 msgstr "Connect"
 
-#: src/ui/window.blp:8
+#: src/ui/widgets/url_entry_row/url_entry_row.zig:207
+msgid "Enter a valid URL"
+msgstr "Enter a valid URL"
+
+#: src/ui/window/chrome/chrome.blp:20
+msgid "Fullscreen"
+msgstr "Fullscreen"
+
+#: src/ui/window/chrome/chrome.blp:27
+msgid "New Window"
+msgstr "New Window"
+
+#: src/ui/window/chrome/chrome.blp:32
+msgid "Share via QR Code…"
+msgstr "Share via QR Code…"
+
+#: src/ui/window/chrome/chrome.blp:46 src/ui/window/init_page/init-page.blp:14
+msgid "About dsh-adw"
+msgstr "About dsh-adw"
+
+#: src/ui/window/chrome/chrome.blp:103
+msgid "View Open Tabs"
+msgstr "View Open Tabs"
+
+#: src/ui/window/chrome/chrome.blp:115 src/ui/window/chrome/chrome.blp:118
+#: src/ui/window/init_page/init-page.blp:41
+msgid "Main Menu"
+msgstr "Main Menu"
+
+#: src/ui/window/chrome/chrome.blp:136
+msgid "Zoom Out"
+msgstr "Zoom Out"
+
+#: src/ui/window/chrome/chrome.blp:149 src/ui/window/chrome/chrome.blp:157
+msgid "Reset Zoom"
+msgstr "Reset Zoom"
+
+#: src/ui/window/chrome/chrome.blp:163
+msgid "Zoom In"
+msgstr "Zoom In"
+
+#: src/ui/window/chrome/chrome.blp:180 src/ui/window/chrome/chrome.blp:225
+msgid "Dismiss"
+msgstr "Dismiss"
+
+#: src/ui/window/chrome/chrome.zig:320
+msgid "Disconnected from dsh web"
+msgstr "Disconnected from dsh web"
+
+#: src/ui/window/chrome/chrome.zig:321
+msgid "Connecting to dsh web…"
+msgstr "Connecting to dsh web…"
+
+#: src/ui/window/chrome/chrome.zig:322
+msgid "This address no longer serves dsh web"
+msgstr "This address no longer serves dsh web"
+
+#: src/ui/window/chrome/chrome.zig:323
+msgid "Sign in to dsh web again"
+msgstr "Sign in to dsh web again"
+
+#: src/ui/window/chrome/chrome.zig:324
+msgid "dsh web is not responding"
+msgstr "dsh web is not responding"
+
+#: src/ui/window/chrome/chrome.zig:325
+msgid "dsh web is still not responding"
+msgstr "dsh web is still not responding"
+
+#: src/ui/window/chrome/chrome.zig:326
+msgid "dsh web has restarted"
+msgstr "dsh web has restarted"
+
+#: src/ui/window/chrome/chrome.zig:327
+msgid "Could not connect to dsh web"
+msgstr "Could not connect to dsh web"
+
+#: src/ui/window/chrome/chrome.zig:328
+msgid "Could not load dsh web"
+msgstr "Could not load dsh web"
+
+#: src/ui/window/chrome/chrome.zig:336
+msgid "Choose Connection"
+msgstr "Choose Connection"
+
+#: src/ui/window/chrome/chrome.zig:338
+msgid "Reload"
+msgstr "Reload"
+
+#: src/ui/window/chrome/chrome.zig:339
+msgid "Reconnect"
+msgstr "Reconnect"
+
+#: src/ui/window/connect_content/connect-content.blp:19
+#: src/ui/window/init_page/init-page.blp:35
+msgid "Connect to dsh"
+msgstr "Connect to dsh"
+
+#: src/ui/window/connect_content/connect-content.blp:27
+msgid "Paste the URL that dsh web printed, including the token."
+msgstr "Paste the URL that dsh web printed, including the token."
+
+#: src/ui/window/connect_content/connect-content.blp:30
+msgid "dsh web URL"
+msgstr "dsh web URL"
+
+#: src/ui/window/connect_content/connect-content.blp:44
+msgid "This Computer"
+msgstr "This Computer"
+
+#: src/ui/window/connect_content/connect-content.blp:67
+msgid "Run a private dsh web inside dsh-adw"
+msgstr "Run a private dsh web inside dsh-adw"
+
+#: src/ui/window/connect_content/connect-content.blp:112
+msgid "Set as Default"
+msgstr "Set as Default"
+
+#: src/ui/window/connect_content/connect-content.blp:113
+msgid "Open this connection automatically next time"
+msgstr "Open this connection automatically next time"
+
+#: src/ui/window/connect_content/connect_content.zig:435
+msgid "Install dsh to use this option."
+msgstr "Install dsh to use this option."
+
+#: src/ui/window/connect_content/connect_content.zig:445
+msgid "Attach to the dsh web that uses ~/.dsh"
+msgstr "Attach to the dsh web that uses ~/.dsh"
+
+#: src/ui/window/connect_content/connect_content.zig:600
+msgid "Locating the Node.js release…"
+msgstr "Locating the Node.js release…"
+
+#: src/ui/window/connect_content/connect_content.zig:601
+msgid "Downloading Node.js…"
+msgstr "Downloading Node.js…"
+
+#: src/ui/window/connect_content/connect_content.zig:602
+msgid "Unpacking Node.js…"
+msgstr "Unpacking Node.js…"
+
+#: src/ui/window/connect_content/connect_content.zig:603
+msgid "Installing dsh…"
+msgstr "Installing dsh…"
+
+#: src/ui/window/connect_content/connect_content.zig:604
+msgid "Finishing the installation…"
+msgstr "Finishing the installation…"
+
+#: src/ui/window/connect_content/connect_content.zig:614
+msgid "Preparing the built-in dsh web…"
+msgstr "Preparing the built-in dsh web…"
+
+#: src/ui/window/header_bar/header-bar.blp:39
+#: src/ui/window/header_bar/header-bar.blp:57
+msgid "Exit Fullscreen"
+msgstr "Exit Fullscreen"
+
+#: src/ui/window/new_tab_button/new-tab-button.blp:20
+msgid "Other"
+msgstr "Other"
+
+#: src/ui/window/new_tab_button/new-tab-button.blp:32
+#: src/ui/window/new_tab_button/new-tab-button.blp:37
+#: src/ui/window/tabs.zig:282
+msgid "New Tab"
+msgstr "New Tab"
+
+#: src/ui/window/new_tab_button/new-tab-button.blp:33
+msgid "Open a Connection"
+msgstr "Open a Connection"
+
+#: src/ui/window/new_tab_button/new_tab_button.zig:294
+msgid "Recent"
+msgstr "Recent"
+
+#: src/ui/window/tabs.zig:263
+msgid "Connect to Dsh"
+msgstr "Connect to Dsh"
+
+#: src/ui/window/tabs.zig:487
+msgid "Default User dsh web"
+msgstr "Default User dsh web"
+
+#: src/ui/window/window.blp:8
 msgid "_New Tab"
 msgstr "_New Tab"
 
-#: src/ui/window.blp:13
+#: src/ui/window/window.blp:13
 msgid "Re_store Closed Tab"
 msgstr "Re_store Closed Tab"
 
-#: src/ui/window.blp:20
+#: src/ui/window/window.blp:20
 msgid "Move Tab to New _Window"
 msgstr "Move Tab to New _Window"
 
-#: src/ui/window.blp:25
+#: src/ui/window/window.blp:25
 msgid "Move Tab _Left"
 msgstr "Move Tab _Left"
 
-#: src/ui/window.blp:30
+#: src/ui/window/window.blp:30
 msgid "Move Tab _Right"
 msgstr "Move Tab _Right"
 
-#: src/ui/window.blp:37
+#: src/ui/window/window.blp:37
 msgid "_Close Tab"
 msgstr "_Close Tab"
 
-#: src/ui/window.blp:42
+#: src/ui/window/window.blp:42
 msgid "Close _Other Tabs"
 msgstr "Close _Other Tabs"
+
+#: src/ui/window/window.zig:446
+msgid "DeepSeek Harness wrapped with libadwaita."
+msgstr "DeepSeek Harness wrapped with libadwaita."
+
+#: src/ui/window/window.zig:453
+msgid "Zig GObject bindings"
+msgstr "Zig GObject bindings"
 
 #: src/update/manager.zig:197
 msgid "Could not start built-in dsh."
@@ -602,8 +696,12 @@ msgid "Downloading and verifying the update…"
 msgstr "Downloading and verifying the update…"
 
 #: src/update/manager.zig:489
-msgid "This version of dsh-adw is not listed in the compatibility matrix; automatic dsh updates are paused."
-msgstr "This version of dsh-adw is not listed in the compatibility matrix; automatic dsh updates are paused."
+msgid ""
+"This version of dsh-adw is not listed in the compatibility matrix; automatic "
+"dsh updates are paused."
+msgstr ""
+"This version of dsh-adw is not listed in the compatibility matrix; automatic "
+"dsh updates are paused."
 
 #: src/update/manager.zig:490
 msgid "Compatibility data may be out of date."
@@ -699,54 +797,6 @@ msgstr "npm could not install the update."
 msgid "Could not verify the update. The current version is unchanged."
 msgstr "Could not verify the update. The current version is unchanged."
 
-#: src/web/chrome.zig:320
-msgid "Disconnected from dsh web"
-msgstr "Disconnected from dsh web"
-
-#: src/web/chrome.zig:321
-msgid "Connecting to dsh web…"
-msgstr "Connecting to dsh web…"
-
-#: src/web/chrome.zig:322
-msgid "This address no longer serves dsh web"
-msgstr "This address no longer serves dsh web"
-
-#: src/web/chrome.zig:323
-msgid "Sign in to dsh web again"
-msgstr "Sign in to dsh web again"
-
-#: src/web/chrome.zig:324
-msgid "dsh web is not responding"
-msgstr "dsh web is not responding"
-
-#: src/web/chrome.zig:325
-msgid "dsh web is still not responding"
-msgstr "dsh web is still not responding"
-
-#: src/web/chrome.zig:326
-msgid "dsh web has restarted"
-msgstr "dsh web has restarted"
-
-#: src/web/chrome.zig:327
-msgid "Could not connect to dsh web"
-msgstr "Could not connect to dsh web"
-
-#: src/web/chrome.zig:328
-msgid "Could not load dsh web"
-msgstr "Could not load dsh web"
-
-#: src/web/chrome.zig:336
-msgid "Choose Connection"
-msgstr "Choose Connection"
-
-#: src/web/chrome.zig:338
-msgid "Reload"
-msgstr "Reload"
-
-#: src/web/chrome.zig:339
-msgid "Reconnect"
-msgstr "Reconnect"
-
 #: src/web/context_menu.zig:14
 msgid "Undo"
 msgstr "Undo"
@@ -838,30 +888,6 @@ msgstr "Allow notifications?"
 #: src/web/permissions.zig:630
 msgid "{s} wants to show desktop notifications."
 msgstr "{s} wants to show desktop notifications."
-
-#: src/widgets/new_tab_button.zig:294
-msgid "Recent"
-msgstr "Recent"
-
-#: src/widgets/url_entry_row.zig:207
-msgid "Enter a valid URL"
-msgstr "Enter a valid URL"
-
-#: src/window.zig:438
-msgid "Connect to Dsh"
-msgstr "Connect to Dsh"
-
-#: src/window.zig:757
-msgid "DeepSeek Harness wrapped with libadwaita."
-msgstr "DeepSeek Harness wrapped with libadwaita."
-
-#: src/window.zig:764
-msgid "Zig GObject bindings"
-msgstr "Zig GObject bindings"
-
-#: src/window.zig:850
-msgid "Default User dsh web"
-msgstr "Default User dsh web"
 
 #~ msgid "Include Release Candidates"
 #~ msgstr "Include Release Candidates"

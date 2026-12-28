@@ -409,20 +409,34 @@ def test_late_probe_after_new_handshake(
         if runtime.mode == "builtin-dsh"
         else "Open the Default dsh web"
     )
-    wait_for(lambda: desktop.find(root, choice), "connection chooser")
+    # Avoid walking both windows while the old probe's three-second deadline runs.
+    chooser = wait_for(lambda: desktop.find(root, choice), "connection chooser")
+    original, second = (
+        node for _, node, role, _ in desktop.tree(root) if role == "window"
+    )
+    if desktop.name(second) == first.title:
+        original, second = second, original
     pending = runtime.home / "probe-pending"
     (runtime.home / "hold-probe").touch()
     wait_for(pending.exists, "old probe in flight", 8)
-    press(desktop, root, choice)
-    wait_for(lambda: desktop.count(root, first.title, "window") == 2, "new handshake")
+    press(desktop, chooser, choice)
+    wait_for(
+        lambda: desktop.name(second) == first.title == desktop.name(original),
+        "new handshake",
+    )
     win_action(desktop, "share", window_id=2)
-    press(desktop, root, "Start Sharing", 0x20)
-    url = urlsplit(wait_for(lambda: share_url(desktop, root), "new share"))
+    dialog = wait_for(
+        lambda: desktop.find(second, "Share via QR Code", "dialog"), "share dialog"
+    )
+    press(desktop, dialog, "Start Sharing", 0x20)
+    url = urlsplit(wait_for(lambda: share_url(desktop, dialog), "new share"))
     assert url.port
     (runtime.home / "auth").touch()
     pending.unlink()
     wait_for(
-        lambda: desktop.find(root, "Sign in to dsh web again"), "old tab challenge", 8
+        lambda: desktop.find(original, "Sign in to dsh web again"),
+        "old tab challenge",
+        8,
     )
     assert not port_closed(url.port)
     status, _, _ = exchange(url.port, f"/?{url.query}", {"Host": url.netloc})

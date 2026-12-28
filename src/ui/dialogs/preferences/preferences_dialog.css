@@ -1,0 +1,4 @@
+/* An option the sandbox rules out reads as unavailable, not as a choice. */
+row.sandbox-blocked label.title {
+  opacity: var(--dim-opacity);
+}
