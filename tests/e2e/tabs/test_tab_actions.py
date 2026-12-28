@@ -5,6 +5,7 @@ from subprocess import Popen
 from common.desktop import Desktop, Node, wait_for, win_action
 
 from .helpers import CONTROL, PAGE, SHIFT, activate, chord, tabs, window_title
+from .test_connect_transfer import open_page
 
 
 def test_new_tab_action_opens_a_tab(browser: Node, desktop: Desktop):
@@ -41,6 +42,52 @@ def test_restore_tab_action_restores_the_closed_tab(browser: Node, desktop: Desk
     wait_for(lambda: tabs(desktop, browser) == 1, "the tab to close")
     win_action(desktop, "restore-tab")
     wait_for(lambda: tabs(desktop, browser, PAGE) == 2, "the restored tab")
+
+
+def test_transfer_preserves_closed_tab_history(app: Popen[bytes], desktop: Desktop):
+    """Moving a page leaves the last closed tab available in the new window."""
+    root = wait_for(desktop.application, "the application")
+    open_page(desktop, root, 1, "Source")
+    open_page(desktop, root, 1, "Closed")
+    win_action(desktop, "close-current-view")
+    wait_for(lambda: tabs(desktop, root) == 1, "one original tab")
+    open_page(desktop, root, 1, "Moved")
+    win_action(desktop, "tab-move-new-window")
+    source = wait_for(lambda: desktop.find(root, "Source", "window"), "source window")
+    target = wait_for(lambda: desktop.find(root, "Moved", "window"), "new window")
+    desktop.narrate("Restore the closed tab in the new window after the move.")
+    win_action(desktop, "restore-tab", 2)
+    wait_for(lambda: tabs(desktop, target, "Closed") == 1, "restored tab in new window")
+    assert tabs(desktop, target, "Moved") == 1
+    assert tabs(desktop, source, "Source") == 1
+    assert tabs(desktop, source, "Closed") == 0
+
+
+def test_detached_menu_target_does_not_retarget_selection(
+    app: Popen[bytes], desktop: Desktop
+):
+    """An open menu loses its target when that tab closes, until the menu hides."""
+    root = wait_for(desktop.application, "the application")
+    for title in ("First", "Middle", "Last"):
+        open_page(desktop, root, 1, title)
+    chord(desktop, 0xFF09, CONTROL)
+    wait_for(lambda: window_title(desktop, root) == "First", "the selected first tab")
+    middle = wait_for(lambda: desktop.find(root, "Middle", "tab"), "middle tab")
+    desktop.right_click(middle)
+    wait_for(lambda: desktop.count(root, role="menu item"), "the tab menu")
+    desktop.narrate("Close the middle tab while its context menu stays open.")
+    win_action(desktop, "close-current-view")
+    wait_for(lambda: tabs(desktop, root, "Middle") == 0, "the menu target to close")
+    assert desktop.count(root, role="menu item")
+    win_action(desktop, "close-current-view")
+    win_action(desktop, "tab-move-new-window")
+    desktop.key(0xFF1B)
+    wait_for(lambda: not desktop.count(root, role="menu item"), "the menu to hide")
+    assert desktop.count(root, role="window") == 1
+    assert tabs(desktop, root, "First") == 1
+    assert tabs(desktop, root, "Last") == 1
+    win_action(desktop, "close-current-view")
+    wait_for(lambda: window_title(desktop, root) == "Last", "selection restored")
 
 
 def test_ctrl_tab_cycles_through_the_tabs(browser: Node, desktop: Desktop):

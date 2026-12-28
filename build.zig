@@ -1,20 +1,6 @@
 const std = @import("std");
 const names = @import("src/names.zig");
 
-const blueprint_names = [_][]const u8{
-    "window",
-    "chrome",
-    "header-bar",
-    "theme-selector",
-    "new-tab-button",
-    "init-page",
-    "connect-content",
-    "url-entry-row",
-    "preferences-dialog",
-    "permission-row",
-    "share-dialog",
-};
-
 /// Reads the package version from the manifest for the About dialog.
 fn manifestVersion(b: *std.Build) [:0]const u8 {
     var diagnostics: std.zon.parse.Diagnostics = undefined;
@@ -44,54 +30,61 @@ fn addGObjectImports(module: *std.Build.Module, dependency: *std.Build.Dependenc
     }
 }
 
+/// Orders compiler inputs independently of filesystem enumeration order.
+fn pathLessThan(_: void, lhs: []const u8, rhs: []const u8) bool {
+    return std.mem.lessThan(u8, lhs, rhs);
+}
+
+/// Collects relative paths, tracking additions and removals in each directory.
+fn nativeSources(b: *std.Build) ![]const []const u8 {
+    const io = b.graph.io;
+    const ui = b.path("src/ui");
+    b.dependOnDirectoryContents(ui);
+    const dir = try b.root.openDir(io, "src/ui", .{ .iterate = true });
+    defer dir.close(io);
+    var walker = try dir.walk(b.allocator);
+    defer walker.deinit();
+
+    var paths: std.ArrayList([]const u8) = .empty;
+    while (try walker.next(io)) |entry| {
+        if (entry.kind == .directory) {
+            b.dependOnDirectoryContents(ui.path(b, entry.path));
+        } else if (entry.kind == .file and
+            (std.mem.endsWith(u8, entry.path, ".blp") or std.mem.endsWith(u8, entry.path, ".css")))
+        {
+            try paths.append(b.allocator, b.dupe(entry.path));
+        }
+    }
+    std.mem.sort([]const u8, paths.items, {}, pathLessThan);
+    return paths.items;
+}
+
 /// Compiles Blueprint sources and embeds the GResource tree as a module.
 fn addNativeResources(b: *std.Build) std.Build.LazyPath {
-    var compiled: [blueprint_names.len]std.Build.LazyPath = undefined;
-    for (blueprint_names, 0..) |name, index| {
-        const compile = b.addSystemCommand(&.{ "blueprint-compiler", "compile", "--output" });
-        compiled[index] = compile.addOutputFileArg(b.fmt("{s}.ui", .{name}));
-        compile.addFileArg(b.path(b.fmt("src/ui/{s}.blp", .{name})));
+    const ui = b.path("src/ui");
+    const compile = b.addSystemCommand(&.{ "blueprint-compiler", "batch-compile" });
+    const compiled = compile.addOutputDirectoryArg2("ui", .{});
+    compile.addDirectoryArg2(ui, .{});
+
+    const pack = b.addSystemCommand(&.{ "glib-compile-resources", "--target" });
+    const resource = pack.addOutputFileArg2("dsh-adw.gresource", .{});
+    for ([_]std.Build.LazyPath{ compiled, ui, b.path("data") }) |dir| {
+        pack.addDirectoryArg2(dir, .{ .prefix = "--sourcedir=" });
     }
-
-    const manifest_header = std.fmt.comptimePrint(
-        \\<?xml version="1.0" encoding="UTF-8"?>
-        \\<gresources>
-        \\  <gresource prefix="{s}">
-        \\
-    , .{names.resource_base_path});
-    const manifest_footer = std.fmt.comptimePrint(
-        \\    <file>style.css</file>
-        \\    <file>icons/scalable/apps/{s}.svg</file>
-        \\    <file>icons/scalable/apps/{s}.svg</file>
-        \\  </gresource>
-        \\</gresources>
-        \\
-    , .{ names.app_id, names.tray_icon });
-    const manifest_text = comptime blk: {
-        var text: []const u8 = manifest_header;
-        for (blueprint_names) |name| text = text ++ "    <file>ui/" ++ name ++ ".ui</file>\n";
-        break :blk text ++ manifest_footer;
-    };
-
-    const files = b.addWriteFiles();
-    const manifest = files.add("dsh-adw.gresource.xml", manifest_text);
-    for (blueprint_names, 0..) |name, index| {
-        _ = files.addCopyFile(compiled[index], b.fmt("ui/{s}.ui", .{name}));
+    pack.addFileArg2(ui.path(b, "dsh-adw.gresource.xml"), .{});
+    const sources = nativeSources(b) catch |err| std.debug.panic("Cannot scan src/ui: {t}", .{err});
+    for (sources) |path| {
+        if (std.mem.endsWith(u8, path, ".blp")) {
+            compile.addFileArg2(ui.path(b, path), .{});
+            const output = b.fmt("{s}.ui", .{path[0 .. path.len - ".blp".len]});
+            pack.addFileInput(compiled.path(b, output));
+        } else {
+            pack.addFileInput(ui.path(b, path));
+        }
     }
-    _ = files.addCopyFile(b.path("src/ui/style.css"), "style.css");
-    _ = files.addCopyFile(
-        b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{names.app_id})),
-        b.fmt("icons/scalable/apps/{s}.svg", .{names.app_id}),
-    );
-    _ = files.addCopyFile(
-        b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{names.tray_icon})),
-        b.fmt("icons/scalable/apps/{s}.svg", .{names.tray_icon}),
-    );
-
-    const compile = b.addSystemCommand(&.{ "glib-compile-resources", "--target" });
-    const resource = compile.addOutputFileArg("dsh-adw.gresource");
-    compile.addFileArg(manifest);
-    compile.setCwd(files.getDirectory());
+    inline for (.{ names.app_id, names.tray_icon }) |icon_name| {
+        pack.addFileInput(b.path(b.fmt("data/icons/hicolor/scalable/apps/{s}.svg", .{icon_name})));
+    }
 
     const embedded = b.addWriteFiles();
     _ = embedded.addCopyFile(resource, "dsh-adw.gresource");
@@ -228,7 +221,7 @@ pub fn build(b: *std.Build) void {
     install.has_side_effects = true;
     install.stdio = .inherit;
     b.step("e2e-runtime", "Prepare the built-in runtime in XDG_DATA_HOME").dependOn(&install.step);
-    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/dsh_path.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/preferences/settings.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/update/matrix.zig", "src/update/matrix_verify.zig" };
+    const test_roots = [_][]const u8{ "src/connect/url.zig", "src/connect/cookie.zig", "src/connect/dsh_path.zig", "src/connect/user_dsh.zig", "src/connect/probe.zig", "src/settings.zig", "src/web/menu.zig", "src/web/permission_store.zig", "src/web/zoom.zig", "src/share/qr.zig", "src/share/qrcode.zig", "src/share/token.zig", "src/share/http.zig", "src/share/framing.zig", "src/share/session.zig", "src/share/address.zig", "src/update/matrix.zig", "src/update/matrix_verify.zig" };
     for (test_roots) |root| {
         addUnitTest(b, test_step, root, .{
             .target = target,
@@ -343,7 +336,7 @@ fn addUnitTest(b: *std.Build, test_step: *std.Build.Step, root: []const u8, deps
         addMatrixSnapshot(b, test_module);
     }
     const tests = b.addTest(.{ .root_module = test_module });
-    if (std.mem.eql(u8, root, "src/web/permission_store.zig") or std.mem.eql(u8, root, "src/preferences/settings.zig")) {
+    if (std.mem.eql(u8, root, "src/web/permission_store.zig") or std.mem.eql(u8, root, "src/settings.zig")) {
         const schema_files = b.addWriteFiles();
         _ = schema_files.addCopyFile(deps.compiled_schemas.path(b, "gschemas.compiled"), "gschemas.compiled");
         const schema_root = schema_files.add("root.zig", "pub const compiled = @embedFile(\"gschemas.compiled\");\n");

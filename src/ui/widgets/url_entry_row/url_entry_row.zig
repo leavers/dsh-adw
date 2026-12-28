@@ -6,10 +6,10 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const actions = @import("../actions.zig");
-const i18n = @import("../i18n.zig");
-const template = @import("../host/template.zig");
-const url = @import("../connect/url.zig");
+const actions = @import("../../../actions.zig");
+const i18n = @import("../../../i18n.zig");
+const template = @import("../../../host/template.zig");
+const url = @import("../../../connect/url.zig");
 
 /// Address entry that reports `submitted` only for a URL it can connect to.
 pub const UrlEntryRow = extern struct {

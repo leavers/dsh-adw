@@ -1,64 +1,103 @@
-//! Manual-URL compatibility probe cache keyed by tab pointer address.
-
+//! Compatibility warnings for a single manually opened page.
 const std = @import("std");
 const matrix = @import("matrix.zig");
 const options = @import("build_options");
+const i18n = @import("../i18n.zig");
+const Source = @import("../connect/coordinator.zig").Source;
+const allocator = std.heap.page_allocator;
 
-/// In-memory compatibility warning state for manual tabs; never persisted.
+/// Warning and dismissal belong to a navigation, even when the page changes windows.
 pub const ManualCompat = struct {
-    /// Per-tab pointer-address keys mapping to formatted warning titles (owned).
-    titles: std.AutoHashMapUnmanaged(usize, [:0]u8) = .empty,
-    /// Per-tab pointer-address dismissal flags for the current navigation.
-    dismissed: std.AutoHashMapUnmanaged(usize, bool) = .empty,
+    /// Independent of connection attempts and tab attachment.
+    generation: u64 = 0,
+    /// Owned copy of the formatted JavaScript result.
+    warning: ?[:0]u8 = null,
+    /// Suppresses late results until navigation or unbinding.
+    dismissed: bool = false,
 
-    /// Releases all allocated strings and backing hash maps.
-    pub fn deinit(self: *ManualCompat) void {
-        const allocator = std.heap.page_allocator;
-        var it = self.titles.valueIterator();
-        while (it.next()) |value| allocator.free(value.*);
-        self.titles.deinit(allocator);
-        self.dismissed.deinit(allocator);
+    /// Invalidates outstanding probes and releases the current title.
+    pub fn reset(self: *ManualCompat) void {
+        self.clear();
+        self.generation +%= 1;
+        self.dismissed = false;
     }
 
-    /// Drops a tab's stored warning and dismissal on navigation start or close.
-    pub fn reset(self: *ManualCompat, view_key: usize) void {
-        if (self.titles.fetchRemove(view_key)) |kv| std.heap.page_allocator.free(kv.value);
-        _ = self.dismissed.remove(view_key);
+    /// Hides the warning for the rest of this navigation.
+    pub fn dismiss(self: *ManualCompat) void {
+        self.clear();
+        self.dismissed = true;
     }
 
-    /// Hides the warning for a tab until its next navigation.
-    pub fn dismiss(self: *ManualCompat, view_key: usize) void {
-        self.dismissed.put(std.heap.page_allocator, view_key, true) catch {};
+    /// Releases the owned title without changing the navigation.
+    fn clear(self: *ManualCompat) void {
+        if (self.warning) |text| allocator.free(text);
+        self.warning = null;
     }
 
-    /// Stores the formatted warning title for `version` when unallowed by the local matrix.
-    pub fn storeVersion(self: *ManualCompat, view_key: usize, version: []const u8, template: [:0]const u8) void {
-        if (version.len == 0) return;
-        var loaded = matrix.loadLocal(std.heap.page_allocator);
-        defer if (loaded) |*m| m.deinit();
-        if (matrix.isAllowed(if (loaded) |*m| m else null, options.version, version)) {
-            self.reset(view_key);
-            return;
-        }
-        const allocator = std.heap.page_allocator;
-        const text = std.fmt.allocPrintSentinel(allocator, "{s} ({s})", .{ template, version }, 0) catch return;
-        if (self.titles.fetchPut(allocator, view_key, text) catch null) |old| allocator.free(old.value);
-        self.dismissed.put(allocator, view_key, false) catch {};
+    /// Returns the borrowed version only when the local matrix advises a warning.
+    pub fn unverified(version: []const u8) ?[]const u8 {
+        var loaded = matrix.loadLocal(allocator) orelse return null;
+        defer loaded.deinit();
+        return if (matrix.isAllowed(&loaded, options.version, version)) null else version;
     }
 
-    /// Returns the warning title for an undismissed manual tab, or null.
-    pub fn title(self: *ManualCompat, view_key: usize) ?[:0]const u8 {
-        if (self.dismissed.get(view_key) orelse false) return null;
-        return self.titles.get(view_key);
+    /// Applies a matrix result to its original navigation and reports a title change.
+    pub fn apply(self: *ManualCompat, generation: u64, source: ?Source, version: ?[]const u8) bool {
+        if (!self.accepts(generation, source)) return false;
+        const raw = version orelse {
+            if (self.warning == null) return false;
+            self.clear();
+            return true;
+        };
+        const text = i18n._("This dsh version is not verified with this app version and may be incompatible");
+        const copy = std.fmt.allocPrintSentinel(allocator, "{s} ({s})", .{ text, raw }, 0) catch return false;
+        self.clear();
+        self.warning = copy;
+        return true;
+    }
+
+    /// Only an undismissed manual navigation can receive its own probe result.
+    pub fn accepts(self: *const ManualCompat, generation: u64, source: ?Source) bool {
+        return generation == self.generation and source == .manual and !self.dismissed;
+    }
+
+    /// Borrows the current title until the next state change.
+    pub fn title(self: *const ManualCompat) ?[:0]const u8 {
+        return self.warning;
     }
 };
 
-test "ManualCompat stores, dismisses and resets entries" {
-    var compat: ManualCompat = .{};
-    defer compat.deinit();
-    try std.testing.expect(compat.title(1) == null);
-    compat.dismiss(1);
-    try std.testing.expect(compat.title(1) == null);
-    compat.reset(1);
-    try std.testing.expect(compat.title(1) == null);
+test "ManualCompat ignores old results and keeps dismissal until the next navigation" {
+    var page: ManualCompat = .{};
+    defer page.reset();
+    const old = page.generation;
+    page.reset();
+    const current = page.generation;
+    var version = "9.8.7".*;
+    try std.testing.expect(page.apply(current, .manual, &version));
+    version[0] = '0';
+    try std.testing.expect(!page.apply(old, .manual, "8.0.0"));
+    try std.testing.expect(std.mem.endsWith(u8, page.title() orelse return error.MissingWarning, " (9.8.7)"));
+    page.dismiss();
+    try std.testing.expect(page.title() == null);
+    try std.testing.expect(!page.apply(current, .manual, "9.8.6"));
+    try std.testing.expect(page.title() == null);
+    page.reset();
+    try std.testing.expect(page.apply(page.generation, .manual, "9.8.5"));
+    try std.testing.expect(page.title() != null);
+    try std.testing.expect(page.apply(page.generation, .manual, null));
+    try std.testing.expect(page.title() == null);
+    try std.testing.expect(page.apply(page.generation, .manual, "9.8.4"));
+    try std.testing.expect(page.title() != null);
+    page.reset();
+    try std.testing.expect(page.title() == null);
+}
+
+test "ManualCompat rejects a result after unbinding or changing source" {
+    var page: ManualCompat = .{};
+    defer page.reset();
+    try std.testing.expect(!page.apply(page.generation, null, "9.8.7"));
+    try std.testing.expect(page.title() == null);
+    try std.testing.expect(!page.apply(page.generation, .builtin, "9.8.7"));
+    try std.testing.expect(page.title() == null);
 }

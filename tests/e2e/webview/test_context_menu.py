@@ -11,6 +11,7 @@ from common.desktop import (
     open_workspace,
     press,
     wait_for,
+    win_action,
 )
 
 MENU_ITEMS = 6
@@ -21,7 +22,7 @@ COPY = 3
 
 def open_composer(desktop: Desktop, root: Node) -> Node:
     """Type "copy" into a session's composer, with the text selected."""
-    press(desktop, root, "Use the Built-in dsh web")
+    win_action(desktop, "open-builtin")
     open_workspace(desktop, root)
     press(desktop, root, COMPOSER, 0xFFE1)
     composer = wait_for(lambda: desktop.find(root, COMPOSER), "the composer")

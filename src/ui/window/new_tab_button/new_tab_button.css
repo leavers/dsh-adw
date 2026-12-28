@@ -1,0 +1,7 @@
+.new-tab-recent {
+  padding: 6px 12px;
+  font-weight: normal;
+}
+.new-tab-recent > label {
+  min-width: 0;
+}

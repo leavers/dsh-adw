@@ -12,7 +12,7 @@ const permissions = @import("../web/permissions.zig");
 const webkit = @import("webkit_abi");
 const allocator = std.heap.page_allocator;
 
-pub const Load = @import("load.zig").Load;
+const Load = @import("load.zig").Load;
 
 /// States exposed to the selected tab's connection banner.
 pub const Connection = enum(c_uint) {

@@ -5,12 +5,12 @@ const gio = @import("gio");
 const glib = @import("glib");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const coordinator = @import("../connect/coordinator.zig");
-const watch = @import("../session/watch.zig");
-const i18n = @import("../i18n.zig");
-const qrcode = @import("qrcode.zig");
-const relay = @import("relay.zig");
-const template = @import("../host/template.zig");
+const coordinator = @import("../../../connect/coordinator.zig");
+const watch = @import("../../../session/watch.zig");
+const i18n = @import("../../../i18n.zig");
+const qrcode = @import("../../../share/qrcode.zig");
+const relay = @import("../../../share/relay.zig");
+const template = @import("../../../host/template.zig");
 
 /// Dialog that turns the share relay on and shows its link and QR code.
 /// code-health-duplication-start: mirrors the GObject subclass boilerplate

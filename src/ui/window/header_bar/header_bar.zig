@@ -2,7 +2,7 @@
 const std = @import("std");
 const gobject = @import("gobject");
 const gtk = @import("gtk");
-const template = @import("../host/template.zig");
+const template = @import("../../../host/template.zig");
 
 /// Header bar that keeps its row at the left edge and packs children into one
 /// of three slots.
