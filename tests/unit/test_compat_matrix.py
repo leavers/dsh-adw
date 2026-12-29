@@ -5,9 +5,11 @@ from __future__ import annotations
 import base64
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -519,3 +521,42 @@ def test_cmd_bump_does_not_rewrite_or_resign_matrix(
     assert sp.read_bytes() == before_sig
     assert 'const dsh_version = "0.3.0-rc.5";' in builtin.read_text()
     assert json.loads(pkg.read_text())["dependencies"][cm.PACKAGE] == "0.3.0-rc.5"
+
+
+def test_check_node_engine_reads_spec_and_semver_argv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ensure node -e receives engines.node and semver path at argv[1]/argv[2]."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    node_bin = tmp_path / "bin"
+    node_bin.mkdir()
+    (node_bin / "node").symlink_to(node)
+    semver_dir = tmp_path / "lib/node_modules/npm/node_modules/semver"
+    semver_dir.mkdir(parents=True)
+    (semver_dir / "index.js").write_text(
+        "exports.satisfies = (version, spec) => "
+        "spec === '^24.22.3 || >=26.13.1' && version.startsWith('v');\n",
+        encoding="utf-8",
+    )
+    real_run = subprocess.run
+
+    def make_fake_run(spec_json: str) -> Any:
+        def fake_run(
+            cmd: list[str], *args: Any, **kwargs: Any
+        ) -> subprocess.CompletedProcess[Any]:
+            if Path(cmd[0]).name == "npm":
+                return subprocess.CompletedProcess(
+                    cmd, 0, stdout=f"{spec_json}\n", stderr=""
+                )
+            return real_run(cmd, *args, **kwargs)
+
+        return fake_run
+
+    monkeypatch.setattr(cm.subprocess, "run", make_fake_run('"^24.22.3 || >=26.13.1"'))
+    cm.check_node_engine("0.4.0-rc.1", str(tmp_path))
+
+    monkeypatch.setattr(cm.subprocess, "run", make_fake_run('">=99.0.0"'))
+    with pytest.raises(RuntimeError, match="rejects Node"):
+        cm.check_node_engine("0.4.0-rc.1", str(tmp_path))

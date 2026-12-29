@@ -58,6 +58,11 @@
   </screenshots>
 
   <releases>
+    <release version="0.0.11" date="2026-12-29">
+      <description>
+        <p>Updated for dsh 0.4.0-rc.1 with bug fixes.</p>
+      </description>
+    </release>
     <release version="0.0.10" date="2026-12-27">
       <description>
         <p>Drove dsh upgrades with a signed compatibility matrix, aligned Linux shortcuts with the DSH desktop catalog, and added GNOME Background Apps mode for Flatpak.</p>

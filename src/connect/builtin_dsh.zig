@@ -11,8 +11,8 @@ const installer = @import("../npm/installer.zig");
 
 /// Pinned runtime versions. Bump them together with the checksums they name.
 const node_version = "v26.13.1";
-const dsh_version = "0.3.0-rc.5";
-const dsh_integrity = "sha512-EhmlJGikusfAdsk1JNXL6xZB56KL534ABYAzPFAX+/iRoiJuWrFE1ODtIp3goasOMCK6bVOShf0CNhHvO3K85g==";
+const dsh_version = "0.4.0-rc.1";
+const dsh_integrity = "sha512-Z255EeeCHrUA7b/4Wp2nR0NvlpqN/rG2Yd3Axci4/7ddnvGd/gsjLcnGjVSIEDp07eav5ZRci3g16hSOmHbJfQ==";
 const first_port: u16 = 13080;
 
 /// Marks a runtime whose download and install both finished.
