@@ -301,7 +301,7 @@ pub const Chrome = extern struct {
             obj.notify("banner-button-label");
             obj.notify("banner-button-sensitive");
         }
-        const reveal = state != .online and !data.banner_dismissed;
+        const reveal = shouldShowBanner(state, data.banner_dismissed);
         if (data.banner_revealed == reveal) return;
         data.banner_revealed = reveal;
         obj.notify("banner-revealed");
@@ -486,3 +486,31 @@ pub const Chrome = extern struct {
         C.chainDispose(self);
     }
 };
+
+/// Keep routine cookie authorization silent while showing explicit connection attempts.
+fn shouldShowBanner(state: Connection, dismissed: bool) bool {
+    if (dismissed) return false;
+    return switch (state) {
+        .online, .authorizing => false,
+        .connecting,
+        .offline,
+        .changed,
+        .auth,
+        .challenge,
+        .unresponsive,
+        .still_unresponsive,
+        .replaced,
+        .failed,
+        .retry_failed,
+        .remote,
+        => true,
+    };
+}
+
+test "connection banner stays hidden during authorization but shows progress and failures until dismissed" {
+    try std.testing.expect(!shouldShowBanner(.authorizing, false));
+    try std.testing.expect(!shouldShowBanner(.online, false));
+    try std.testing.expect(shouldShowBanner(.connecting, false));
+    try std.testing.expect(shouldShowBanner(.failed, false));
+    try std.testing.expect(!shouldShowBanner(.failed, true));
+}

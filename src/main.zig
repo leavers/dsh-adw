@@ -23,6 +23,7 @@ test {
     _ = @import("session/watch.zig");
     _ = @import("share/proxy.zig");
     _ = @import("share/relay.zig");
+    _ = @import("ui/window/chrome/chrome.zig");
     _ = @import("ui/window/connect_content/connect_content.zig");
     _ = @import("web/page/compat_probe.zig");
     _ = @import("web/page/connection.zig");
