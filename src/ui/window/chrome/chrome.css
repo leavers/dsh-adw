@@ -7,3 +7,13 @@
 .connection-banner > box > button {
   min-width: 84px;
 }
+.recovery-banner {
+  padding: 0;
+}
+.recovery-banner banner > revealer > widget {
+  background-color: transparent;
+}
+.recovery-banner > button {
+  margin: 6px 6px 6px 0;
+  min-width: 84px;
+}

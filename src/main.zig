@@ -29,6 +29,7 @@ test {
     _ = @import("web/page/connection.zig");
     _ = @import("web/page/web_view.zig");
     _ = @import("web/page/matrix_compat.zig");
+    _ = @import("web/page/recovery.zig");
     _ = @import("connect/builtin_dsh.zig");
     _ = @import("npm/installer.zig");
     _ = @import("update/launch.zig");

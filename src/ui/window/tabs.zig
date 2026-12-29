@@ -100,10 +100,12 @@ pub const Tabs = struct {
     /// Follows window activation and changes to the startup stack.
     pub fn sync(self: *Tabs, active: bool, visible: bool) void {
         if (!self.running) return;
+        const visibility_changed = self.visible != visible;
         self.active = active;
         self.visible = visible;
         self.syncConnection();
         self.syncCompatBanner();
+        if (visibility_changed) self.syncRecoveryBanner();
     }
 
     /// Commands whose target and effects are local to this tab view.
@@ -174,6 +176,14 @@ pub const Tabs = struct {
                 }
             },
         }
+    }
+
+    /// Reloads the selected tab only while it still reports a recovery cause.
+    pub fn reloadRecovery(self: *Tabs) void {
+        if (!self.running) return;
+        const view = self.webView() orelse return;
+        if (viewProperty(view, "recovery", c_uint) == 0) return;
+        _ = gtk.Widget.activateAction(view.widget(), "view.reload", null);
     }
 
     /// Opens a new tab for a connection, snapshot or ordinary command-line URI.
@@ -348,9 +358,11 @@ pub const Tabs = struct {
         _ = gobject.signalConnectData(object, "notify::connection", @ptrCast(&onConnection), data, null, .{});
         _ = gobject.signalConnectData(object, "notify::banner-dismissed", @ptrCast(&onConnection), data, null, .{});
         _ = gobject.signalConnectData(object, "notify::compat-title", @ptrCast(&onCompatTitle), data, null, .{});
+        _ = gobject.signalConnectData(object, "notify::recovery", @ptrCast(&onRecovery), data, null, .{});
         _ = gtk.Widget.activateAction(web_view.widget(), "view.attach", null);
         data.syncConnection();
         data.syncCompatBanner();
+        data.syncRecoveryBanner();
         _ = gobject.signalConnectData(object, "notify::zoom-percent", @ptrCast(&onZoomPercent), data, null, .{});
         data.syncZoom();
         updateTooltip(page, web_view);
@@ -366,6 +378,7 @@ pub const Tabs = struct {
         data.detach(page);
         data.syncConnection();
         data.syncCompatBanner();
+        data.syncRecoveryBanner();
     }
 
     /// Both binding endpoints are live until this handler or stop() unbinds them.
@@ -401,6 +414,7 @@ pub const Tabs = struct {
         self.syncZoom();
         self.syncConnection();
         self.syncCompatBanner();
+        self.syncRecoveryBanner();
         const page = adw.TabView.getSelectedPage(self.view) orelse return;
         // A new tab has no title until its page reports one, so keep the last.
         const title = adw.TabPage.getTitle(page);
@@ -448,6 +462,20 @@ pub const Tabs = struct {
         var revealed = gobject.ext.Value.newFrom(gobject.ext.Value.get(&title, ?[:0]const u8) != null);
         defer revealed.unset();
         gobject.Object.setProperty(obj, "compat-revealed", &revealed);
+    }
+
+    /// Mirrors recovery state only when its page is selected.
+    fn onRecovery(view: *WebView, _: *gobject.ParamSpec, self: *Tabs) callconv(.c) void {
+        if (self.running and self.webView() == view) self.syncRecoveryBanner();
+    }
+
+    /// Copies the selected page's Web process recovery cause to Chrome.
+    fn syncRecoveryBanner(self: *Tabs) void {
+        if (!self.running) return;
+        const state: c_uint = if (self.visible) (if (self.webView()) |view| viewProperty(view, "recovery", c_uint) else 0) else 0;
+        var value = gobject.ext.Value.newFrom(state);
+        defer value.unset();
+        gobject.Object.setProperty(gobject.ext.as(gobject.Object, self.chrome), "recovery-state", &value);
     }
 
     /// Writes the page title to its tab and to the window when it is selected.

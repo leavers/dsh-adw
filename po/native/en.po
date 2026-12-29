@@ -118,7 +118,7 @@ msgid "Revoke Permission"
 msgstr "Revoke Permission"
 
 #: src/ui/dialogs/preferences/permission_row/permission_row.zig:105
-#: src/ui/window/tabs.zig:488 src/web/permissions.zig:565
+#: src/ui/window/tabs.zig:516 src/web/permissions.zig:565
 msgid "Built-in dsh web"
 msgstr "Built-in dsh web"
 
@@ -290,7 +290,7 @@ msgid "Update Status"
 msgstr "Update Status"
 
 #: src/ui/dialogs/preferences/preferences-dialog.blp:199
-#: src/ui/window/chrome/chrome.zig:337
+#: src/ui/window/chrome/chrome.zig:394
 msgid "Retry"
 msgstr "Retry"
 
@@ -478,55 +478,80 @@ msgstr "Reset Zoom"
 msgid "Zoom In"
 msgstr "Zoom In"
 
-#: src/ui/window/chrome/chrome.blp:180 src/ui/window/chrome/chrome.blp:225
+#: src/ui/window/chrome/chrome.blp:180 src/ui/window/chrome/chrome.blp:230
+#: src/ui/window/chrome/chrome.zig:309
 msgid "Dismiss"
 msgstr "Dismiss"
 
-#: src/ui/window/chrome/chrome.zig:320
-msgid "Disconnected from dsh web"
-msgstr "Disconnected from dsh web"
+#: src/ui/window/chrome/chrome.zig:286
+msgid ""
+"Page is not responding. Background tasks may still be running, and reloading "
+"will discard unsaved input."
+msgstr ""
+"Page is not responding. Background tasks may still be running, and reloading "
+"will discard unsaved input."
 
-#: src/ui/window/chrome/chrome.zig:321
-msgid "Connecting to dsh web…"
-msgstr "Connecting to dsh web…"
+#: src/ui/window/chrome/chrome.zig:287
+msgid ""
+"Page crashed. Background tasks may still be running, and reloading will "
+"discard unsaved input."
+msgstr ""
+"Page crashed. Background tasks may still be running, and reloading will "
+"discard unsaved input."
 
-#: src/ui/window/chrome/chrome.zig:322
-msgid "This address no longer serves dsh web"
-msgstr "This address no longer serves dsh web"
+#: src/ui/window/chrome/chrome.zig:288
+msgid ""
+"Page exceeded the memory limit. Background tasks may still be running, and "
+"reloading will discard unsaved input."
+msgstr ""
+"Page exceeded the memory limit. Background tasks may still be running, and "
+"reloading will discard unsaved input."
 
-#: src/ui/window/chrome/chrome.zig:323
-msgid "Sign in to dsh web again"
-msgstr "Sign in to dsh web again"
-
-#: src/ui/window/chrome/chrome.zig:324
-msgid "dsh web is not responding"
-msgstr "dsh web is not responding"
-
-#: src/ui/window/chrome/chrome.zig:325
-msgid "dsh web is still not responding"
-msgstr "dsh web is still not responding"
-
-#: src/ui/window/chrome/chrome.zig:326
-msgid "dsh web has restarted"
-msgstr "dsh web has restarted"
-
-#: src/ui/window/chrome/chrome.zig:327
-msgid "Could not connect to dsh web"
-msgstr "Could not connect to dsh web"
-
-#: src/ui/window/chrome/chrome.zig:328
-msgid "Could not load dsh web"
-msgstr "Could not load dsh web"
-
-#: src/ui/window/chrome/chrome.zig:336
-msgid "Choose Connection"
-msgstr "Choose Connection"
-
-#: src/ui/window/chrome/chrome.zig:338
+#: src/ui/window/chrome/chrome.zig:302 src/ui/window/chrome/chrome.zig:395
 msgid "Reload"
 msgstr "Reload"
 
-#: src/ui/window/chrome/chrome.zig:339
+#: src/ui/window/chrome/chrome.zig:377
+msgid "Disconnected from dsh web"
+msgstr "Disconnected from dsh web"
+
+#: src/ui/window/chrome/chrome.zig:378
+msgid "Connecting to dsh web…"
+msgstr "Connecting to dsh web…"
+
+#: src/ui/window/chrome/chrome.zig:379
+msgid "This address no longer serves dsh web"
+msgstr "This address no longer serves dsh web"
+
+#: src/ui/window/chrome/chrome.zig:380
+msgid "Sign in to dsh web again"
+msgstr "Sign in to dsh web again"
+
+#: src/ui/window/chrome/chrome.zig:381
+msgid "dsh web is not responding"
+msgstr "dsh web is not responding"
+
+#: src/ui/window/chrome/chrome.zig:382
+msgid "dsh web is still not responding"
+msgstr "dsh web is still not responding"
+
+#: src/ui/window/chrome/chrome.zig:383
+msgid "dsh web has restarted"
+msgstr "dsh web has restarted"
+
+#: src/ui/window/chrome/chrome.zig:384
+msgid "Could not connect to dsh web"
+msgstr "Could not connect to dsh web"
+
+#: src/ui/window/chrome/chrome.zig:385
+msgid "Could not load dsh web"
+msgstr "Could not load dsh web"
+
+#: src/ui/window/chrome/chrome.zig:393
+msgid "Choose Connection"
+msgstr "Choose Connection"
+
+#: src/ui/window/chrome/chrome.zig:396
 msgid "Reconnect"
 msgstr "Reconnect"
 
@@ -602,7 +627,7 @@ msgstr "Other"
 
 #: src/ui/window/new_tab_button/new-tab-button.blp:32
 #: src/ui/window/new_tab_button/new-tab-button.blp:37
-#: src/ui/window/tabs.zig:282
+#: src/ui/window/tabs.zig:292
 msgid "New Tab"
 msgstr "New Tab"
 
@@ -618,11 +643,11 @@ msgstr "Remove from recent"
 msgid "Recent"
 msgstr "Recent"
 
-#: src/ui/window/tabs.zig:263
+#: src/ui/window/tabs.zig:273
 msgid "Connect to Dsh"
 msgstr "Connect to Dsh"
 
-#: src/ui/window/tabs.zig:487
+#: src/ui/window/tabs.zig:515
 msgid "Default User dsh web"
 msgstr "Default User dsh web"
 
@@ -654,11 +679,11 @@ msgstr "_Close Tab"
 msgid "Close _Other Tabs"
 msgstr "Close _Other Tabs"
 
-#: src/ui/window/window.zig:446
+#: src/ui/window/window.zig:456
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "DeepSeek Harness wrapped with libadwaita."
 
-#: src/ui/window/window.zig:453
+#: src/ui/window/window.zig:463
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 
