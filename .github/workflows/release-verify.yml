@@ -347,12 +347,12 @@ jobs:
         include:
           - runner: ubuntu-26.04
             arch: x86_64
-            image: ghcr.io/leavers/dsh-adw-packaging:fedora43
+            image: ghcr.io/leavers/dsh-adw-packaging:fedora44
           - runner: ubuntu-26.04-arm
             arch: aarch64
-            image: ghcr.io/leavers/dsh-adw-packaging:fedora43-arm64
+            image: ghcr.io/leavers/dsh-adw-packaging:fedora44-arm64
     runs-on: ${{ matrix.runner }}
-    # Fedora 43 is the oldest release with the libadwaita 1.8 headers; the
+    # Fedora 44 is the oldest supported release with the libadwaita 1.8 headers; the
     # toolchain image bakes in the dependencies and Zig (scripts/ci/fedora.Dockerfile).
     container: ${{ matrix.image }}
     steps:
@@ -497,10 +497,10 @@ jobs:
         include:
           - runner: ubuntu-26.04
             arch: x86_64
-            image: ghcr.io/leavers/dsh-adw-packaging:fedora43
+            image: ghcr.io/leavers/dsh-adw-packaging:fedora44
           - runner: ubuntu-26.04-arm
             arch: aarch64
-            image: ghcr.io/leavers/dsh-adw-packaging:fedora43-arm64
+            image: ghcr.io/leavers/dsh-adw-packaging:fedora44-arm64
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.image }}
     steps:

@@ -27,9 +27,9 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-26.04
-            tag: fedora43
+            tag: fedora44
           - runner: ubuntu-26.04-arm
-            tag: fedora43-arm64
+            tag: fedora44-arm64
     steps:
       - uses: actions/checkout@v7
       # Plain docker: each image is built natively on its runner, so buildx and

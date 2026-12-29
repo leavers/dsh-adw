@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-Modular `just` definitions (`*.just`), the unified `just` `uv` Python helper project, and lightweight POSIX shell scripts for packaging in Fedora 43 CI.
+Modular `just` definitions (`*.just`), the unified `just` `uv` Python helper project, and lightweight POSIX shell scripts for packaging in Fedora 44 CI.
 
 ## 2. Layout
 
@@ -19,7 +19,7 @@ Modular `just` definitions (`*.just`), the unified `just` `uv` Python helper pro
 - Keep the root `justfile` limited to settings, `mod` declarations, and the default listing recipe.
 - In every `*.just` module file, set `set working-directory := "../.."` along with `shell`, `positional-arguments`, `dotenv-load`, and `dotenv-filename := ".agents/local/.env"` so recipes run from the repository root.
 - Every public recipe (`<module>::<recipe>`) must accept `*args`, support `-h` / `--help`, and keep a single-line `# <summary>` comment directly above it for `just --list --list-submodules`. The `worktree` module delegates help to `worktree-helper`. All other recipes provide concise usage and examples via `argparse` (or `sh` in `package/`) and handle help before invoking underlying tools.
-- Keep `package/` free of `uv` or Python dependencies: `scripts/ci/fedora.Dockerfile` and `.github/workflows/release.yml` build and check packages inside Fedora 43 without `uv`.
+- Keep `package/` free of `uv` or Python dependencies: `scripts/ci/fedora.Dockerfile` and `.github/workflows/release.yml` build and check packages inside Fedora 44 without `uv`.
 - Keep imports under `src/just/` strictly acyclic (`common` imports only stdlib; modules import `common`).
 - Keep `worktree.just` a direct pass-through, including `--` and quoted prompts. Keep `.worktreeinclude` local and untracked. Test changes to these recipes in a disposable Git repository because `add` and `remove` may process pending deletions.
 - Format all `.just` files with `just format::just` (`just --fmt` does not recurse into submodules).

@@ -26,7 +26,7 @@ APP_ID = "io.github.leavers.dsh-adw"
 
 CONTAINER_IMAGES = {
     "ubuntu": "ubuntu:26.10",
-    "fedora": "registry.fedoraproject.org/fedora:43",
+    "fedora": "registry.fedoraproject.org/fedora:44",
 }
 
 

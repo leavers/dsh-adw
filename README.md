@@ -18,7 +18,7 @@ Only `x86_64` and `aarch64` Linux systems are supported.
 These distributions qualify:
 
 - Ubuntu 25.10 and later
-- Fedora 43 and later
+- Fedora 44 and later
 - Arch Linux
 
 ### Install Script

@@ -37,14 +37,14 @@ run_podman_format() {
   format=$1
   case "$format" in
     deb)
-      image=registry.fedoraproject.org/fedora:42
+      image=registry.fedoraproject.org/fedora:44
       # Rootless podman maps the container's root onto the host user,
       # so the archives come back owned by them.
       setup='dnf -y -q install dpkg binutils'
       build='sh scripts/ci/build-deb.sh zig-out /dist/deb'
       ;;
     rpm)
-      image=registry.fedoraproject.org/fedora:42
+      image=registry.fedoraproject.org/fedora:44
       setup='dnf -y -q install rpm-build binutils cpio'
       build='sh scripts/ci/build-rpm.sh zig-out /dist/rpm'
       ;;
