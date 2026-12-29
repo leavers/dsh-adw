@@ -722,38 +722,6 @@ test "repoint moves the URL to another address" {
     try std.testing.expect(!repoint(relay, 1));
     try std.testing.expectEqual(@as(usize, 1), relay.selected);
 }
-/// Reads the running relay's port and authority out of its share URL.
-fn shareEndpoint() !struct {
-    /// Port the listener is bound to.
-    port: u16,
-    /// `host:port` the visitor typed, as it appears in the URL.
-    authority: []u8,
-} {
-    const url = shareUrl(test_origin).?;
-    defer allocator.free(url);
-    const slash = std.mem.lastIndexOfScalar(u8, url, '/').?;
-    const authority = url[std.mem.indexOf(u8, url, "://").? + 3 .. slash];
-    const colon = std.mem.lastIndexOfScalar(u8, authority, ':').?;
-    return .{
-        .port = try std.fmt.parseInt(u16, authority[colon + 1 ..], 10),
-        .authority = try allocator.dupe(u8, authority),
-    };
-}
-
-/// Redeems the token behind the QR code and returns the session cookie pair.
-fn redeemCurrentToken(port: u16, authority: []const u8) ![]u8 {
-    const url = shareUrl(test_origin).?;
-    defer allocator.free(url);
-    const token_text = url[std.mem.indexOf(u8, url, "token=").? + 6 ..];
-    const scanned = try std.fmt.allocPrintSentinel(allocator, "GET /?token={s} HTTP/1.1\r\nHost: {s}\r\nConnection: close\r\n\r\n", .{ token_text, authority }, 0);
-    defer allocator.free(scanned);
-    const answer = try roundTrip(port, scanned);
-    defer allocator.free(answer);
-    const at = std.mem.indexOf(u8, answer, "dsh-share=") orelse return error.TestUnexpectedResult;
-    const end = std.mem.indexOfScalarPos(u8, answer, at, ';') orelse answer.len;
-    return allocator.dupe(u8, answer[at..end]);
-}
-
 /// Starts a relay in front of the fake upstream, skipping without addresses.
 fn startTestRelay(port: u16) !void {
     var hosts = address.collect(allocator);
@@ -782,37 +750,65 @@ const Visitor = struct {
 /// Starts a relay in front of `fake`, redeems its token, and returns the visitor.
 fn joinAsVisitor(fake: *FakeUpstream) !Visitor {
     try startTestRelay(fake.port);
-    const endpoint = try shareEndpoint();
-    errdefer allocator.free(endpoint.authority);
-    const pair = try redeemCurrentToken(endpoint.port, endpoint.authority);
-    return .{ .port = endpoint.port, .authority = endpoint.authority, .pair = pair };
+    const url = shareUrl(test_origin).?;
+    defer allocator.free(url);
+    const slash = std.mem.lastIndexOfScalar(u8, url, '/').?;
+    const authority = url[std.mem.indexOf(u8, url, "://").? + 3 .. slash];
+    const colon = std.mem.lastIndexOfScalar(u8, authority, ':').?;
+    const port = try std.fmt.parseInt(u16, authority[colon + 1 ..], 10);
+    const token_text = url[std.mem.indexOf(u8, url, "token=").? + 6 ..];
+    const scanned = try std.fmt.allocPrintSentinel(allocator, "GET /?token={s} HTTP/1.1\r\nHost: {s}\r\nConnection: close\r\n\r\n", .{ token_text, authority }, 0);
+    defer allocator.free(scanned);
+    const answer = try roundTrip(port, scanned);
+    defer allocator.free(answer);
+    const at = std.mem.indexOf(u8, answer, "dsh-share=") orelse return error.TestUnexpectedResult;
+    const end = std.mem.indexOfScalarPos(u8, answer, at, ';') orelse answer.len;
+    const pair = try allocator.dupe(u8, answer[at..end]);
+    errdefer allocator.free(pair);
+    const authority_copy = try allocator.dupe(u8, authority);
+    return .{ .port = port, .authority = authority_copy, .pair = pair };
 }
 
-/// A relay on a fake upstream and one visitor socket, torn down together.
+/// A fake upstream, the relay in front of it, and one visitor socket.
 const Wiring = struct {
+    /// The fake `dsh web` the relay forwards to.
+    fake: *FakeUpstream,
     /// The visitor the relay admitted.
     visitor: Visitor,
     /// Connection to the relay as that visitor.
     socket: std.posix.socket_t,
+    /// Bytes the visitor has received so far.
+    answer: std.ArrayList(u8) = .empty,
 
-    /// Starts the relay on `fake` and connects one visitor to it.
-    fn start(fake: *FakeUpstream) !Wiring {
+    /// Starts the fake, the relay, and one visitor socket.
+    fn start(keep_alive: bool, upgrade_banner: bool) !Wiring {
+        const fake = try FakeUpstream.start(keep_alive, upgrade_banner);
+        errdefer fake.stop();
         const visitor = try joinAsVisitor(fake);
         errdefer {
             stop(test_origin);
             visitor.deinit();
         }
         const socket = connectTo(visitor.port) orelse return error.SkipZigTest;
-        return .{ .visitor = visitor, .socket = socket };
+        return .{ .fake = fake, .visitor = visitor, .socket = socket };
     }
 
-    /// Closes the socket, stops the relay, and frees the visitor.
+    /// Closes the socket, stops the relay and fake, and frees the visitor.
     fn deinit(self: *Wiring) void {
+        self.answer.deinit(allocator);
         _ = std.posix.system.close(self.socket);
         stop(test_origin);
+        self.fake.stop();
         self.visitor.deinit();
     }
 };
+
+/// Sends `text` as a visitor request and reads until `needle` appears `want` times.
+fn ask(wiring: *Wiring, comptime text: []const u8, needle: []const u8, want: usize) !void {
+    const request = try visitorRequest(wiring.visitor, text);
+    defer allocator.free(request);
+    try exchange(wiring.socket, request, &wiring.answer, needle, want);
+}
 
 /// Builds a request carrying `visitor`'s cookie, with `text` as the rest.
 fn visitorRequest(visitor: Visitor, comptime text: []const u8) ![:0]u8 {
@@ -831,41 +827,30 @@ fn exchange(socket: std.posix.socket_t, request: []const u8, answer: *std.ArrayL
 }
 
 test "relay end to end: redeem the token, then ride the session cookie" {
-    const fake = try FakeUpstream.start(false);
-    defer fake.stop();
-    const visitor = try joinAsVisitor(fake);
-    defer stop(test_origin);
-    defer visitor.deinit();
-    const returning = try std.fmt.allocPrintSentinel(allocator, "GET / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nConnection: close\r\n\r\n", .{ visitor.authority, visitor.pair }, 0);
+    var wiring = try Wiring.start(false, false);
+    defer wiring.deinit();
+    const returning = try visitorRequest(wiring.visitor, "GET / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nConnection: close\r\n\r\n");
     defer allocator.free(returning);
-    const forwarded = try roundTrip(visitor.port, returning);
+    const forwarded = try roundTrip(wiring.visitor.port, returning);
     defer allocator.free(forwarded);
     try std.testing.expect(std.mem.indexOf(u8, forwarded, "200 OK") != null);
-    try std.testing.expect(fake.saw_cookie.load(.acquire));
+    try std.testing.expect(wiring.fake.saw_cookie.load(.acquire));
     // A request without the cookie is refused.
-    const anonymous = try std.fmt.allocPrintSentinel(allocator, "GET / HTTP/1.1\r\nHost: {s}\r\n\r\n", .{visitor.authority}, 0);
+    const anonymous = try std.fmt.allocPrintSentinel(allocator, "GET / HTTP/1.1\r\nHost: {s}\r\n\r\n", .{wiring.visitor.authority}, 0);
     defer allocator.free(anonymous);
-    const denied = try roundTrip(visitor.port, anonymous);
+    const denied = try roundTrip(wiring.visitor.port, anonymous);
     defer allocator.free(denied);
     try std.testing.expect(std.mem.startsWith(u8, denied, "HTTP/1.1 401"));
 }
 
 test "relay keeps a visitor connection alive until the visitor closes it" {
-    const fake = try FakeUpstream.start(true);
-    defer fake.stop();
-    var wiring = try Wiring.start(fake);
+    var wiring = try Wiring.start(true, false);
     defer wiring.deinit();
-    const first = try visitorRequest(wiring.visitor, "GET /a HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n\r\n");
-    defer allocator.free(first);
-    var answer: std.ArrayList(u8) = .empty;
-    defer answer.deinit(allocator);
-    try exchange(wiring.socket, first, &answer, "fake", 1);
+    try ask(&wiring, "GET /a HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n\r\n", "fake", 1);
     // The same connection must still carry a request that ends it.
-    const second = try std.fmt.allocPrintSentinel(allocator, "GET /b HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nConnection: close\r\n\r\n", .{ wiring.visitor.authority, wiring.visitor.pair }, 0);
-    defer allocator.free(second);
-    try exchange(wiring.socket, second, &answer, "fake", 2);
-    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, answer.items, "200 OK"));
-    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, answer.items, "fake"));
+    try ask(&wiring, "GET /b HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nConnection: close\r\n\r\n", "fake", 2);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, wiring.answer.items, "200 OK"));
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, wiring.answer.items, "fake"));
 }
 
 /// Local stand-in for `dsh web`.
@@ -878,13 +863,16 @@ const FakeUpstream = struct {
     saw_cookie: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     /// Whether replies invite another request on the same connection.
     keep_alive: bool = false,
+    /// Whether the `101` answer carries a first frame in the same send.
+    upgrade_banner: bool = false,
     /// Accept thread, joined by `stop` so it cannot touch freed memory.
     thread: ?std.Thread = null,
 
     /// Binds a loopback port and serves on a detached thread.
-    fn start(keep_alive: bool) !*FakeUpstream {
+    fn start(keep_alive: bool, upgrade_banner: bool) !*FakeUpstream {
         const server = try allocator.create(FakeUpstream);
         server.keep_alive = keep_alive;
+        server.upgrade_banner = upgrade_banner;
         const rc = std.posix.system.socket(std.posix.AF.INET, std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC, 0);
         if (std.posix.errno(rc) != .SUCCESS) return error.SkipZigTest;
         server.listener = @intCast(rc);
@@ -917,7 +905,8 @@ const FakeUpstream = struct {
             // An upgrade gets a `101`, then echoes until the relay closes.
             if (http.headerValue(buffer[0..size], "upgrade") != null) {
                 const swt = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n";
-                _ = std.posix.system.sendto(client, swt.ptr, swt.len, std.posix.MSG.NOSIGNAL, null, 0);
+                const reply = if (self.upgrade_banner) swt ++ "FIRST-FRAME" else swt;
+                _ = std.posix.system.sendto(client, reply.ptr, reply.len, std.posix.MSG.NOSIGNAL, null, 0);
                 while (true) {
                     const got = std.posix.read(client, &buffer) catch break;
                     if (got == 0) break;
@@ -961,55 +950,63 @@ fn roundTrip(port: u16, request: []const u8) ![]u8 {
 }
 
 test "relay answers a HEAD without waiting for a body" {
-    const fake = try FakeUpstream.start(true);
-    defer fake.stop();
-    var wiring = try Wiring.start(fake);
+    var wiring = try Wiring.start(true, false);
     defer wiring.deinit();
-    const request = try visitorRequest(wiring.visitor, "HEAD / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n\r\n");
-    defer allocator.free(request);
-    var answer: std.ArrayList(u8) = .empty;
-    defer answer.deinit(allocator);
     // The fake answers with a body; the relay must not wait for one.
-    try exchange(wiring.socket, request, &answer, "200 OK", 1);
+    try ask(&wiring, "HEAD / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n\r\n", "200 OK", 1);
 }
 
 test "relay skips an interim 100 response" {
-    const fake = try FakeUpstream.start(true);
-    defer fake.stop();
-    var wiring = try Wiring.start(fake);
+    var wiring = try Wiring.start(true, false);
     defer wiring.deinit();
-    const request = try visitorRequest(wiring.visitor, "POST /api/remote.mux HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nContent-Length: 0\r\n\r\n");
-    defer allocator.free(request);
-
-    var answer: std.ArrayList(u8) = .empty;
-    defer answer.deinit(allocator);
-    try exchange(wiring.socket, request, &answer, "200 OK", 1);
-    try exchange(wiring.socket, "", &answer, "fake", 1);
+    try ask(&wiring, "POST /api/remote.mux HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nContent-Length: 0\r\n\r\n", "200 OK", 1);
+    try exchange(wiring.socket, "", &wiring.answer, "fake", 1);
     // The interim answer never reaches the visitor.
-    try std.testing.expect(std.mem.indexOf(u8, answer.items, "100 Continue") == null);
+    try std.testing.expect(std.mem.indexOf(u8, wiring.answer.items, "100 Continue") == null);
 }
 
 test "relay tunnels an upgraded connection both ways and stop ends it" {
-    const fake = try FakeUpstream.start(false);
-    defer fake.stop();
-    const visitor = try joinAsVisitor(fake);
-    defer stop(test_origin);
-    defer visitor.deinit();
-    const socket = connectTo(visitor.port) orelse return error.SkipZigTest;
-    defer _ = std.posix.system.close(socket);
-    const request = try std.fmt.allocPrintSentinel(allocator, "GET /api/remote.mux HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n" ++ "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n", .{ visitor.authority, visitor.pair }, 0);
+    var wiring = try Wiring.start(false, false);
+    defer wiring.deinit();
+    const request = try visitorRequest(wiring.visitor, "GET /api/remote.mux HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n" ++ "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
     defer allocator.free(request);
-    var answer: std.ArrayList(u8) = .empty;
-    defer answer.deinit(allocator);
-    try exchange(socket, request, &answer, "101 Switching Protocols", 1);
+    try exchange(wiring.socket, request, &wiring.answer, "101 Switching Protocols", 1);
     // A byte the visitor sends after the upgrade reaches the fake and comes back.
-    try exchange(socket, "ping", &answer, "ping", 1);
+    try exchange(wiring.socket, "ping", &wiring.answer, "ping", 1);
     // Both pumps still hold the sockets, so this only returns if cancel reaches
     // them and the last one out closes both.
     stop(test_origin);
     try std.testing.expect(!isRunning(test_origin));
     var buffer: [16]u8 = undefined;
-    const size = std.posix.read(socket, &buffer) catch 0;
+    const size = std.posix.read(wiring.socket, &buffer) catch 0;
+    try std.testing.expectEqual(@as(usize, 0), size);
+}
+
+test "relay forwards a first frame sent with the 101 response" {
+    var wiring = try Wiring.start(false, true);
+    defer wiring.deinit();
+    // Fail by timeout instead of hanging when the first frame never arrives.
+    const timeout = std.posix.timeval{ .sec = 5, .usec = 0 };
+    try std.posix.setsockopt(wiring.socket, std.posix.SOL.SOCKET, std.posix.SO.RCVTIMEO, std.mem.asBytes(&timeout));
+    const request = try visitorRequest(wiring.visitor, "GET /api/remote.mux HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\n" ++ "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n");
+    defer allocator.free(request);
+    try writeAll(wiring.socket, request);
+    const head = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n";
+    const banner = "FIRST-FRAME";
+    const expected = head ++ banner;
+    var buffer: [256]u8 = undefined;
+    while (wiring.answer.items.len < expected.len) {
+        const size = try std.posix.read(wiring.socket, &buffer);
+        if (size == 0) return error.TestUnexpectedResult;
+        try wiring.answer.appendSlice(allocator, buffer[0..size]);
+    }
+    // The banner follows the head terminator with no byte lost in between.
+    try std.testing.expectEqualStrings(expected, wiring.answer.items);
+    // The upgraded connection still echoes both ways afterwards.
+    try exchange(wiring.socket, "ping", &wiring.answer, "ping", 1);
+    stop(test_origin);
+    try std.testing.expect(!isRunning(test_origin));
+    const size = try std.posix.read(wiring.socket, &buffer);
     try std.testing.expectEqual(@as(usize, 0), size);
 }
 
@@ -1026,14 +1023,11 @@ test "relay cancels a visitor that never sent a request" {
 }
 
 test "relay refuses a body framed two ways" {
-    const fake = try FakeUpstream.start(false);
-    defer fake.stop();
-    const visitor = try joinAsVisitor(fake);
-    defer stop(test_origin);
-    defer visitor.deinit();
-    const request = try std.fmt.allocPrintSentinel(allocator, "POST / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nContent-Length: 4\r\nContent-Length: 5\r\n\r\nabcd", .{ visitor.authority, visitor.pair }, 0);
+    var wiring = try Wiring.start(false, false);
+    defer wiring.deinit();
+    const request = try visitorRequest(wiring.visitor, "POST / HTTP/1.1\r\nHost: {s}\r\nCookie: {s}\r\nContent-Length: 4\r\nContent-Length: 5\r\n\r\nabcd");
     defer allocator.free(request);
-    const answer = try roundTrip(visitor.port, request);
+    const answer = try roundTrip(wiring.visitor.port, request);
     defer allocator.free(answer);
     try std.testing.expect(std.mem.startsWith(u8, answer, "HTTP/1.1 400"));
 }
