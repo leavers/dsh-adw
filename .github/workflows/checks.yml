@@ -141,6 +141,29 @@ jobs:
       - run: sh scripts/ci/ci-setup.sh health
       - run: just check::health check
 
+  i18n:
+    name: Translations
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Cache the downloaded dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/dsh-adw
+            ~/.cache/uv
+            ~/.local/share/uv
+          key: deps-i18n-${{ hashFiles('scripts/ci/ci-setup.sh', '**/uv.lock') }}
+          restore-keys: |
+            deps-i18n-
+            deps-
+
+      - run: sh scripts/ci/ci-setup.sh i18n
+      - run: just i18n::check
+
   unit-tests:
     name: Unit tests
     runs-on: ubuntu-26.04
