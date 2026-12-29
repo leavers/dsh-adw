@@ -7,7 +7,12 @@ const gobject = @import("gobject");
 const gtk = @import("gtk");
 const build_options = @import("build_options");
 const actions = @import("../../shared/actions.zig");
+const builtin_dsh = @import("../../connect/builtin_dsh.zig");
 const coordinator = @import("../../session/coordinator.zig");
+const diagnostics = @import("../../shared/diagnostics.zig");
+const dsh_path = @import("../../connect/dsh_path.zig");
+const probe = @import("../../connect/probe.zig");
+const slots = @import("../../update/slots.zig");
 const user_dsh = @import("../../connect/user_dsh.zig");
 const job = @import("../../session/job.zig");
 const names = @import("../../shared/names.zig");
@@ -23,6 +28,7 @@ const Chrome = @import("chrome/chrome.zig").Chrome;
 const WebView = @import("../../web/page/web_view.zig").WebView;
 const watch = @import("../../session/watch.zig");
 const template = @import("../../host/template.zig");
+const webkit = @import("webkit_abi");
 const Tabs = @import("tabs.zig").Tabs;
 
 const developers = [_]?[*:0]const u8{ "Leavers", null };
@@ -477,7 +483,143 @@ pub const Window = extern struct {
         adw.AboutDialog.setCopyright(dialog, "© 2026 Leavers");
         adw.AboutDialog.setLicenseType(dialog, gtk.License.mit_x11);
         adw.AboutDialog.addLegalSection(dialog, i18n._("Zig GObject bindings"), "© 2025 Jeffrey C. Ollie", gtk.License.mit_x11, null);
+        if (self.aboutDebugInfo(std.heap.page_allocator) catch null) |debug_info| {
+            defer std.heap.page_allocator.free(debug_info);
+            adw.AboutDialog.setDebugInfoFilename(dialog, "dsh-adw-diagnostics.txt");
+            adw.AboutDialog.setDebugInfo(dialog, debug_info);
+        }
         adw.Dialog.present(gobject.ext.as(adw.Dialog, dialog), self.widget());
+    }
+
+    /// Local dsh version and path shown on the About diagnostics page.
+    const DshDiagnostics = struct {
+        /// Reported dsh version, or a localized unavailable marker.
+        version: []const u8,
+        /// Reported dsh entry path, or a localized unavailable marker.
+        path: []const u8,
+        /// Connection mode label explaining which dsh was resolved.
+        connection: ?[]const u8,
+    };
+
+    /// Builds the sanitized diagnostics text offered by the About dialog.
+    fn aboutDebugInfo(self: *Self, gpa: std.mem.Allocator) ![:0]u8 {
+        var arena = std.heap.ArenaAllocator.init(gpa);
+        defer arena.deinit();
+        const alloc = arena.allocator();
+        const source = if (private(self).tabs) |*selected| selected.connectionSource() else null;
+        const dsh = try dshDiagnostics(alloc, source);
+        const data_dir = try std.fmt.allocPrint(alloc, "{s}/dsh-adw/data", .{std.mem.span(glib.getUserDataDir())});
+        const cache_dir = try std.fmt.allocPrint(alloc, "{s}/dsh-adw", .{std.mem.span(glib.getUserCacheDir())});
+        const gtk_version = try versionString(alloc, gtk.getMajorVersion(), gtk.getMinorVersion(), gtk.getMicroVersion());
+        const adwaita_version = try versionString(alloc, adw.getMajorVersion(), adw.getMinorVersion(), adw.getMicroVersion());
+        const webkit_version = try versionString(alloc, webkit.webkit_get_major_version(), webkit.webkit_get_minor_version(), webkit.webkit_get_micro_version());
+        return diagnostics.render(gpa, .{
+            .app_version = build_options.version,
+            .flatpak = build_options.flatpak,
+            .gtk_version = gtk_version,
+            .adwaita_version = adwaita_version,
+            .webkit_version = webkit_version,
+            .dsh_version = dsh.version,
+            .dsh_path = dsh.path,
+            .connection = dsh.connection,
+            .data_dir = data_dir,
+            .cache_dir = cache_dir,
+        });
+    }
+
+    /// Formats a major.minor.micro runtime library version.
+    fn versionString(alloc: std.mem.Allocator, major: c_uint, minor: c_uint, micro: c_uint) ![]u8 {
+        return std.fmt.allocPrint(alloc, "{d}.{d}.{d}", .{ major, minor, micro });
+    }
+
+    /// Resolves the local dsh matching the selected connection mode.
+    fn dshDiagnostics(alloc: std.mem.Allocator, source: ?coordinator.Source) !DshDiagnostics {
+        const effective = source orelse savedConnectionSource() orelse if (builtin_dsh.isInstalled(alloc)) coordinator.Source.builtin else coordinator.Source.user;
+        return switch (effective) {
+            .builtin => builtinDiagnostics(alloc),
+            .user => hostDiagnostics(alloc),
+            .attached => .{
+                .version = i18n._("Not available"),
+                .path = i18n._("Not available"),
+                .connection = i18n._("Attached dsh"),
+            },
+            .manual => .{
+                .version = i18n._("Not available"),
+                .path = i18n._("Not available"),
+                .connection = i18n._("Manual URL"),
+            },
+        };
+    }
+
+    /// Reads the saved startup mode when no tab currently exposes a source.
+    fn savedConnectionSource() ?coordinator.Source {
+        var store = settings.Store.open() catch return null;
+        defer store.deinit();
+        return switch (store.readMode()) {
+            .manual => .manual,
+            .user_dsh => .user,
+            .builtin_dsh => .builtin,
+            .none => null,
+        };
+    }
+
+    /// Reports the active built-in slot, falling back to the bundled runtime.
+    fn builtinDiagnostics(alloc: std.mem.Allocator) !DshDiagnostics {
+        const runtime = try builtin_dsh.runtime(alloc);
+        var version: ?[:0]u8 = probe.packageDshVersion(alloc, std.fs.path.dirname(runtime.dsh) orelse runtime.dsh);
+        var dsh_bin: []const u8 = runtime.dsh;
+        if (!build_options.flatpak) {
+            const base = try std.fmt.allocPrint(alloc, "{s}/dsh-adw/runtime-updates", .{std.mem.span(glib.getUserDataDir())});
+            if (try currentSlotPath(alloc, base)) |slot| {
+                const entry = try std.fmt.allocPrintSentinel(alloc, "{s}/node_modules/@deepseek-ai/dsh/lib/bin.js", .{slot}, 0);
+                if (glib.fileTest(entry, .{ .is_regular = true }) != 0) {
+                    if (probe.packageDshVersion(alloc, std.fs.path.dirname(entry) orelse entry)) |found| {
+                        version = found;
+                        dsh_bin = entry;
+                    }
+                }
+            }
+        }
+        return .{
+            .version = if (version) |found| found else i18n._("Not installed"),
+            .path = dsh_bin,
+            .connection = i18n._("Built-in"),
+        };
+    }
+
+    /// Reads the last published slot directory without creating the store.
+    fn currentSlotPath(alloc: std.mem.Allocator, base: []const u8) !?[:0]u8 {
+        var threaded: std.Io.Threaded = .init_single_threaded;
+        defer threaded.deinit();
+        const path = try std.fmt.allocPrint(alloc, "{s}/state.json", .{base});
+        const data = std.Io.Dir.cwd().readFileAlloc(threaded.io(), path, alloc, .limited(4096)) catch return null;
+        var parsed = std.json.parseFromSlice(slots.State, alloc, data, .{}) catch return null;
+        defer parsed.deinit();
+        if (parsed.value.format != 1) return null;
+        const id = parsed.value.current orelse return null;
+        if (id.serial == 0) return null;
+        return try std.fmt.allocPrintSentinel(alloc, "{s}/{s}", .{ base, id.name() }, 0);
+    }
+
+    /// Reports the user's host dsh found through the configured search path.
+    fn hostDiagnostics(alloc: std.mem.Allocator) !DshDiagnostics {
+        var holder = coordinator.DshPathStore{};
+        defer holder.deinit();
+        const cmd = dsh_path.findCommand(alloc, holder.pathStore()) catch null orelse return .{
+            .version = i18n._("Not found"),
+            .path = i18n._("Not found"),
+            .connection = i18n._("Default dsh"),
+        };
+        var threaded: std.Io.Threaded = .init_single_threaded;
+        defer threaded.deinit();
+        const real = std.Io.Dir.cwd().realPathFileAlloc(threaded.io(), cmd, alloc) catch null;
+        const resolved = real orelse cmd;
+        const version = probe.packageDshVersion(alloc, std.fs.path.dirname(resolved) orelse resolved) orelse i18n._("Unknown");
+        return .{
+            .version = version,
+            .path = cmd,
+            .connection = i18n._("Default dsh"),
+        };
     }
 
     /// Replaces the current page with the connection page.

@@ -42,6 +42,7 @@ src/
 │   └── token.zig          # the rotating share token and its URL
 ├── shared/
 │   ├── actions.zig        # small helper for registering GSimpleActions
+│   ├── diagnostics.zig    # bounded, credential-redacted About diagnostics text
 │   ├── i18n.zig           # gettext catalog binding and translation helper
 │   ├── names.zig          # app id, resource paths, gettext domain
 │   ├── permission_store.zig # per-origin / per-dsh-home permission persistence

@@ -111,13 +111,77 @@ msgstr ""
 msgid "Show Window"
 msgstr ""
 
+#: src/shared/diagnostics.zig:54
+msgid "dsh-adw diagnostics"
+msgstr ""
+
+#: src/shared/diagnostics.zig:56
+msgid "Application version"
+msgstr ""
+
+#: src/shared/diagnostics.zig:57
+msgid "Flatpak"
+msgstr ""
+
+#: src/shared/diagnostics.zig:57
+msgid "Installation"
+msgstr ""
+
+#: src/shared/diagnostics.zig:57
+msgid "Non-Flatpak"
+msgstr ""
+
+#: src/shared/diagnostics.zig:58
+msgid "GTK"
+msgstr ""
+
+#: src/shared/diagnostics.zig:59
+msgid "libadwaita"
+msgstr ""
+
+#: src/shared/diagnostics.zig:60
+msgid "WebKitGTK"
+msgstr ""
+
+#: src/shared/diagnostics.zig:63
+msgid "dsh"
+msgstr ""
+
+#: src/shared/diagnostics.zig:65
+msgid "Version"
+msgstr ""
+
+#: src/shared/diagnostics.zig:66
+msgid "Path"
+msgstr ""
+
+#: src/shared/diagnostics.zig:68
+msgid "Connection"
+msgstr ""
+
+#: src/shared/diagnostics.zig:72
+msgid "Data directory"
+msgstr ""
+
+#: src/shared/diagnostics.zig:73
+msgid "Cache directory"
+msgstr ""
+
+#: src/shared/diagnostics.zig:82
+msgid "[truncated]"
+msgstr ""
+
+#: src/shared/diagnostics.zig:95 src/shared/diagnostics.zig:128
+msgid "[redacted]"
+msgstr ""
+
 #: src/ui/dialogs/preferences/permission_row/permission-row.blp:11
 #: src/ui/dialogs/preferences/permission_row/permission-row.blp:20
 msgid "Revoke Permission"
 msgstr ""
 
 #: src/ui/dialogs/preferences/permission_row/permission_row.zig:105
-#: src/ui/window/tabs.zig:538 src/web/permissions.zig:565
+#: src/ui/window/tabs.zig:549 src/web/permissions.zig:565
 msgid "Built-in dsh web"
 msgstr ""
 
@@ -612,7 +676,7 @@ msgstr ""
 
 #: src/ui/window/new_tab_button/new-tab-button.blp:32
 #: src/ui/window/new_tab_button/new-tab-button.blp:37
-#: src/ui/window/tabs.zig:311
+#: src/ui/window/tabs.zig:322
 msgid "New Tab"
 msgstr ""
 
@@ -628,11 +692,11 @@ msgstr ""
 msgid "Recent"
 msgstr ""
 
-#: src/ui/window/tabs.zig:289
+#: src/ui/window/tabs.zig:300
 msgid "Connect to Dsh"
 msgstr ""
 
-#: src/ui/window/tabs.zig:537
+#: src/ui/window/tabs.zig:548
 msgid "Default User dsh web"
 msgstr ""
 
@@ -668,12 +732,45 @@ msgstr ""
 msgid "Close _Other Tabs"
 msgstr ""
 
-#: src/ui/window/window.zig:472
+#: src/ui/window/window.zig:478
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr ""
 
-#: src/ui/window/window.zig:479
+#: src/ui/window/window.zig:485
 msgid "Zig GObject bindings"
+msgstr ""
+
+#: src/ui/window/window.zig:542 src/ui/window/window.zig:543
+#: src/ui/window/window.zig:547 src/ui/window/window.zig:548
+msgid "Not available"
+msgstr ""
+
+#: src/ui/window/window.zig:544
+msgid "Attached dsh"
+msgstr ""
+
+#: src/ui/window/window.zig:549
+msgid "Manual URL"
+msgstr ""
+
+#: src/ui/window/window.zig:584
+msgid "Not installed"
+msgstr ""
+
+#: src/ui/window/window.zig:586
+msgid "Built-in"
+msgstr ""
+
+#: src/ui/window/window.zig:609 src/ui/window/window.zig:610
+msgid "Not found"
+msgstr ""
+
+#: src/ui/window/window.zig:611 src/ui/window/window.zig:621
+msgid "Default dsh"
+msgstr ""
+
+#: src/ui/window/window.zig:617
+msgid "Unknown"
 msgstr ""
 
 #: src/update/manager.zig:197

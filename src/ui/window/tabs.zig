@@ -86,6 +86,17 @@ pub const Tabs = struct {
         return gobject.ext.cast(WebView, adw.TabPage.getChild(page));
     }
 
+    /// Returns the selected tab's connection source, if the window has one.
+    pub fn connectionSource(self: *Tabs) ?coordinator.Source {
+        if (!self.running) return null;
+        const view = self.webView() orelse return null;
+        if (viewProperty(view, "target-uri", ?[:0]const u8) == null) return null;
+        const raw = viewProperty(view, "source", c_uint);
+        if (raw > @backingInt(coordinator.Source.builtin)) return null;
+        const source: coordinator.Source = @fromBackingInt(@intCast(raw));
+        return source;
+    }
+
     /// Resolves the context menu's page again after possible reordering.
     pub fn targetIndex(self: *Tabs) ?c_int {
         if (!self.running) return null;

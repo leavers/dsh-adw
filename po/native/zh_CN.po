@@ -110,13 +110,77 @@ msgstr "退出"
 msgid "Show Window"
 msgstr "显示窗口"
 
+#: src/shared/diagnostics.zig:54
+msgid "dsh-adw diagnostics"
+msgstr "dsh-adw 诊断信息"
+
+#: src/shared/diagnostics.zig:56
+msgid "Application version"
+msgstr "应用版本"
+
+#: src/shared/diagnostics.zig:57
+msgid "Flatpak"
+msgstr "Flatpak"
+
+#: src/shared/diagnostics.zig:57
+msgid "Installation"
+msgstr "安装方式"
+
+#: src/shared/diagnostics.zig:57
+msgid "Non-Flatpak"
+msgstr "非 Flatpak"
+
+#: src/shared/diagnostics.zig:58
+msgid "GTK"
+msgstr "GTK"
+
+#: src/shared/diagnostics.zig:59
+msgid "libadwaita"
+msgstr "libadwaita"
+
+#: src/shared/diagnostics.zig:60
+msgid "WebKitGTK"
+msgstr "WebKitGTK"
+
+#: src/shared/diagnostics.zig:63
+msgid "dsh"
+msgstr "dsh"
+
+#: src/shared/diagnostics.zig:65
+msgid "Version"
+msgstr "版本"
+
+#: src/shared/diagnostics.zig:66
+msgid "Path"
+msgstr "路径"
+
+#: src/shared/diagnostics.zig:68
+msgid "Connection"
+msgstr "连接"
+
+#: src/shared/diagnostics.zig:72
+msgid "Data directory"
+msgstr "数据目录"
+
+#: src/shared/diagnostics.zig:73
+msgid "Cache directory"
+msgstr "缓存目录"
+
+#: src/shared/diagnostics.zig:82
+msgid "[truncated]"
+msgstr "[已截断]"
+
+#: src/shared/diagnostics.zig:95 src/shared/diagnostics.zig:128
+msgid "[redacted]"
+msgstr "[已脱敏]"
+
 #: src/ui/dialogs/preferences/permission_row/permission-row.blp:11
 #: src/ui/dialogs/preferences/permission_row/permission-row.blp:20
 msgid "Revoke Permission"
 msgstr "撤销权限"
 
 #: src/ui/dialogs/preferences/permission_row/permission_row.zig:105
-#: src/ui/window/tabs.zig:538 src/web/permissions.zig:565
+#: src/ui/window/tabs.zig:549 src/web/permissions.zig:565
 msgid "Built-in dsh web"
 msgstr "内置 dsh web"
 
@@ -613,7 +677,7 @@ msgstr "其它"
 
 #: src/ui/window/new_tab_button/new-tab-button.blp:32
 #: src/ui/window/new_tab_button/new-tab-button.blp:37
-#: src/ui/window/tabs.zig:311
+#: src/ui/window/tabs.zig:322
 msgid "New Tab"
 msgstr "新建标签页"
 
@@ -629,11 +693,11 @@ msgstr "从最近中移除"
 msgid "Recent"
 msgstr "最近"
 
-#: src/ui/window/tabs.zig:289
+#: src/ui/window/tabs.zig:300
 msgid "Connect to Dsh"
 msgstr "连接到 Dsh"
 
-#: src/ui/window/tabs.zig:537
+#: src/ui/window/tabs.zig:548
 msgid "Default User dsh web"
 msgstr "默认用户 dsh web"
 
@@ -669,13 +733,46 @@ msgstr "关闭标签页(_C)"
 msgid "Close _Other Tabs"
 msgstr "关闭其他标签页(_O)"
 
-#: src/ui/window/window.zig:472
+#: src/ui/window/window.zig:478
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "用 libadwaita 封装的 DeepSeek Harness。"
 
-#: src/ui/window/window.zig:479
+#: src/ui/window/window.zig:485
 msgid "Zig GObject bindings"
 msgstr "Zig GObject 绑定"
+
+#: src/ui/window/window.zig:542 src/ui/window/window.zig:543
+#: src/ui/window/window.zig:547 src/ui/window/window.zig:548
+msgid "Not available"
+msgstr "不可用"
+
+#: src/ui/window/window.zig:544
+msgid "Attached dsh"
+msgstr "已附加的 dsh"
+
+#: src/ui/window/window.zig:549
+msgid "Manual URL"
+msgstr "手动输入地址"
+
+#: src/ui/window/window.zig:584
+msgid "Not installed"
+msgstr "未安装"
+
+#: src/ui/window/window.zig:586
+msgid "Built-in"
+msgstr "内置"
+
+#: src/ui/window/window.zig:609 src/ui/window/window.zig:610
+msgid "Not found"
+msgstr "未找到"
+
+#: src/ui/window/window.zig:611 src/ui/window/window.zig:621
+msgid "Default dsh"
+msgstr "默认 dsh"
+
+#: src/ui/window/window.zig:617
+msgid "Unknown"
+msgstr "未知"
 
 #: src/update/manager.zig:197
 msgid "Could not start built-in dsh."
