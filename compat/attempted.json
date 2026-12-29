@@ -756,6 +756,18 @@
       "dsh": "0.2.3-alpha.1",
       "reason": "dsh web did not start",
       "tested_at": "2026-12-27T15:43:48Z"
+    },
+    {
+      "client": "0.0.11",
+      "dsh": "0.2.2-alpha.2",
+      "reason": "AssertionError: Timed out waiting for candidate dsh UI",
+      "tested_at": "2026-12-29T08:38:53Z"
+    },
+    {
+      "client": "0.0.11",
+      "dsh": "0.2.3-alpha.1",
+      "reason": "dsh web did not start",
+      "tested_at": "2026-12-29T08:32:38Z"
     }
   ]
 }
