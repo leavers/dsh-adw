@@ -722,8 +722,8 @@ def check_node_engine(target: str, node_dir: str) -> None:
             [
                 str(node_bin / "node"),
                 "-e",
-                "process.exit(require(process.argv[3]).satisfies("
-                "process.version, process.argv[2]) ? 0 : 1)",
+                "process.exit(require(process.argv[2]).satisfies("
+                "process.version, process.argv[1]) ? 0 : 1)",
                 "--",
                 spec,
                 str(
