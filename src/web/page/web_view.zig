@@ -11,6 +11,7 @@ const actions = @import("../../shared/actions.zig");
 const template = @import("../../host/template.zig");
 const webkit = @import("webkit_abi");
 const ManualCompat = @import("matrix_compat.zig").ManualCompat;
+const recovery = @import("recovery.zig");
 const compat_probe = @import("compat_probe.zig");
 const connection = @import("connection.zig");
 const context_menu = @import("../context_menu.zig");
@@ -56,6 +57,8 @@ pub const WebView = extern struct {
         target: ?coordinator.Target = null,
         /// Manual compatibility warnings follow this page between windows.
         compat: ManualCompat = .{},
+        /// Process health is independent of the service connection.
+        recovery: recovery.State = .{},
         /// A probe cannot complete a navigation aborted before WebKit loaded the URI.
         navigated: bool = false,
         /// Status mirrored by the selected tab’s banner.
@@ -87,6 +90,9 @@ pub const WebView = extern struct {
     const private = C.private;
     /// Page-scoped compatibility callbacks.
     const Compat = compat_probe.Probe(Self, private);
+
+    /// Page-scoped WebKit process recovery.
+    const Recovery = recovery.Recovery(Self, private, childView);
 
     /// Registers and returns the `dsh-adw-web-view` GType.
     pub const getGObjectType = C.defineClass("dsh-adw-web-view", &init, &.{});
@@ -140,6 +146,8 @@ pub const WebView = extern struct {
     pub const properties = struct {
         /// Manual compatibility warning for the current navigation.
         pub const @"compat-title" = Compat.title;
+        /// Web process failure for the selected page's recovery banner.
+        pub const recovery = Recovery.property;
         /// Rounded for display; the engine keeps the full zoom factor.
         pub const @"zoom-percent" = gobject.ext.defineProperty("zoom-percent", Self, c_uint, .{
             .minimum = 0,
@@ -182,6 +190,7 @@ pub const WebView = extern struct {
         signals.authentication_required.register(.{});
         gobject.ext.registerProperties(class, &.{
             properties.@"compat-title",
+            properties.recovery,
             properties.@"zoom-percent",
             properties.connection,
             properties.@"banner-dismissed",
@@ -253,6 +262,7 @@ pub const WebView = extern struct {
             data.shortcuts = bridge;
         } else |_| {}
 
+        Recovery.connect(self, object);
         _ = gobject.signalConnectObject(@ptrCast(object), "load-changed", @ptrCast(&onLoadChanged), C.as(self, gobject.Object), .{});
         _ = gobject.signalConnectObject(@ptrCast(object), "load-failed", @ptrCast(&onLoadFailed), C.as(self, gobject.Object), .{});
         _ = gobject.signalConnectObject(@ptrCast(object), "load-failed-with-tls-errors", @ptrCast(&onTlsFailure), C.as(self, gobject.Object), .{});
@@ -309,39 +319,24 @@ pub const WebView = extern struct {
     /// Registers the `view.*` action group on this widget.
     fn registerActions(self: *Self) void {
         const group = gio.SimpleActionGroup.new();
-        actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
-            .name = "reload",
-            .callback = &onReload(webkit.webkit_web_view_reload),
-        });
-        actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
-            .name = "reload-bypass-cache",
-            .callback = &onReload(webkit.webkit_web_view_reload_bypass_cache),
-        });
-        inline for (.{ .{ "zoom-in", .in }, .{ "zoom-out", .out }, .{ "zoom-reset", .reset } }) |entry| {
-            actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
-                .name = entry[0],
-                .callback = &onZoom(entry[1]),
-            });
-        }
-        actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
-            .name = "load",
-            .callback = &onLoad,
-            .parameter_type = Load.format,
-        });
         const map = gobject.ext.as(gio.ActionMap, group);
+        actions.add(Self, self, map, .{ .name = "reload", .callback = &onReload(webkit.webkit_web_view_reload) });
+        actions.add(Self, self, map, .{ .name = "reload-bypass-cache", .callback = &onReload(webkit.webkit_web_view_reload_bypass_cache) });
+        inline for (.{ .{ "zoom-in", .in }, .{ "zoom-out", .out }, .{ "zoom-reset", .reset } }) |entry| {
+            actions.add(Self, self, map, .{ .name = entry[0], .callback = &onZoom(entry[1]) });
+        }
+        actions.add(Self, self, map, .{ .name = "load", .callback = &onLoad, .parameter_type = Load.format });
         actions.add(Self, self, map, .{ .name = "snapshot", .callback = &onSnapshot, .parameter_type = "b" });
         actions.add(Self, self, map, .{ .name = "reconnect", .callback = &onReconnect });
         actions.add(Self, self, map, Compat.dismiss);
+        actions.add(Self, self, map, Recovery.dismiss);
         actions.add(Self, self, map, .{ .name = "dismiss-banner", .callback = &onDismissBanner });
         actions.add(Self, self, map, .{ .name = "select", .callback = &onSelect });
         actions.add(Self, self, map, .{ .name = "attach", .callback = &onAttach });
         actions.add(Self, self, map, .{ .name = "detach", .callback = &onDetach });
         inline for (@typeInfo(menu.Action).@"enum".field_names) |name| {
             const entry = @field(menu.Action, name);
-            actions.add(Self, self, gobject.ext.as(gio.ActionMap, group), .{
-                .name = entry.name(),
-                .callback = &onEditing(entry),
-            });
+            actions.add(Self, self, map, .{ .name = entry.name(), .callback = &onEditing(entry) });
         }
         gtk.Widget.insertActionGroup(self.widget(), "view", gobject.ext.as(gio.ActionGroup, group));
         // The widget keeps the group alive, so the borrowed pointer lasts as long as the view.
@@ -432,6 +427,7 @@ pub const WebView = extern struct {
             /// Reloads the underlying view.
             fn activate(_: *gio.SimpleAction, _: ?*glib.Variant, data: ?*anyopaque) callconv(.c) void {
                 const self: *Self = @ptrCast(@alignCast(data.?));
+                Recovery.reset(self);
                 if (self.childView()) |child| reload(child);
             }
         }.activate;
@@ -618,6 +614,7 @@ pub const WebView = extern struct {
         }
         state.target = null;
         Compat.reset(self);
+        Recovery.reset(self);
         signals.source_changed.emit(self, null, .{}, null);
         if (state.bound_home) |home| allocator.free(home);
         state.bound_home = null;
@@ -940,6 +937,7 @@ pub const WebView = extern struct {
 
     /// A navigation that commits on another origin no longer represents this dsh.
     fn onLoadChanged(engine: *webkit.WebView, event: webkit.LoadEvent, self: *Self) callconv(.c) void {
+        if (event == .started or event == .committed) Recovery.reset(self);
         const state = private(self);
         const target = state.target orelse return;
         if ((event == .started or event == .committed) and target.listener.replaced()) {

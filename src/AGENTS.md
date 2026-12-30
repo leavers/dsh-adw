@@ -80,6 +80,7 @@ src/
 │   │   ├── compat_probe.zig # page-owned boot version probe and compatibility action
 │   │   ├── connection.zig # tab connection state, snapshots and cookie matching
 │   │   ├── matrix_compat.zig # manual URL compatibility warning for one navigation
+│   │   ├── recovery.zig   # per-tab WebKit process responsiveness and termination alerts
 │   │   └── web_view.zig   # WebKitGTK wrapper, view.* actions, title-changed signal
 │   ├── permissions.zig    # WebKit permission requests, state queries, notifications
 │   ├── shortcut_bridge.zig # dsh desktop shortcut bridge backed by GSettings

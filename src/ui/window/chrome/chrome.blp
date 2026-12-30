@@ -182,6 +182,11 @@ template $dsh-adw-chrome: Adw.Bin {
     }
 
     [top]
+    Adw.Bin recovery_slot {
+      visible: false;
+    }
+
+    [top]
     Gtk.CenterBox {
       visible: bind template.banner-revealed;
       accessible-role: group;

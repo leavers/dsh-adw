@@ -41,6 +41,16 @@ pub extern fn webkit_network_error_quark() glib.Quark;
 pub extern fn webkit_policy_error_quark() glib.Quark;
 /// WEBKIT_NETWORK_ERROR_CANCELLED.
 pub const network_cancelled: c_int = 302;
+/// WebKitWebProcessTerminationReason passed to web-process-terminated.
+pub const WebProcessTerminationReason = enum(c_int) {
+    /// The web process crashed.
+    crashed,
+    /// The web process reached its memory limit.
+    exceeded_memory_limit,
+    /// The client explicitly stopped the process.
+    terminated_by_api,
+    _,
+};
 /// Main resource load stages from WebKitLoadEvent.
 pub const LoadEvent = enum(c_int) {
     /// A provisional main-frame navigation began.
@@ -61,6 +71,8 @@ pub extern fn webkit_network_session_new(
 
 /// Returns the GType of WebKitWebView.
 pub extern fn webkit_web_view_get_type() usize;
+/// Whether the current web process responds to WebKit's checks.
+pub extern fn webkit_web_view_get_is_web_process_responsive(web_view: *WebView) c_int;
 /// Sets the background drawn when the page does not supply one.
 pub extern fn webkit_web_view_set_background_color(web_view: *WebView, color: *const gdk.RGBA) void;
 /// Loads a URI in a WebKit view.

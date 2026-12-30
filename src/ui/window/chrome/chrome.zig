@@ -35,6 +35,8 @@ pub const Chrome = extern struct {
         banner_dismissed: bool = false,
         /// Whether the banner is currently revealed.
         banner_revealed: bool = false,
+        /// Hosts only the current selection's recovery controls.
+        recovery_slot: ?*adw.Bin = null,
         /// Whether the manual compatibility banner is revealed.
         compat_revealed: bool = false,
         /// Owned title text of the manual compatibility banner.
@@ -78,7 +80,7 @@ pub const Chrome = extern struct {
     pub const Class = C.Class(classInit);
 
     /// Template child widget IDs bound to `Private` fields.
-    const template_children = [_][:0]const u8{ "toolbar", "new_tab_button" };
+    const template_children = [_][:0]const u8{ "toolbar", "new_tab_button", "recovery_slot" };
 
     /// GObject properties exposed by `Chrome` for Blueprint bindings.
     pub const properties = struct {
@@ -103,6 +105,13 @@ pub const Chrome = extern struct {
         pub const @"banner-title" = gobject.ext.defineProperty("banner-title", Self, ?[:0]const u8, .{
             .default = "Disconnected from dsh web",
             .accessor = gobject.ext.typedAccessor(Self, ?[:0]const u8, .{ .getter = &getBannerTitle }),
+        });
+        /// Web process recovery cause mirrored from the selected tab (0 hides).
+        pub const @"recovery-state" = gobject.ext.defineProperty("recovery-state", Self, c_uint, .{
+            .minimum = 0,
+            .maximum = 3,
+            .default = 0,
+            .accessor = gobject.ext.typedAccessor(Self, c_uint, .{ .setter = &setRecoveryState }),
         });
         /// Whether the manual-URL compatibility banner is revealed.
         pub const @"compat-revealed" = gobject.ext.defineProperty("compat-revealed", Self, bool, .{
@@ -172,6 +181,7 @@ pub const Chrome = extern struct {
         class.bindTemplateCallback("on_leave", &onLeave);
         class.bindTemplateCallback("on_popover_visible", &onPopoverVisible);
         gobject.ext.registerProperties(class, &.{
+            properties.@"recovery-state",
             properties.@"compat-revealed",
             properties.@"compat-title",
             properties.connection,
@@ -256,6 +266,53 @@ pub const Chrome = extern struct {
     /// Returns the manual compatibility banner title.
     fn getCompatTitle(self: *Self) ?[:0]const u8 {
         return private(self).compat_title orelse "";
+    }
+
+    /// Replace both actions even when two consecutive tabs report the same cause.
+    fn setRecoveryState(self: *Self, state: c_uint) void {
+        const data = private(self);
+        const slot = data.recovery_slot orelse return;
+        if (adw.Bin.getChild(slot)) |old| {
+            gtk.Widget.setSensitive(old, 0);
+        } else if (state == 0) return;
+        adw.Bin.setChild(slot, if (state == 0) null else recoveryBanner(state));
+        gtk.Widget.setVisible(slot.as(gtk.Widget), @intFromBool(state != 0));
+        self.applyHeaderMode(data.header_hidden);
+    }
+
+    /// Unparenting the row disconnects delayed clicks from the window action tree.
+    fn recoveryBanner(state: c_uint) *gtk.Widget {
+        const title = switch (state) {
+            1 => i18n._("Page is not responding. Background tasks may still be running, and reloading will discard unsaved input."),
+            2 => i18n._("Page crashed. Background tasks may still be running, and reloading will discard unsaved input."),
+            3 => i18n._("Page exceeded the memory limit. Background tasks may still be running, and reloading will discard unsaved input."),
+            else => unreachable,
+        };
+        const row = gobject.ext.newInstance(gtk.Box, .{
+            .spacing = @as(c_int, 6),
+            .@"accessible-role" = gtk.AccessibleRole.group,
+        });
+        const widget_row = row.as(gtk.Widget);
+        gtk.Widget.addCssClass(widget_row, "connection-banner");
+        gtk.Widget.addCssClass(widget_row, "recovery-banner");
+        const banner = gobject.ext.newInstance(adw.Banner, .{
+            .title = title,
+            .hexpand = true,
+            .revealed = true,
+            .@"button-label" = i18n._("Reload"),
+            .@"button-style" = adw.BannerButtonStyle.suggested,
+            .@"action-name" = "win.reload-recovery",
+        });
+        gtk.Box.append(row, banner.as(gtk.Widget));
+        gtk.Accessible.updateRelation(row.as(gtk.Accessible), .labelled_by, banner.as(gtk.Accessible), @as(?*gtk.Accessible, null), @as(c_int, -1));
+        const dismiss = gobject.ext.newInstance(gtk.Button, .{
+            .label = i18n._("Dismiss"),
+            .@"action-name" = "win.dismiss-recovery",
+            .valign = gtk.Align.center,
+            .@"margin-end" = @as(c_int, 6),
+        });
+        gtk.Box.append(row, dismiss.as(gtk.Widget));
+        return widget_row;
     }
 
     /// Stores the manual compatibility banner title and notifies bindings.
@@ -371,6 +428,7 @@ pub const Chrome = extern struct {
     fn autoHide(self: *Self) bool {
         const data = private(self);
         if (data.banner_revealed) return false;
+        if (data.recovery_slot) |slot| if (adw.Bin.getChild(slot) != null) return false;
         return data.header_hidden or data.fullscreened;
     }
 

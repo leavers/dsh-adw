@@ -134,7 +134,9 @@ pub const Window = extern struct {
         actions.add(Self, self, map, .{ .name = "reconnect", .callback = &onBrowserAction("reconnect") });
         actions.add(Self, self, map, .{ .name = "dismiss-banner", .callback = &onBrowserAction("dismiss-banner") });
         actions.add(Self, self, map, .{ .name = "dismiss-compat", .callback = &onBrowserAction("dismiss-compat") });
+        actions.add(Self, self, map, .{ .name = "dismiss-recovery", .callback = &onBrowserAction("dismiss-recovery") });
         actions.add(Self, self, map, .{ .name = "reload", .callback = &onBrowserAction("reload") });
+        actions.add(Self, self, map, .{ .name = "reload-recovery", .callback = &onReloadRecovery });
         actions.add(Self, self, map, .{ .name = "reload-bypass-cache", .callback = &onBrowserAction("reload-bypass-cache") });
         actions.add(Self, self, map, .{ .name = "zoom-in", .callback = &onBrowserAction("zoom-in") });
         actions.add(Self, self, map, .{ .name = "zoom-out", .callback = &onBrowserAction("zoom-out") });
@@ -310,6 +312,14 @@ pub const Window = extern struct {
     fn onConnection(_: *gobject.Object, _: *gobject.ParamSpec, data: ?*anyopaque) callconv(.c) void {
         const self: *Self = @ptrCast(@alignCast(data.?));
         self.syncConnection();
+    }
+
+    /// Reloads only a tab still in recovery, ignoring a delayed banner click.
+    fn onReloadRecovery(_: *gio.SimpleAction, _: ?*glib.Variant, context: ?*anyopaque) callconv(.c) void {
+        const self: *Self = @ptrCast(@alignCast(context.?));
+        if (!private(self).retained or !self.webVisible()) return;
+        if (adw.ApplicationWindow.getVisibleDialog(C.as(self, adw.ApplicationWindow)) != null) return;
+        self.tabs().reloadRecovery();
     }
 
     /// Routes browser commands only to the selected tab's WebView.
