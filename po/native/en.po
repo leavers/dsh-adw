@@ -118,7 +118,7 @@ msgid "Revoke Permission"
 msgstr "Revoke Permission"
 
 #: src/ui/dialogs/preferences/permission_row/permission_row.zig:105
-#: src/ui/window/tabs.zig:516 src/web/permissions.zig:565
+#: src/ui/window/tabs.zig:538 src/web/permissions.zig:565
 msgid "Built-in dsh web"
 msgstr "Built-in dsh web"
 
@@ -627,7 +627,7 @@ msgstr "Other"
 
 #: src/ui/window/new_tab_button/new-tab-button.blp:32
 #: src/ui/window/new_tab_button/new-tab-button.blp:37
-#: src/ui/window/tabs.zig:292
+#: src/ui/window/tabs.zig:311
 msgid "New Tab"
 msgstr "New Tab"
 
@@ -643,11 +643,11 @@ msgstr "Remove from recent"
 msgid "Recent"
 msgstr "Recent"
 
-#: src/ui/window/tabs.zig:273
+#: src/ui/window/tabs.zig:289
 msgid "Connect to Dsh"
 msgstr "Connect to Dsh"
 
-#: src/ui/window/tabs.zig:515
+#: src/ui/window/tabs.zig:537
 msgid "Default User dsh web"
 msgstr "Default User dsh web"
 
@@ -672,18 +672,22 @@ msgid "Move Tab _Right"
 msgstr "Move Tab _Right"
 
 #: src/ui/window/window.blp:37
+msgid "_Pin Tab"
+msgstr "_Pin Tab"
+
+#: src/ui/window/window.blp:44
 msgid "_Close Tab"
 msgstr "_Close Tab"
 
-#: src/ui/window/window.blp:42
+#: src/ui/window/window.blp:49
 msgid "Close _Other Tabs"
 msgstr "Close _Other Tabs"
 
-#: src/ui/window/window.zig:456
+#: src/ui/window/window.zig:472
 msgid "DeepSeek Harness wrapped with libadwaita."
 msgstr "DeepSeek Harness wrapped with libadwaita."
 
-#: src/ui/window/window.zig:463
+#: src/ui/window/window.zig:479
 msgid "Zig GObject bindings"
 msgstr "Zig GObject bindings"
 

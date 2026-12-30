@@ -79,7 +79,7 @@ pub const Window = extern struct {
         class.bindTemplateChild("tab_overview");
         const widget_class = class.as(gtk.Widget.Class);
         gtk.Widget.Class.installAction(widget_class, "win.tabs-title", "s", &onTabsTitle);
-        gtk.Widget.Class.installAction(widget_class, "win.tabs-menu", "(bbbbb)", &onTabsMenu);
+        gtk.Widget.Class.installAction(widget_class, "win.tabs-menu", "(bbbbbb)", &onTabsMenu);
         gtk.Widget.Class.installAction(widget_class, "win.tabs-webview", null, &onTabsWebView);
         gtk.Widget.Class.installAction(widget_class, "win.tabs-share", null, &onTabsShare);
         gobject.Object.virtual_methods.dispose.implement(class, &dispose);
@@ -175,6 +175,11 @@ pub const Window = extern struct {
         actions.add(Self, self, map, .{ .name = "restore-tab", .callback = &onTabAction(.restore_tab) });
         actions.add(Self, self, map, .{ .name = "close-current-view", .callback = &onTabAction(.close_current_view) });
         actions.add(Self, self, map, .{ .name = "close-other-tabs", .callback = &onTabAction(.close_other_tabs) });
+        actions.add(Self, self, map, .{
+            .name = "pin-tab",
+            .callback = &onTabAction(.pin_tab),
+            .state = glib.Variant.newBoolean(0),
+        });
         actions.add(Self, self, map, .{ .name = "tab-move-left", .callback = &onTabAction(.move_left) });
         actions.add(Self, self, map, .{ .name = "tab-move-right", .callback = &onTabAction(.move_right) });
         actions.add(Self, self, map, .{ .name = "tab-move-new-window", .callback = &onMoveTabToNewWindow });
@@ -270,8 +275,11 @@ pub const Window = extern struct {
         var restore: c_int = 0;
         var multiple: c_int = 0;
         var valid: c_int = 0;
-        value.?.get("(bbbbb)", &left, &right, &restore, &multiple, &valid);
+        var pinned: c_int = 0;
+        value.?.get("(bbbbbb)", &left, &right, &restore, &multiple, &valid, &pinned);
         self.setEnabled("close-current-view", valid != 0);
+        self.setEnabled("pin-tab", valid != 0);
+        self.setState("pin-tab", pinned != 0);
         self.setEnabled("tab-move-left", left != 0);
         self.setEnabled("tab-move-right", right != 0);
         self.setEnabled("restore-tab", restore != 0);
@@ -409,6 +417,14 @@ pub const Window = extern struct {
         const action = gio.ActionMap.lookupAction(map, name) orelse return;
         const simple = gobject.ext.cast(gio.SimpleAction, action) orelse return;
         gio.SimpleAction.setEnabled(simple, @intFromBool(enabled));
+    }
+
+    /// Sets the boolean state of one of this window's stateful actions.
+    fn setState(self: *Self, name: [*:0]const u8, value: bool) void {
+        const map = gobject.ext.as(gio.ActionMap, self);
+        const action = gio.ActionMap.lookupAction(map, name) orelse return;
+        const simple = gobject.ext.cast(gio.SimpleAction, action) orelse return;
+        gio.SimpleAction.setState(simple, glib.Variant.newBoolean(@intFromBool(value)));
     }
 
     /// Loads a `win.load-uri` string into the selected or a new tab.

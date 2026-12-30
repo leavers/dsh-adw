@@ -128,8 +128,10 @@ pub const Tabs = struct {
         restore_tab,
         /// Close the target page or its window if it is the last page.
         close_current_view,
-        /// Keep only the target page.
+        /// Keep only the target page and pinned pages.
         close_other_tabs,
+        /// Toggle pinning on the target page.
+        pin_tab,
         /// Move the menu target one place toward the start.
         move_left,
         /// Move the menu target one place toward the end.
@@ -161,7 +163,7 @@ pub const Tabs = struct {
                 self.enterWebView(closed);
             },
             .open_tab_overview => adw.TabOverview.setOpen(self.overview, 1),
-            .close_current_view, .close_other_tabs, .move_left, .move_right => {
+            .close_current_view, .close_other_tabs, .pin_tab, .move_left, .move_right => {
                 const index = self.targetIndex();
                 if (self.menu_open and index == null) return;
                 if (command == .close_current_view and adw.TabView.getNPages(self.view) <= 1)
@@ -169,7 +171,21 @@ pub const Tabs = struct {
                 const page = adw.TabView.getNthPage(self.view, index orelse return);
                 switch (command) {
                     .close_current_view => adw.TabView.closePage(self.view, page),
-                    .close_other_tabs => adw.TabView.closeOtherPages(self.view, page),
+                    .close_other_tabs => {
+                        // libadwaita's closeOtherPages closes pinned pages,
+                        // and our close-page handler confirms every close.
+                        var remaining: usize = @intCast(adw.TabView.getNPages(self.view));
+                        while (remaining > 0) {
+                            remaining -= 1;
+                            const candidate = adw.TabView.getNthPage(self.view, @intCast(remaining));
+                            if (candidate == page or adw.TabPage.getPinned(candidate) != 0) continue;
+                            adw.TabView.closePage(self.view, candidate);
+                        }
+                    },
+                    .pin_tab => {
+                        adw.TabView.setPagePinned(self.view, page, @intFromBool(adw.TabPage.getPinned(page) == 0));
+                        self.syncMenu();
+                    },
                     .move_left => _ = adw.TabView.reorderBackward(self.view, page),
                     .move_right => _ = adw.TabView.reorderForward(self.view, page),
                     else => unreachable,
@@ -288,7 +304,10 @@ pub const Tabs = struct {
         const page = adw.TabView.getNthPage(tab_view, index);
         const selected = adw.TabView.getSelectedPage(tab_view) == page;
         const view = WebView.new();
-        const new_page = adw.TabView.insert(tab_view, view.widget(), index);
+        const new_page = if (adw.TabPage.getPinned(page) != 0)
+            adw.TabView.insertPinned(tab_view, view.widget(), index)
+        else
+            adw.TabView.insert(tab_view, view.widget(), index);
         adw.TabPage.setTitle(new_page, i18n._("New Tab"));
         adw.TabView.closePage(tab_view, page);
         if (selected) {
@@ -434,13 +453,16 @@ pub const Tabs = struct {
         const valid = closed or self.menu_page != null;
         const count = adw.TabView.getNPages(self.view);
         const position = if (self.menu_page) |target| adw.TabView.getPagePosition(self.view, target) else 0;
+        const target = if (!valid) null else self.menu_page orelse adw.TabView.getSelectedPage(self.view);
+        const pinned = if (target) |page| adw.TabPage.getPinned(page) != 0 else false;
         self.notifyWindow("win.tabs-menu", glib.Variant.new(
-            "(bbbbb)",
+            "(bbbbbb)",
             @as(c_int, @intFromBool(closed or position > 0)),
             @as(c_int, @intFromBool(closed or (valid and position < count - 1))),
             @as(c_int, @intFromBool(history.canRestore())),
             @as(c_int, @intFromBool(closed or (valid and count > 1))),
             @as(c_int, @intFromBool(valid)),
+            @as(c_int, @intFromBool(pinned)),
         ));
     }
 
