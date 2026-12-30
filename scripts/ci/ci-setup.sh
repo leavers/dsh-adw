@@ -3,12 +3,12 @@
 # .github/workflows/checks.yml; nothing here belongs in the packaging image,
 # which only builds packages against the supported library floor.
 #
-# Usage: ci-setup.sh format|static|health|unit-tests|ci-weston|ci-mutter
+# Usage: ci-setup.sh format|static|health|unit-tests|ci-weston|ci-mutter|i18n
 set -eu
 
-target=${1:?usage: ci-setup.sh format|static|health|unit-tests|ci-weston|ci-mutter}
+target=${1:?usage: ci-setup.sh format|static|health|unit-tests|ci-weston|ci-mutter|i18n}
 case "$target" in
-  format | static | health | unit-tests | ci-weston | ci-mutter) ;;
+  format | static | health | unit-tests | ci-weston | ci-mutter | i18n) ;;
   *)
     echo "unknown target: $target" >&2
     exit 2
@@ -160,6 +160,11 @@ sudo apt-get -qq -o Acquire::Languages=none update
 case "$target" in
   format)
     apt_install gcc libc6-dev python3-gi python3-pip gir1.2-gtk-4.0 gir1.2-adw-1
+    ;;
+  i18n)
+    # The catalog checks need gettext; install_blueprint runs for every target
+    # and installs its wheel with python3 -m pip.
+    apt_install python3-pip gettext
     ;;
   health)
     # The gtk-rules check reads the introspection XML to resolve inherited
