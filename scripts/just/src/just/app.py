@@ -13,6 +13,7 @@ import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from . import demo
 from .common.cli import (
     RecipeHelp,
     dispatch_module,
@@ -679,6 +680,11 @@ _HANDLERS = {
         arg_help="Optional flags forwarded to `zig build`.",
     ),
     "run": _run_handler,
+    "demo": lambda argv: demo.handler(
+        argv,
+        announce_runtime_sources=_announce_runtime_sources,
+        run_with_heartbeat=_run_with_heartbeat,
+    ),
     "clean": simple_recipe(
         RecipeHelp(
             "app",
