@@ -73,6 +73,13 @@ pub extern fn webkit_network_session_new(
 pub extern fn webkit_web_view_get_type() usize;
 /// Whether the current web process responds to WebKit's checks.
 pub extern fn webkit_web_view_get_is_web_process_responsive(web_view: *WebView) c_int;
+
+/// Runtime WebKitGTK major version for the About diagnostics.
+pub extern fn webkit_get_major_version() c_uint;
+/// Runtime WebKitGTK minor version for the About diagnostics.
+pub extern fn webkit_get_minor_version() c_uint;
+/// Runtime WebKitGTK micro version for the About diagnostics.
+pub extern fn webkit_get_micro_version() c_uint;
 /// Sets the background drawn when the page does not supply one.
 pub extern fn webkit_web_view_set_background_color(web_view: *WebView, color: *const gdk.RGBA) void;
 /// Loads a URI in a WebKit view.
