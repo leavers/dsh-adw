@@ -680,8 +680,8 @@ msgstr "Finishing the installation…"
 msgid "Preparing the built-in dsh web…"
 msgstr "Preparing the built-in dsh web…"
 
-#: src/ui/window/header_bar/header-bar.blp:39
-#: src/ui/window/header_bar/header-bar.blp:57
+#: src/ui/window/header_bar/header-bar.blp:34
+#: src/ui/window/header_bar/header-bar.blp:52
 msgid "Exit Fullscreen"
 msgstr "Exit Fullscreen"
 
