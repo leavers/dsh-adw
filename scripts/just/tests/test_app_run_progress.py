@@ -2,6 +2,7 @@
 
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -374,7 +375,9 @@ class ShellProgressSteps(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("slow step still running (", result.stderr)
 
-    def _terminate_run_step(self, label: str, shell_command: str) -> None:
+    def _terminate_run_step(
+        self, label: str, shell_command: str, shell: str = "sh"
+    ) -> None:
         """SIGTERM a run-step wrapper and assert its recorded child is gone."""
         with tempfile.TemporaryDirectory() as tmp:
             child_pid_file = Path(tmp) / "child.pid"
@@ -384,7 +387,7 @@ class ShellProgressSteps(unittest.TestCase):
                     str(CN_MIRROR_SCRIPT),
                     "run-step",
                     label,
-                    "sh",
+                    shell,
                     "-c",
                     shell_command,
                     "sh",
@@ -428,7 +431,14 @@ class ShellProgressSteps(unittest.TestCase):
         self._terminate_run_step("terminated step", 'echo $$ > "$1"; exec sleep 30')
 
     def test_run_step_sigterm_kills_grandchild_of_composite_command(self) -> None:
-        self._terminate_run_step("compound step", 'sleep 30 & echo $! > "$1"; wait')
+        # dash refuses `kill -- -PGID`; run both shells so neither regresses.
+        for shell in ("sh", "dash"):
+            if shutil.which(shell) is None:
+                continue
+            with self.subTest(shell=shell):
+                self._terminate_run_step(
+                    "compound step", 'sleep 30 & echo $! > "$1"; wait', shell
+                )
 
     def test_apply_without_mirror_announces_default_sources(self) -> None:
         result = self._run("sh", str(CN_MIRROR_SCRIPT), "apply", timeout=5)

@@ -33,8 +33,9 @@ run_step() {
   shift
   start=$(date +%s)
   echo "$label started"
+  # setsid without -- so dash/builtins never parse a leading '-' option wrong.
   if command -v setsid >/dev/null 2>&1; then
-    setsid -- "$@" &
+    setsid "$@" &
   else
     "$@" &
   fi
@@ -54,7 +55,8 @@ run_step() {
   hb=$!
   terminate() {
     kill "$hb" 2>/dev/null || true
-    kill -TERM -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+    # POSIX kill takes the group as kill -TERM -PGID; dash rejects -- -PGID.
+    kill -TERM "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
     wait "$hb" 2>/dev/null || true
     exit "$1"
