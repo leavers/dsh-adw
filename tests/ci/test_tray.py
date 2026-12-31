@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from common.a11y import wait_for
 from common.desktop import Desktop, call, launch_app, win_action
 from common.marks import compositor
-from common.target import APP_ID, AppTarget
+from common.target import APP_ID
 
 from .helpers import (
     ci_env,
@@ -18,20 +19,21 @@ from .helpers import (
     start_html_server,
 )
 
-pytestmark = [compositor("weston")]
+pytestmark = [
+    compositor("weston"),
+    pytest.mark.domain_tray,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_ci_weston_prefs,
+]
 
 MENU_IFACE = "com.canonical.dbusmenu"
 QUIT_ITEM_ID = 2
 
 
-def test_tray_export_hide_restore_and_quit(desktop: Desktop, tmp_path: Path) -> None:
+def _exercise_tray(desktop: Desktop, env: dict[str, str]) -> None:
     """Enabling tray hides on close, restores on `Activate`, and exits on menu quit."""
     routes = {"/": (200, dsh_html("TRAY_PAGE"))}
-    env = ci_env(tmp_path)
-    if AppTarget.current().is_flatpak:
-        # Flatpak gates the tray switch on Run in the Background.
-        prepare_portals(desktop, env)
-        gsettings(env, "set", APP_ID, "background-portal", "true")
     with (
         start_html_server(routes) as base,
         launch_app(desktop, env, "tray", f"{base}/") as proc,
@@ -89,3 +91,23 @@ def test_tray_export_hide_restore_and_quit(desktop: Desktop, tmp_path: Path) -> 
             0,
         )
         wait_for(lambda: proc.poll() is not None, "app to quit via tray menu")
+
+
+@pytest.mark.target_native
+def test_tray_export_hide_restore_and_quit_native(
+    desktop: Desktop, tmp_path: Path
+) -> None:
+    """Native build enables tray directly without background-portal gating."""
+    _exercise_tray(desktop, ci_env(tmp_path))
+
+
+@pytest.mark.suite_flatpak
+@pytest.mark.target_flatpak
+def test_tray_export_hide_restore_and_quit_flatpak(
+    desktop: Desktop, tmp_path: Path
+) -> None:
+    """Flatpak build enables background-portal before testing tray lifecycle."""
+    env = ci_env(tmp_path)
+    prepare_portals(desktop, env)
+    gsettings(env, "set", APP_ID, "background-portal", "true")
+    _exercise_tray(desktop, env)

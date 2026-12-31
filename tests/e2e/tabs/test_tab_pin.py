@@ -1,9 +1,17 @@
 """Pinning tabs to the left and keeping them across Close Other Tabs."""
 
+import pytest
 from common.desktop import Desktop, Node, wait_for, win_action
 from e2e.tab_helpers import CONTROL, PAGE, chord, tabs, window_title
 
 from .test_connect_transfer import open_page
+
+pytestmark = [
+    pytest.mark.domain_tabs,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 
 def tab_x(desktop: Desktop, node: Node) -> int:

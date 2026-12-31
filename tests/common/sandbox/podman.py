@@ -13,7 +13,7 @@ from typing import Any, override
 
 from common import dsh_runtime
 
-from .base import BaseSandbox, RunOptions, github_env
+from .base import BaseSandbox, RunOptions
 
 DOCKERFILE = Path("tests/common/sandbox/Dockerfile")
 CN_MIRROR = Path("scripts/ci/cn-mirror.sh")
@@ -137,7 +137,6 @@ class PodmanSandbox(BaseSandbox):
             "ZIG_LOCAL_PKG_DIR=/packages",
             "-e",
             "ZIG_GLOBAL_CACHE_DIR=/global",
-            *_env_args(github_env()),
             *self.mounts,
             *options,
             self.image,

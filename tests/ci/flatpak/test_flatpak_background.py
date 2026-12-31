@@ -9,7 +9,7 @@ import pytest
 from common.a11y import Node, call, wait_for
 from common.desktop import Desktop, launch_app, win_action
 from common.marks import compositor, requires
-from common.target import APP_ID, AppTarget
+from common.target import APP_ID
 
 from ..helpers import (
     ci_env,
@@ -24,22 +24,27 @@ from ..helpers import (
 pytestmark = [
     compositor("gnome-shell"),
     requires("shell"),
-    pytest.mark.skipif(
-        not AppTarget.current().is_flatpak,
-        reason="Flatpak background portal runs only under DSH_ADW_TARGET=flatpak",
-    ),
-    pytest.mark.skipif(
-        shutil.which("xdg-desktop-portal-gnome") is None
-        and not any(
-            Path(p).exists()
-            for p in (
-                "/usr/lib/xdg-desktop-portal-gnome",
-                "/usr/libexec/xdg-desktop-portal-gnome",
-            )
-        ),
-        reason="GNOME Background Apps needs xdg-desktop-portal-gnome",
-    ),
+    pytest.mark.domain_background,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_flatpak,
+    pytest.mark.target_flatpak,
 ]
+
+
+@pytest.fixture(autouse=True)
+def _require_portal_gnome() -> None:
+    """Fail explicitly when `xdg-desktop-portal-gnome` is absent."""
+    has_portal = shutil.which("xdg-desktop-portal-gnome") is not None or any(
+        Path(p).exists()
+        for p in (
+            "/usr/lib/xdg-desktop-portal-gnome",
+            "/usr/libexec/xdg-desktop-portal-gnome",
+        )
+    )
+    if not has_portal:
+        pytest.fail("GNOME Background Apps needs xdg-desktop-portal-gnome")
+
 
 PROPERTIES = "org.freedesktop.DBus.Properties"
 BACKGROUND_MONITOR = (
@@ -165,6 +170,7 @@ def _tray_sensitive(desktop: Desktop, root: Node) -> bool:
     )
 
 
+@pytest.mark.domain_tray
 def test_flatpak_tray_greys_out_without_turning_off(
     desktop: Desktop, tmp_path: Path
 ) -> None:
@@ -231,6 +237,7 @@ def test_flatpak_tray_greys_out_without_turning_off(
         wait_for(lambda: desktop.count(root, role="window") == 1, "window to restore")
 
 
+@pytest.mark.tier_edge
 def test_flatpak_background_revoke_and_denial(desktop: Desktop, tmp_path: Path) -> None:
     """Disabling while hidden restores the window; denial rolls back the switch."""
     env = ci_env(tmp_path)

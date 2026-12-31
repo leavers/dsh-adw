@@ -4,12 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from common.ci_guards import (
-    ci_config as ci_config,
-)
-from common.ci_guards import (
-    duration_limit as duration_limit,
-)
+from common.duration_guard import duration_limit as duration_limit
 
 DEFAULT_SANDBOX = "podman"
 DEFAULT_COMPOSITOR = "gnome-shell"

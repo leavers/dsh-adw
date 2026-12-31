@@ -1,4 +1,4 @@
-"""Discovery runner for unittest suites with CI skips and duration guards."""
+"""Discovery runner for unittest suites with call-phase duration guards."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from . import (
     DEFAULT_DURATION_LIMIT,
     duration_failure_message,
     resolve_duration_limit,
-    resolve_skip_reason,
     should_enforce_duration,
 )
 
@@ -25,7 +24,7 @@ def _targets(test: unittest.TestCase) -> tuple[object | None, type]:
 
 
 class GuardedTestResult(unittest.TextTestResult):
-    """Record per-test call time and enforce the CI duration limit."""
+    """Record per-test call time and enforce the duration limit via CLI flag."""
 
     def __init__(self, *args: object, enforce_duration_cli: bool = False) -> None:
         super().__init__(*args)
@@ -80,30 +79,12 @@ class GuardedTextTestRunner(unittest.TextTestRunner):
 
     def _makeResult(self) -> GuardedTestResult:
         """Create a result carrying the CLI enforcement flag."""
-        result = GuardedTestResult(
+        return GuardedTestResult(
             self.stream,
             self.descriptions,
             self.verbosity,
             enforce_duration_cli=self.enforce_duration,
         )
-        return result
-
-
-def _run_guarded_testcase(test: unittest.TestCase, result: object) -> object:
-    """Run one test, or record a skip when its CI rule matches."""
-    method, cls = _targets(test)
-    reason = resolve_skip_reason(method, cls)
-    if reason is None:
-        return _ORIGINAL_RUN(test, result)
-    if result is None:
-        result = test.defaultTestResult()
-    result.startTest(test)
-    result.addSkip(test, reason)
-    result.stopTest(test)
-    return result
-
-
-_ORIGINAL_RUN = unittest.TestCase.run
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -125,13 +106,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     runner = GuardedTextTestRunner(
         verbosity=options.verbose, enforce_duration=options.enforce_duration
     )
-    global _ORIGINAL_RUN
-    _ORIGINAL_RUN = unittest.TestCase.run
-    unittest.TestCase.run = _run_guarded_testcase  # type: ignore[method-assign]
-    try:
-        result = runner.run(suite)
-    finally:
-        unittest.TestCase.run = _ORIGINAL_RUN  # type: ignore[method-assign]
+    result = runner.run(suite)
     return 0 if result.wasSuccessful() else 1
 
 

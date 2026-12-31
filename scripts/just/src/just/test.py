@@ -11,7 +11,6 @@ from .common.cli import (
     make_parser,
     passthrough_recipe,
     run_cmd,
-    simple_recipe,
     strip_passthrough_dash,
 )
 
@@ -19,7 +18,7 @@ _UNIT_TESTS_SPEC = RecipeHelp(
     "test",
     "unit-tests",
     "Run Zig and Python unit tests across the repository.",
-    examples=("just test::unit-tests",),
+    examples=("just test::unit-tests", "just test::unit-tests --enforce-duration"),
 )
 
 _CI_SPEC = RecipeHelp(
@@ -38,8 +37,12 @@ _CI_SPEC = RecipeHelp(
 )
 
 
-def _run_unit_tests() -> int:
+def _run_unit_tests(argv: list[str]) -> int:
     """Run Zig unit tests and Python unit tests across helper projects."""
+    parser = make_parser(_UNIT_TESTS_SPEC)
+    parser.add_argument("--enforce-duration", action="store_true")
+    options = parser.parse_args(argv)
+    duration_flag = ["--enforce-duration"] if options.enforce_duration else []
     zig_cmd = ["zig", "build", "test"]
     if cpu := os.environ.get("DSH_ADW_ZIG_CPU"):
         zig_cmd.append(f"-Dcpu={cpu}")
@@ -54,11 +57,12 @@ def _run_unit_tests() -> int:
                 "scripts/just",
                 "python",
                 "-m",
-                "common.ci_guards.unittest_runner",
+                "common.duration_guard.unittest_runner",
                 "discover",
                 "-s",
                 "tests",
                 "-v",
+                *duration_flag,
             ],
             {"PYTHONPATH": tests_root},
         ),
@@ -70,13 +74,14 @@ def _run_unit_tests() -> int:
                 "pytest",
                 "tests/unit",
                 "-c",
-                "/dev/null",
+                "pyproject.toml",
                 "--noconftest",
                 "-p",
-                "common.ci_guards.plugin",
+                "common.duration_guard.plugin",
                 "-p",
                 "no:cacheprovider",
                 "-q",
+                *duration_flag,
             ],
             {"PYTHONPATH": tests_root},
         ),
@@ -134,7 +139,7 @@ def _run_ci(argv: list[str]) -> int:
 
 
 _HANDLERS = {
-    "unit-tests": simple_recipe(_UNIT_TESTS_SPEC, _run_unit_tests),
+    "unit-tests": _run_unit_tests,
     "ci": _run_ci,
     "e2e-prepare": passthrough_recipe(
         RecipeHelp(

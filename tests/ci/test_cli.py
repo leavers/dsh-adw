@@ -6,6 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
 from common.a11y import wait_for
 from common.desktop import Desktop, launch_app
 from common.marks import compositor
@@ -13,9 +14,16 @@ from common.target import AppTarget
 
 from . import helpers as ci
 
-pytestmark = [compositor("weston")]
+pytestmark = [
+    compositor("weston"),
+    pytest.mark.domain_cli,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_ci_weston_cli,
+    pytest.mark.suite_flatpak,
+]
 
 
+@pytest.mark.tier_core
 def test_cli_version(tmp_path: Path) -> None:
     """`--version` and `-V` print the semantic version string and exit 0."""
     env = ci.ci_env(tmp_path)
@@ -31,6 +39,7 @@ def test_cli_version(tmp_path: Path) -> None:
         assert re.fullmatch(r"dsh-adw \d+\.\d+\.\d+\S*", result.stdout.strip())
 
 
+@pytest.mark.tier_core
 def test_cli_positional_url_and_new_window(desktop: Desktop, tmp_path: Path) -> None:
     """A positional URL opens directly and `--new-window` opens a second window."""
     routes = {
@@ -59,6 +68,7 @@ def test_cli_positional_url_and_new_window(desktop: Desktop, tmp_path: Path) -> 
         )
 
 
+@pytest.mark.tier_standard
 def test_cli_choose_overrides_remembered_connection(
     desktop: Desktop, tmp_path: Path
 ) -> None:

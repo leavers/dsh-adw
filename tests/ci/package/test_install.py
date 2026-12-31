@@ -10,6 +10,13 @@ import pytest
 SCHEMA = "io.github.leavers.dsh-adw"
 SHARE = Path("/usr/share")
 
+pytestmark = [
+    pytest.mark.domain_packaging,
+    pytest.mark.tier_core,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_package,
+]
+
 
 def test_binary_reports_a_version() -> None:
     """The packaged binary runs and knows its own version."""
@@ -41,16 +48,15 @@ def test_schema_cache_holds_our_schema() -> None:
         assert SCHEMA.encode() in compiled.read_bytes()
 
 
-def test_icons_and_translations_are_present() -> None:
-    """The icon theme and both catalogs land under share.
-
-    Ubuntu's base image excludes ``*.mo`` through dpkg's path-exclude, so the
-    catalogs are only asserted where the distribution keeps them; the archive
-    itself is checked by ``just package::check`` on every build.
-    """
+def test_icons_are_present() -> None:
+    """The icon theme lands under share."""
     icons = list(SHARE.glob(f"icons/hicolor/*/apps/{SCHEMA}.svg"))
     assert icons, "no icon installed"
+
+
+@pytest.mark.suite_package_locales
+def test_translations_are_present() -> None:
+    """Both translation catalogs land under share on images keeping `*.mo` files."""
     catalogs = list(SHARE.glob("locale/*/LC_MESSAGES/dsh-adw.mo"))
-    if not catalogs:
-        pytest.skip("this image installs no translation catalogs")
+    assert catalogs, "no translation catalogs installed"
     assert {path.parent.parent.name for path in catalogs} == {"en", "zh_CN"}

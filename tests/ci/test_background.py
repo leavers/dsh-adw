@@ -8,16 +8,17 @@ import pytest
 from common.a11y import wait_for
 from common.desktop import Desktop, launch_app, win_action
 from common.marks import compositor
-from common.target import APP_ID, AppTarget
+from common.target import APP_ID
 
 from .helpers import ci_env, dsh_html, gsettings, start_html_server
 
 pytestmark = [
     compositor("weston"),
-    pytest.mark.skipif(
-        AppTarget.current().is_flatpak,
-        reason="non-Flatpak gating runs only on native builds",
-    ),
+    pytest.mark.domain_background,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_ci_weston_prefs,
+    pytest.mark.target_native,
 ]
 
 

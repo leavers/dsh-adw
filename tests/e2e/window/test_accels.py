@@ -9,10 +9,19 @@ from pathlib import Path
 from subprocess import Popen
 from time import sleep
 
+import pytest
 from common.desktop import COMPOSER, Desktop, Node, launch_app, press, wait_for
 from common.dsh_runtime import resolve_host_runtime
 from common.services.process import spawn
 from common.target import AppTarget
+
+pytestmark = [
+    pytest.mark.domain_window,
+    pytest.mark.domain_prefs,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 CONTROL = 0xFFE3
 SHIFT = 0xFFE1

@@ -4,9 +4,17 @@ import re
 from pathlib import Path
 from subprocess import Popen
 
+import pytest
 from common.desktop import Desktop, Node, transcript, wait_for
 from common.dsh_runtime import app_version, runtime_versions
 from common.target import AppTarget
+
+pytestmark = [
+    pytest.mark.domain_window,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 DIAGNOSTICS_HEADING = "dsh-adw diagnostics"
 DSH_PATH_SUFFIX = "runtime/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js"

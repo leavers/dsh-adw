@@ -6,6 +6,16 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
+pytestmark = [
+    pytest.mark.domain_window,
+    pytest.mark.domain_webview,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_unit,
+]
+
 BRIDGE_DIR = Path(__file__).resolve().parents[2] / "src/web/shortcuts"
 
 HARNESS = r"""

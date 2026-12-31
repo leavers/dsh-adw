@@ -15,6 +15,13 @@ from common.target import AppTarget, _descendant_pids
 from e2e.tab_helpers import window_title
 from jeepney.wrappers import DBusErrorResponse
 
+pytestmark = [
+    pytest.mark.domain_webview,
+    pytest.mark.tier_edge,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
+
 STALL = "Page is not responding"
 CRASH = "Page crashed"
 CAUSES = (STALL, CRASH, "Page exceeded the memory limit")

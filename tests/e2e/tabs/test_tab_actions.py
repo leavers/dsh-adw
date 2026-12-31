@@ -2,10 +2,18 @@
 
 from subprocess import Popen
 
+import pytest
 from common.desktop import Desktop, Node, wait_for, win_action
 from e2e.tab_helpers import CONTROL, PAGE, SHIFT, activate, chord, tabs, window_title
 
 from .test_connect_transfer import open_page
+
+pytestmark = [
+    pytest.mark.domain_tabs,
+    pytest.mark.tier_core,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 
 def test_new_tab_action_opens_a_tab(browser: Node, desktop: Desktop):

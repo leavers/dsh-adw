@@ -86,11 +86,23 @@ in_container() {
   # --confcutdir keeps pytest from loading tests/conftest.py (which dispatches
   # sandboxes and expects a source-tree build).
   tests_root=${SMOKE_TESTS_ROOT:-$(cd "$here/../../tests" && pwd)}
+  pyproject=${SMOKE_PYPROJECT:-$(cd "$here/../.." && pwd)/pyproject.toml}
   tests=$tests_root/ci/package
+  locales=${SMOKE_LOCALES-true}
+  case $locales in
+    true) marker_expr="suite_package" ;;
+    false) marker_expr="suite_package and not suite_package_locales" ;;
+    *)
+      echo "SMOKE_LOCALES must be 'true' or 'false', got: $locales" >&2
+      exit 1
+      ;;
+  esac
   PYTHONPATH=$prepared/pyfiles:$tests_root dbus-run-session -- \
     "$prepared/python/current/bin/python3" -m pytest \
     "$tests" --ignore="$tests/test_install_script.py" \
-    --confcutdir="$tests" -p common.ci_guards.plugin \
+    -c "$pyproject" \
+    -m "$marker_expr" --enforce-duration \
+    --confcutdir="$tests" -p common.duration_guard.plugin \
     -q -p no:cacheprovider
 }
 
@@ -142,10 +154,12 @@ set -- run --rm \
   -v "$here/smoke.sh:/smoke.sh:ro" \
   -v "$here/cn-mirror.sh:/cn-mirror.sh:ro" \
   -v "$repo/tests:/tests:ro" \
+  -v "$repo/pyproject.toml:/pyproject.toml:ro" \
   -v "$dist:/pkg:ro" \
   -v "$prepared:/opt/smoke:ro" \
   -v "$runtime_cache:/runtime-cache:ro" \
   -e SMOKE_TESTS_ROOT=/tests \
+  -e SMOKE_PYPROJECT=/pyproject.toml \
   -e RUNTIME_CACHE=/runtime-cache \
   -e "DSH_ADW_CN_MIRROR=${DSH_ADW_CN_MIRROR:-}"
 
@@ -153,7 +167,15 @@ failed=
 while IFS= read -r entry; do
   image=$(printf '%s' "$entry" | sed -n 's/.*"image": *"\([^"]*\)".*/\1/p')
   install=$(printf '%s' "$entry" | sed -n 's/.*"install": *"\([^"]*\)".*/\1/p')
+  locales=$(printf '%s' "$entry" | sed -n 's/.*"locales": *\([a-z0-9_]*\)[[:space:],}].*/\1/p')
   [ -n "$image" ] || continue
+  case $locales in
+    true | false) ;;
+    *)
+      echo "invalid or missing 'locales' field in $images: $entry" >&2
+      exit 1
+      ;;
+  esac
   format=$(format_of "$install")
   echo "==> $image"
   # A missing directory would otherwise surface as dpkg's confusing
@@ -162,7 +184,7 @@ while IFS= read -r entry; do
     echo "no $format package in $dist/$format" >&2
     exit 1
   }
-  "$runtime" "$@" "$image" sh /smoke.sh "$install" /pkg ||
+  "$runtime" "$@" -e "SMOKE_LOCALES=$locales" "$image" sh /smoke.sh "$install" /pkg ||
     failed="$failed $image"
 done <"$images"
 

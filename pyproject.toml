@@ -18,10 +18,50 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["tests"]
 testpaths = ["tests/e2e"]
+addopts = ["--strict-markers"]
 markers = [
   "compositor(names): target Wayland compositor(s) for the test",
   "sandbox(name): outer isolation boundary (podman, bwrap, direct)",
   "requires(capabilities): compositor capabilities required by the test",
+  # Business domain
+  "domain_background: background execution and portal integration",
+  "domain_chat: chat UI and basic messaging flow",
+  "domain_cli: CLI flags, startup, and command handling",
+  "domain_connect: server connection and URL setup",
+  "domain_infra: test infrastructure, guards, narration, and helpers",
+  "domain_matrix: dsh compatibility matrix verification",
+  "domain_packaging: distribution packages, install layout, and install.sh",
+  "domain_prefs: preferences dialog and settings persistence",
+  "domain_qr_share: QR code sharing flow",
+  "domain_session: session lifecycle, credentials, runtime recovery, and sharing",
+  "domain_tabs: tab creation, actions, pinning, drag, and layout",
+  "domain_tray: system tray icon and DBusMenu integration",
+  "domain_update: runtime update handling and compatibility warnings",
+  "domain_webview: WebKit webview permissions, context menu, and recovery",
+  "domain_window: window chrome, about dialog, accelerators, fullscreen, and multi-window",
+  # Frequency / criticality tier
+  "tier_core: high-frequency core user path whose failure is fatal",
+  "tier_standard: regular path reached via extra steps; affects a subset of users",
+  "tier_edge: rare or compound edge case requiring special setup",
+  # Test focus
+  "focus_correctness: functional correctness and behavioral invariants",
+  "focus_perf: performance, latency, or throughput characteristics",
+  # Test suites
+  "suite_ci_mutter: CI smoke tests executed under Mutter",
+  "suite_ci_weston_cli: CI CLI and connection tests executed under Weston",
+  "suite_ci_weston_prefs: CI prefs, tray, and background tests executed under Weston",
+  "suite_e2e_session: E2E session shard",
+  "suite_e2e_ui: E2E UI shard (tabs, webview, window)",
+  "suite_flatpak: Flatpak verification tests",
+  "suite_install_script: scripts/install.sh archive install, uninstall, and purge test",
+  "suite_matrix: dsh compatibility matrix integration tests",
+  "suite_package: distribution package smoke tests",
+  "suite_package_locales: translation catalog (*.mo) assertions inside package smoke tests",
+  "suite_unit: fast host-side Python unit tests",
+  "suite_user_dsh: user-installed dsh detection and launch tests",
+  # Runtime target
+  "target_flatpak: tests targeting the Flatpak build",
+  "target_native: tests targeting the native prefix/package build",
 ]
 
 [tool.ruff]

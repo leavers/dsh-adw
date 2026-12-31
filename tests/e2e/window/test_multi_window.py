@@ -15,6 +15,13 @@ from common.desktop import (
     wait_for,
 )
 
+pytestmark = [
+    pytest.mark.domain_window,
+    pytest.mark.tier_core,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
+
 
 def answered(desktop: Desktop, root: Node):
     """Whether the chat shows the provider error, i.e. the server replied."""

@@ -10,6 +10,13 @@ from common.desktop import Desktop, launch_app, press, wait_for
 from common.dsh_runtime import resolve_host_runtime
 from common.services.process import log_tail, spawn
 
+pytestmark = [
+    pytest.mark.domain_session,
+    pytest.mark.tier_core,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_session,
+]
+
 
 @pytest.mark.parametrize("removed", [False, True])
 def test_default_dsh_reuse(desktop: Desktop, tmp_path: Path, removed: bool) -> None:

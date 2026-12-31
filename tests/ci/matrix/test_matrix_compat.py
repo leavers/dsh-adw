@@ -9,22 +9,27 @@ import re
 import urllib.request
 from pathlib import Path
 
+import pytest
 from common.a11y import wait_for
-from common.ci_guards import CI_CONFIG_ATTR, resolve_skip_reason
 from common.desktop import Desktop, Node, launch_app, press
-from common.marks import ci_config, compositor, duration_limit
+from common.marks import compositor, duration_limit
 from common.narration import NarrationCue
 from pytest import fail
 
 from ..helpers import ci_env, gsettings, has_text
 
-pytestmark = [compositor("weston")]
+pytestmark = [
+    compositor("weston"),
+    pytest.mark.domain_matrix,
+    pytest.mark.tier_core,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_matrix,
+]
 
 WARNING_PREFIX = "This dsh version is not verified"
 BAD_URL_TOASTS = ("That address is not a dsh web server.", "Token rejected.")
 
 
-@ci_config(includes=["matrix"], reason="Runs only in the dsh compatibility matrix job.")
 @duration_limit(600)
 def test_matrix_release_pin_builtin(desktop: Desktop, tmp_path: Path) -> None:
     """Built-in pinned dsh starts and reaches its UI without a warning banner."""
@@ -57,7 +62,6 @@ def test_matrix_release_pin_builtin(desktop: Desktop, tmp_path: Path) -> None:
         assert not has_text(desktop, root, WARNING_PREFIX)
 
 
-@ci_config(includes=["matrix"], reason="Runs only in the dsh compatibility matrix job.")
 @duration_limit(600)
 def test_matrix_candidate_manual_url(desktop: Desktop, tmp_path: Path) -> None:
     """Candidate `dsh web` loads over manual URL and reports its boot version."""
@@ -82,14 +86,6 @@ def test_matrix_candidate_manual_url(desktop: Desktop, tmp_path: Path) -> None:
         wait_for(lambda: _dsh_ui_ready(desktop, root), "candidate dsh UI", timeout=90)
         for toast in BAD_URL_TOASTS:
             assert not has_text(desktop, root, toast), f"unexpected toast: {toast}"
-
-
-@ci_config(includes=["matrix"], reason="Verifies matrix-only CI guard metadata.")
-def test_matrix_ci_config_guard() -> None:
-    """The guard decorator is present and does not skip under GITHUB_JOB=matrix."""
-    assert CI_CONFIG_ATTR in test_matrix_ci_config_guard.__dict__
-    env = {"GITHUB_ACTIONS": "true", "GITHUB_JOB": "matrix"}
-    assert resolve_skip_reason(test_matrix_ci_config_guard, None, environ=env) is None
 
 
 def _boot_version(url: str) -> str | None:

@@ -35,6 +35,13 @@ from common.sandbox.bwrap import BwrapSandbox
 from common.sandbox.direct import DirectSandbox
 from common.sandbox.podman import PodmanSandbox
 
+pytestmark = [
+    pytest.mark.domain_infra,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_unit,
+]
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -350,10 +357,8 @@ def test_conftest_forwards_narration_env_and_step_args(
         "DSH_E2E_NARRATE",
         "DSH_E2E_HOLD",
         "DSH_E2E_STEP",
-        "DSH_E2E_ENFORCE_DURATION",
     ):
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.setenv("DSH_E2E_ENFORCE_DURATION", "1")
 
     class Tty:
         def isatty(self) -> bool:
@@ -395,26 +400,32 @@ def test_conftest_forwards_narration_env_and_step_args(
         "step": True,
     }
     rc = conftest.pytest_cmdline_main(
-        Config(options, ("-q", "tests/e2e/session/test_runtime_loss.py"))
+        Config(
+            options,
+            ("-q", "--enforce-duration", "tests/e2e/session/test_runtime_loss.py"),
+        )
     )
     assert rc == 0
     assert calls == [
         (
             False,
             True,
-            ("-q", "tests/e2e/session/test_runtime_loss.py", "-s"),
+            (
+                "-q",
+                "--enforce-duration",
+                "tests/e2e/session/test_runtime_loss.py",
+                "-s",
+            ),
             {
                 "DSH_E2E_NARRATE": "1",
                 "DSH_E2E_HOLD": "1.5",
                 "DSH_E2E_STEP": "1",
-                "DSH_E2E_ENFORCE_DURATION": "1",
             },
             True,
         )
     ]
 
     calls.clear()
-    monkeypatch.delenv("DSH_E2E_ENFORCE_DURATION")
     options.update(step=False, **{"narrate-hold": "0.25"})
     rc = conftest.pytest_cmdline_main(Config(options, ("-q", "-s", "target.py")))
     assert rc == 0
@@ -497,8 +508,8 @@ def test_bwrap_and_direct_forward_extra_env(
         == 0
     )
     assert seen["DSH_E2E_STEP"] == "1"
-    assert seen["GITHUB_ACTIONS"] == "true"
-    assert seen["GITHUB_JOB"] == "unit"
+    assert "GITHUB_ACTIONS" not in seen
+    assert "GITHUB_JOB" not in seen
     assert seen["args"] == ("-q",)
 
     monkeypatch.delenv("DSH_ADW_TARGET", raising=False)
@@ -529,5 +540,5 @@ def test_bwrap_and_direct_forward_extra_env(
         == 0
     )
     assert captured_env["DSH_E2E_NARRATE"] == "1"
-    assert captured_env["GITHUB_ACTIONS"] == "true"
-    assert captured_env["GITHUB_JOB"] == "unit"
+    assert "GITHUB_ACTIONS" not in captured_env
+    assert "GITHUB_JOB" not in captured_env

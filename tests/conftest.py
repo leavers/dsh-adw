@@ -31,7 +31,7 @@ from common.sandbox import RunOptions, get_sandbox
 from common.services.process import spawn
 from common.target import AppTarget
 
-pytest_plugins = ("common.ci_guards.plugin",)
+pytest_plugins = ("common.duration_guard.plugin",)
 
 _VALUE_OPTIONS = frozenset(
     {
@@ -206,8 +206,6 @@ def _parse_request(config: pytest.Config) -> _CliRequest:
         extra_env["DSH_E2E_HOLD"] = str(hold)
     if step:
         extra_env["DSH_E2E_STEP"] = "1"
-    if os.environ.get("DSH_E2E_ENFORCE_DURATION") == "1":
-        extra_env["DSH_E2E_ENFORCE_DURATION"] = "1"
     return _CliRequest(
         sandbox=config.getoption("--sandbox"),
         compositor=config.getoption("--compositor"),

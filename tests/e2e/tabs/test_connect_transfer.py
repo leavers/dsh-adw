@@ -12,6 +12,14 @@ from e2e.tab_helpers import CONTROL, chord, drag, shrink, tab_boxes, tabs, windo
 
 from .test_new_tab_menu import activate_menu_item, menu_items
 
+pytestmark = [
+    pytest.mark.domain_tabs,
+    pytest.mark.domain_connect,
+    pytest.mark.tier_edge,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
+
 CONNECT = "Connect to Dsh"
 
 

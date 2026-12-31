@@ -23,6 +23,15 @@ from test_compat_warnings import (
     seed_matrix,
 )
 
+pytestmark = [
+    pytest.mark.domain_session,
+    pytest.mark.domain_tabs,
+    pytest.mark.domain_update,
+    pytest.mark.tier_edge,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_session,
+]
+
 BANNER = f"{WARNING} ({UNVERIFIED})"
 RELOADED = "0.9.9-alpha.2"
 # Pin the version to the document so a late read cannot impersonate a reload.

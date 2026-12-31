@@ -3,11 +3,19 @@
 from pathlib import Path
 from subprocess import Popen
 
+import pytest
 from common.a11y import APP_OBJ
 from common.desktop import Desktop, Node, launch_app, press, wait_for, win_action
 from common.narration import NarrationCue
 from common.target import AppTarget
 from e2e.tab_helpers import PAGE, tabs
+
+pytestmark = [
+    pytest.mark.domain_tabs,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 
 def press_node(desktop: Desktop, node: Node) -> None:
