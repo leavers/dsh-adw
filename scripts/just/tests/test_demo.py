@@ -715,7 +715,9 @@ class DemoProcessGroupCleanupTests(unittest.TestCase):
         fake_proc.returncode = 0
         with (
             mock.patch.object(demo.signal, "pthread_sigmask") as sigmask_mock,
-            mock.patch.object(demo.subprocess, "Popen", return_value=fake_proc),
+            mock.patch.object(
+                demo.subprocess, "Popen", return_value=fake_proc
+            ) as popen_mock,
             mock.patch.object(demo, "_wait_leader_exited", return_value=0) as wait_mock,
             mock.patch.object(demo, "_terminate_process_group") as term_mock,
         ):
@@ -728,8 +730,43 @@ class DemoProcessGroupCleanupTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(sigmask_mock.call_args_list[0].args[0], signal.SIG_BLOCK)
         self.assertEqual(sigmask_mock.call_args_list[-1].args[0], signal.SIG_SETMASK)
+        self.assertIsNotNone(popen_mock.call_args.kwargs.get("preexec_fn"))
         wait_mock.assert_called_once()
         term_mock.assert_not_called()
+
+    def test_launch_demo_child_unblocks_sigterm_for_prompt_exit(self) -> None:
+        script = (
+            "import os, signal, time; "
+            "blocked = signal.pthread_sigmask(signal.SIG_BLOCK, set()); "
+            "assert signal.SIGTERM not in blocked, f'blocked={blocked}'; "
+            "assert signal.SIGINT not in blocked, f'blocked={blocked}'; "
+            "os.kill(os.getppid(), signal.SIGTERM); "
+            "time.sleep(30)"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            wrapper = Path(tmp) / "wrapper.py"
+            wrapper.write_text(script, encoding="utf-8")
+            orig_popen = subprocess.Popen
+            launched: list[subprocess.Popen[bytes]] = []
+
+            def fake_popen(_cmd, **kwargs):
+                proc = orig_popen([sys.executable, str(wrapper)], **kwargs)
+                launched.append(proc)
+                return proc
+
+            started = time.monotonic()
+            with mock.patch.object(demo.subprocess, "Popen", side_effect=fake_popen):
+                rc = demo._launch_demo(
+                    Path("/bin/true"),
+                    Path(tmp),
+                    demo.SCENARIOS["default"],
+                    {},
+                )
+            elapsed = time.monotonic() - started
+        self.assertEqual(rc, 143)
+        self.assertEqual(len(launched), 1)
+        self.assertEqual(launched[0].returncode, -signal.SIGTERM)
+        self.assertLess(elapsed, 2.0)
 
     def test_setup_signal_exit_codes_distinguish_sigint_and_sigterm(self) -> None:
         with (

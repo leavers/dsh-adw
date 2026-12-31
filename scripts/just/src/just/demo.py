@@ -654,12 +654,20 @@ def _launch_demo(
     prev_sigint = signal.getsignal(signal.SIGINT)
     prev_sigterm = signal.getsignal(signal.SIGTERM)
     proc: subprocess.Popen[bytes] | None = None
+
+    def _restore_child_sigmask() -> None:
+        """Restore the parent signal mask before exec so children receive signals."""
+        signal.pthread_sigmask(signal.SIG_SETMASK, prev_mask)
+
     try:
+        # `_launch_demo` runs single-threaded, so `preexec_fn` safely unblocks
+        # SIGINT/SIGTERM for `dbus-run-session` and its descendants.
         proc = subprocess.Popen(
             cmd,
             cwd=repo_root(),
             env=inner_env,
             start_new_session=True,
+            preexec_fn=_restore_child_sigmask,
         )
         pgid = proc.pid
 
