@@ -12,6 +12,10 @@ build *args:
 run *args:
     @uv run --locked --project scripts/just -m just app run "$@"
 
+# Launch an isolated, fast-starting demo instance for a named scenario.
+demo *args:
+    @uv run --locked --project scripts/just -m just app demo "$@"
+
 # Remove build intermediates, installed artifacts, packages, and Flatpak build trees.
 clean *args:
     @uv run --locked --project scripts/just -m just app clean "$@"
