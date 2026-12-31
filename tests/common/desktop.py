@@ -43,6 +43,11 @@ from .narration import (
 )
 from .services.dbus import Endpoint, call, wait_for
 from .services.process import log_tail, redact, spawn
+from .services.user_interrupt import (
+    StepAbortedError,
+    ViewerClosedError,
+    ViewerWatchdog,
+)
 from .target import AppTarget
 
 SHELL = "org.gnome.Shell"
@@ -132,6 +137,7 @@ class Desktop:
         self.pipewire_node_id: int | None = None
         self._narration = load_config()
         self._step_active = self._narration.step
+        self._viewer_watchdog: ViewerWatchdog | None = None
 
         if "shell" in self.capabilities:
             self._wait_for_gnome_shell(started)
@@ -146,6 +152,16 @@ class Desktop:
             self.point(*self.eval("[global.stage.width / 2, global.stage.height / 2]"))
 
         self.access = stack.enter_context(connect_a11y(self.session))
+        if started.viewer:
+            self._viewer_watchdog = ViewerWatchdog(started.process)
+            self._viewer_watchdog.start()
+            stack.callback(self._viewer_watchdog.stop)
+
+    @property
+    def viewer_closed(self) -> bool:
+        """Return True when the attached Devkit viewer exited unexpectedly."""
+        watchdog = getattr(self, "_viewer_watchdog", None)
+        return bool(watchdog is not None and watchdog.closed)
 
     def _wait_for_gnome_shell(self, started: StartedCompositor) -> None:
         """Wait for GNOME Shell DisplayConfig and surface Devkit errors early."""
@@ -215,7 +231,18 @@ class Desktop:
                 )
         else:
             self.notify("Start")
-        stack.callback(self.notify, "Stop")
+
+        def stop_remote() -> None:
+            if self.viewer_closed or self.shell.poll() is not None:
+                return
+            try:
+                self.notify("Stop")
+            except DBusErrorResponse, OSError, TimeoutError:
+                if self.viewer_closed or self.shell.poll() is not None:
+                    return
+                raise
+
+        stack.callback(stop_remote)
 
     def _require(self, capability: str) -> None:
         """Ensure the active compositor supports `capability`."""
@@ -226,7 +253,12 @@ class Desktop:
 
     def app_active(self) -> bool:
         """Wait for the app window to report active state in AT-SPI."""
+        watchdog = getattr(self, "_viewer_watchdog", None)
+        if watchdog is not None:
+            watchdog.check()
         if self.shell.poll() is not None:
+            if watchdog is not None:
+                raise ViewerClosedError(returncode=self.shell.returncode)
             raise RuntimeError(
                 f"Compositor {self.compositor.name} exited with {self.shell.returncode}"
             )
@@ -338,7 +370,7 @@ class Desktop:
             )
             line = sys.stdin.readline()
             if line == "":
-                raise KeyboardInterrupt
+                raise StepAbortedError()
             command = line.strip().lower()
             if command in ("", "n"):
                 return
@@ -346,7 +378,7 @@ class Desktop:
                 self._step_active = False
                 return
             if command == "q":
-                raise KeyboardInterrupt
+                raise StepAbortedError()
             print(f"       unknown command {command!r}", file=sys.stderr)
 
     def narrate(self, text: str, cue: NarrationCue | None = None) -> None:
@@ -369,7 +401,7 @@ class Desktop:
     def clear_narration(self) -> None:
         """Remove the narration overlay during fixture teardown if enabled."""
         config = getattr(self, "_narration", None)
-        if config is None or not config.narrate:
+        if config is None or not config.narrate or self.viewer_closed:
             return
         try:
             self.eval(clear_overlay_script())
@@ -491,22 +523,29 @@ def launch_app(
     with ExitStack() as stack:
         process, log = spawn(stack, name, target.command(*args, env=env), env)
         stack.callback(target.stop_instance, process, env)
+        interrupted = False
         try:
             wait_for(desktop.app_active, "dsh-adw to receive keyboard focus")
             yield process
+        except KeyboardInterrupt:
+            interrupted = True
+            raise
         finally:
-            # A critical is a call GTK or GLib refused to honour, and the widget
-            # it names keeps its wrong state without an error of its own, so the
-            # tree below can look right while the window is broken.
-            text = log_tail(log)
-            assert "CRITICAL" not in text, f"the application logged a critical:\n{text}"
-            root = desktop.application()
-            tree = "\n".join(
-                f"{'  ' * level}{role}: {label}"
-                for level, _, role, label in (desktop.tree(root) if root else ())
-            )
-            logs = Path(os.environ["E2E_LOGS"])
-            (logs / f"{name}.tree").write_text(redact(tree[:32_768]))
+            if not interrupted and not desktop.viewer_closed:
+                # A critical is a call GTK or GLib refused to honour, and the widget
+                # it names keeps its wrong state without an error of its own, so the
+                # tree below can look right while the window is broken.
+                text = log_tail(log)
+                assert "CRITICAL" not in text, (
+                    f"the application logged a critical:\n{text}"
+                )
+                root = desktop.application()
+                tree = "\n".join(
+                    f"{'  ' * level}{role}: {label}"
+                    for level, _, role, label in (desktop.tree(root) if root else ())
+                )
+                logs = Path(os.environ["E2E_LOGS"])
+                (logs / f"{name}.tree").write_text(redact(tree[:32_768]))
 
 
 __all__ = [

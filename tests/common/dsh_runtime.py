@@ -7,10 +7,12 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from hashlib import sha256
 from pathlib import Path
 from tempfile import gettempdir
+
+from .services.user_interrupt import USER_INTERRUPTED_EXIT_CODE, is_user_interrupted
 
 ROOT = Path(__file__).resolve().parents[2]
 SESSION = "DSH_ADW_E2E_SESSION"
@@ -138,11 +140,24 @@ def parent_socket() -> Path:
 
 
 def finish_logs(logs: Path, status: int) -> None:
-    """Retain redacted diagnostics only on failure."""
-    if status:
-        print(f"E2E diagnostics: {logs}", file=sys.stderr)
-    else:
+    """Retain redacted diagnostics only on non-interrupt failures."""
+    if status == 0 or is_user_interrupted(status):
         shutil.rmtree(logs, ignore_errors=True)
+    else:
+        print(f"E2E diagnostics: {logs}", file=sys.stderr)
+
+
+def run_with_logs(logs: Path, action: Callable[[], int]) -> int:
+    """Run `action` and finish `logs`, treating KeyboardInterrupt as user abort."""
+    status = 1
+    try:
+        status = action()
+        return status
+    except KeyboardInterrupt:
+        status = USER_INTERRUPTED_EXIT_CODE
+        raise
+    finally:
+        finish_logs(logs, status)
 
 
 def _zig_packages_cached() -> bool:
