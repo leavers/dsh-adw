@@ -5,7 +5,6 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -14,24 +13,30 @@ import tempfile
 import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 
 from .common.cli import RecipeHelp, make_parser, repo_root
+from .demo_build import (
+    AnnounceFn,
+    RunHeartbeatFn,
+    cache_root,
+    compute_build_inputs_digest,
+    ensure_binary,
+    ensure_private_dir,
+    ensure_runtime,
+    host_cache_dir,
+    host_zig_env,
+    read_stamp,
+    runtime_ready,
+    runtime_versions,
+    write_stamp,
+)
 
 APP_ID = "io.github.leavers.dsh-adw"
 APP_WINDOW_PATH = "/io/github/leavers/dsh_adw/window/1"
 DEMO_MARKER = ".dsh-adw-demo-v1"
-STAMP_REL = Path(".zig-cache/dsh-adw-demo-build.json")
-
-_NODE_VERSION_RE = re.compile(r'^const node_version = "(v[0-9.]+)";', re.MULTILINE)
-_DSH_VERSION_RE = re.compile(r'^const dsh_version = "([0-9a-zA-Z.-]+)";', re.MULTILINE)
-
-_STAMP_FILES = ("build.zig", "build.zig.zon")
-_STAMP_DIRS = ("src", "po", "data")
-_STAMP_SKIP_PARTS = frozenset({".git", "__pycache__"})
 
 _KEEP_ENV_EXACT = frozenset(
     {
@@ -64,8 +69,34 @@ _REMOVE_ENV_EXACT = frozenset(
     }
 )
 
-AnnounceFn = Callable[..., None]
-RunHeartbeatFn = Callable[..., int]
+__all__ = [
+    "APP_ID",
+    "APP_WINDOW_PATH",
+    "DEMO_MARKER",
+    "SCENARIOS",
+    "DemoRunDir",
+    "Scenario",
+    "build_isolated_env",
+    "cache_root",
+    "compute_build_inputs_digest",
+    "demo_base_dir",
+    "ensure_binary",
+    "ensure_runtime",
+    "format_scenarios_list",
+    "gdbus_activate_share_cmd",
+    "gdbus_describe_share_cmd",
+    "handler",
+    "host_cache_dir",
+    "host_zig_env",
+    "link_runtime",
+    "link_wayland_socket",
+    "read_stamp",
+    "resolve_host_wayland_socket",
+    "runtime_ready",
+    "runtime_versions",
+    "write_keyfile",
+    "write_stamp",
+]
 
 
 @dataclass(frozen=True)
@@ -114,262 +145,11 @@ def format_scenarios_list() -> str:
     return "\n".join(lines)
 
 
-def runtime_versions(root: Path) -> tuple[str, str]:
-    """Read the pinned Node.js and dsh versions from `src/connect/builtin_dsh.zig`."""
-    source = (root / "src/connect/builtin_dsh.zig").read_text(encoding="utf-8")
-    node = _NODE_VERSION_RE.search(source)
-    dsh = _DSH_VERSION_RE.search(source)
-    if not node or not dsh:
-        raise ValueError("Could not read the built-in runtime versions.")
-    return node[1], dsh[1]
-
-
-def runtime_ready(runtime: Path, dsh: str) -> bool:
-    """Return True when a built-in runtime directory is complete and runnable."""
-    marker = runtime / ".complete"
-    return (
-        marker.is_file()
-        and marker.read_text(encoding="utf-8") == dsh
-        and os.access(runtime / "node/bin/node", os.X_OK)
-        and (runtime / "dsh/node_modules/@deepseek-ai/dsh/lib/bin.js").is_file()
-    )
-
-
-def cache_root(env: Mapping[str, str] | None = None) -> Path:
-    """Resolve the shared E2E cache root without touching the production cache."""
-    source = os.environ if env is None else env
-    if override := source.get("DSH_ADW_E2E_CACHE"):
-        root = Path(override).expanduser()
-        root.mkdir(parents=True, exist_ok=True)
-        return root
-    root = Path(tempfile.gettempdir()) / f"dsh-adw-e2e-{os.getuid()}"
-    root.mkdir(mode=0o700, exist_ok=True)
-    if root.stat().st_uid != os.getuid():
-        raise ValueError(f"{root} is not owned by this user.")
-    return root
-
-
-def host_cache_dir(env: Mapping[str, str] | None = None) -> Path:
-    """Return the per-architecture host cache directory."""
-    return cache_root(env) / f"host-{os.uname().machine}"
-
-
-def host_zig_env(root: Path, cache: Path | None = None) -> dict[str, str]:
-    """Return Zig cache env vars matching `tests/common/dsh_runtime.py`."""
-    target = cache if cache is not None else host_cache_dir()
-    worktree = sha256(os.fsencode(root)).hexdigest()[:16]
-    zig_local = target / "zig" / worktree
-    zig_local.mkdir(parents=True, exist_ok=True)
-    return {
-        "ZIG_LOCAL_CACHE_DIR": str(zig_local),
-        "ZIG_GLOBAL_CACHE_DIR": str(target / "global"),
-        "ZIG_LOCAL_PKG_DIR": str(target / "packages"),
-    }
-
-
-def _hash_file(path: Path) -> str:
-    """Return the SHA-256 hex digest of a file's bytes."""
-    digest = sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _walk_stamp_dir(root: Path, rel_dir: str) -> list[tuple[str, int, str]]:
-    """Collect relative path, size, and SHA-256 entries for files in `rel_dir`."""
-    base = root / rel_dir
-    if not base.is_dir():
-        return []
-    found: list[tuple[str, int, str]] = []
-    for dirpath, dirnames, filenames in os.walk(base):
-        dirnames[:] = sorted(d for d in dirnames if d not in _STAMP_SKIP_PARTS)
-        for name in sorted(filenames):
-            if name.endswith(".tmp"):
-                continue
-            path = Path(dirpath) / name
-            if path.is_file():
-                rel = path.relative_to(root).as_posix()
-                found.append((rel, path.stat().st_size, _hash_file(path)))
-    return found
-
-
-def compute_build_inputs_digest(root: Path) -> str:
-    """Compute a deterministic digest of build inputs under `root`."""
-    entries: list[tuple[str, int, str]] = []
-    for rel in _STAMP_FILES:
-        path = root / rel
-        if path.is_file():
-            entries.append((rel, path.stat().st_size, _hash_file(path)))
-    for rel_dir in _STAMP_DIRS:
-        entries.extend(_walk_stamp_dir(root, rel_dir))
-    entries.sort()
-    payload = json.dumps(entries, separators=(",", ":")).encode("utf-8")
-    return sha256(payload).hexdigest()
-
-
-def _stamp_path(root: Path) -> Path:
-    """Return the path to the demo build stamp file under `root`."""
-    return root / STAMP_REL
-
-
-def read_stamp(root: Path) -> dict[str, str] | None:
-    """Load the saved demo build stamp, or return None when absent/invalid."""
-    path = _stamp_path(root)
-    if not path.is_file():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError, json.JSONDecodeError:
-        return None
-    if not isinstance(data, dict):
-        return None
-    if not isinstance(data.get("inputs"), str) or not isinstance(
-        data.get("binary"), str
-    ):
-        return None
-    return {"inputs": data["inputs"], "binary": data["binary"]}
-
-
-def write_stamp(root: Path, inputs_digest: str, binary_digest: str) -> None:
-    """Atomically write the demo build stamp file."""
-    path = _stamp_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(
-        {"inputs": inputs_digest, "binary": binary_digest},
-        indent=2,
-        sort_keys=True,
-    )
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=".dsh-adw-demo-build.", suffix=".tmp", dir=path.parent
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(payload + "\n")
-        os.replace(tmp_name, path)
-    except BaseException:
-        Path(tmp_name).unlink(missing_ok=True)
-        raise
-
-
-def _run_default(
-    cmd: Sequence[str | Path],
-    *,
-    cwd: Path | None = None,
-    env: Mapping[str, str] | None = None,
-) -> int:
-    """Fallback subprocess runner when no heartbeat runner is injected."""
-    merged_env = {**os.environ, **env} if env is not None else None
-    return subprocess.run([str(p) for p in cmd], cwd=cwd, env=merged_env).returncode
-
-
-def ensure_binary(
-    root: Path,
-    *,
-    no_build: bool = False,
-    rebuild: bool = False,
-    run_cmd_fn: RunHeartbeatFn | None = None,
-) -> Path:
-    """Ensure `zig-out/bin/dsh-adw` is built, skipping when the stamp matches."""
-    binary = root / "zig-out/bin/dsh-adw"
-    if no_build:
-        if not (binary.is_file() and os.access(binary, os.X_OK)):
-            raise FileNotFoundError(
-                f"--no-build requested, but binary is missing: {binary}"
-            )
-        return binary
-
-    inputs_digest = compute_build_inputs_digest(root)
-    if not rebuild and binary.is_file() and os.access(binary, os.X_OK):
-        stamp = read_stamp(root)
-        if stamp is not None and stamp["inputs"] == inputs_digest:
-            if _hash_file(binary) == stamp["binary"]:
-                print(
-                    "app::demo: build up to date (stamp matched), skipping zig build",
-                    flush=True,
-                )
-                return binary
-
-    if shutil.which("zig") is None:
-        raise FileNotFoundError("zig is required to build dsh-adw")
-
-    runner = run_cmd_fn or _run_default
-    print("app::demo: building dsh-adw (Debug)...", flush=True)
-    rc = runner(["zig", "build"], cwd=root, env=host_zig_env(root))
-    if rc != 0:
-        raise RuntimeError(f"zig build failed with exit code {rc}")
-    if not (binary.is_file() and os.access(binary, os.X_OK)):
-        raise RuntimeError(f"zig build did not produce {binary}")
-    write_stamp(root, inputs_digest, _hash_file(binary))
-    return binary
-
-
-def ensure_runtime(
-    root: Path,
-    *,
-    cache: Path | None = None,
-    announce_fn: AnnounceFn | None = None,
-    run_cmd_fn: RunHeartbeatFn | None = None,
-) -> Path:
-    """Return a verified built-in dsh runtime directory, preparing it if missing."""
-    node, dsh = runtime_versions(root)
-    host_cache = cache if cache is not None else host_cache_dir()
-    runtime = host_cache / "runtime" / f"{node}-{dsh}"
-    if runtime_ready(runtime, dsh):
-        return runtime
-
-    if shutil.which("zig") is None:
-        raise FileNotFoundError("zig is required to prepare the built-in dsh runtime")
-
-    if announce_fn is not None:
-        announce_fn(show_hint=True)
-    else:
-        raw = os.environ.get("DSH_ADW_CN_MIRROR")
-        print(
-            f"app::demo: runtime: DSH_ADW_CN_MIRROR={raw or 'unset'}",
-            flush=True,
-        )
-
-    runtime.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(
-        tempfile.mkdtemp(prefix=f".staging-{node}-{dsh}-", dir=runtime.parent)
-    )
-    env = host_zig_env(root, host_cache)
-    env["XDG_DATA_HOME"] = str(staging)
-    runner = run_cmd_fn or _run_default
-    started = time.monotonic()
-    print(f"app::demo: preparing built-in dsh runtime at {runtime}...", flush=True)
-    try:
-        rc = runner(["zig", "build", "e2e-runtime"], cwd=root, env=env)
-        if rc != 0:
-            raise RuntimeError(f"zig build e2e-runtime failed with exit code {rc}")
-        staged_runtime = staging / "dsh-adw" / "runtime"
-        if not runtime_ready(staged_runtime, dsh):
-            raise RuntimeError(
-                f"Prepared runtime at {staged_runtime} is incomplete for dsh {dsh}"
-            )
-        if runtime.exists():
-            shutil.rmtree(runtime, ignore_errors=True)
-        staged_runtime.rename(runtime)
-        elapsed = time.monotonic() - started
-        print(
-            f"app::demo: runtime ready at {runtime} ({elapsed:.1f}s)",
-            flush=True,
-        )
-        return runtime
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-
-
 def demo_base_dir(tmp_root: Path | None = None) -> Path:
-    """Return `$TMPDIR/dsh-adw-demo-<UID>`, creating it with mode 0700."""
+    """Return `$TMPDIR/dsh-adw-demo-<UID>`, rejecting symlinks and wrong owners."""
     root = tmp_root if tmp_root is not None else Path(tempfile.gettempdir())
     base = root / f"dsh-adw-demo-{os.getuid()}"
-    base.mkdir(mode=0o700, exist_ok=True)
-    if base.stat().st_uid != os.getuid():
-        raise PermissionError(f"{base} is not owned by uid {os.getuid()}")
-    os.chmod(base, 0o700)
-    return base
+    return ensure_private_dir(base, mode=0o700)
 
 
 def _reclaim_stale_runs(base: Path) -> None:
@@ -413,6 +193,8 @@ class DemoRunDir:
         self.base = base
         lock_path = base / ".lock"
         lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        run_dir: Path | None = None
+        marker_fd: int | None = None
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_EX)
             _reclaim_stale_runs(base)
@@ -433,7 +215,15 @@ class DemoRunDir:
             os.write(marker_fd, (payload + "\n").encode("utf-8"))
             self.path = run_dir
             self._marker_fd = marker_fd
-            return run_dir
+            marker_fd = None
+            run_dir = None
+            return self.path
+        except BaseException:
+            if marker_fd is not None:
+                os.close(marker_fd)
+            if run_dir is not None:
+                shutil.rmtree(run_dir, ignore_errors=True)
+            raise
         finally:
             try:
                 fcntl.flock(lock_fd, fcntl.LOCK_UN)
@@ -607,25 +397,79 @@ def _pid_has_listening_tcp(pid: int) -> bool:
     )
 
 
-def _find_builtin_dsh_pid(run_dir: Path) -> int | None:
-    """Find a built-in `dsh web` node process belonging to this demo `run_dir`."""
-    expected_home = f"DSH_HOME={run_dir / 'data' / 'dsh-adw' / 'dsh-home'}".encode()
-    for entry in Path("/proc").iterdir():
+def _find_builtin_dsh_pids(run_dir: Path, proc_root: Path = Path("/proc")) -> list[int]:
+    """Return all built-in `dsh web` node PIDs belonging to this demo `run_dir`."""
+    expected_home = b"DSH_HOME=" + os.fsencode(
+        run_dir / "data" / "dsh-adw" / "dsh-home"
+    )
+    expected_exe = os.path.realpath(
+        run_dir / "data" / "dsh-adw" / "runtime" / "node" / "bin" / "node"
+    )
+    matches: list[int] = []
+    for entry in proc_root.iterdir():
         if not entry.name.isdigit():
             continue
         try:
-            cmdline = (entry / "cmdline").read_bytes()
+            exe = os.path.realpath(os.readlink(entry / "exe"))
         except OSError:
             continue
-        if b"node" not in cmdline or b"dsh" not in cmdline:
+        if exe != expected_exe:
             continue
         try:
+            cmdline = (entry / "cmdline").read_bytes()
             environ = (entry / "environ").read_bytes().split(b"\0")
         except OSError:
             continue
-        if expected_home in environ:
-            return int(entry.name)
-    return None
+        if b"dsh" not in cmdline or expected_home not in environ:
+            continue
+        matches.append(int(entry.name))
+    return matches
+
+
+def _probe_share_action() -> bool:
+    """Return True when `win.share` is exported on the private session bus."""
+    try:
+        probe = subprocess.run(
+            gdbus_describe_share_cmd(),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5.0,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return False
+    return probe.returncode == 0
+
+
+def _activate_share_action() -> bool:
+    """Call `org.gtk.Actions.Activate` on `win.share` and report success."""
+    try:
+        result = subprocess.run(
+            gdbus_activate_share_cmd(),
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        print(
+            "app::demo: warning: timed out activating win.share.",
+            file=sys.stderr,
+            flush=True,
+        )
+        return False
+    if result.returncode != 0:
+        print(
+            f"app::demo: warning: failed to activate win.share: {result.stderr.strip()}",
+            file=sys.stderr,
+            flush=True,
+        )
+        return False
+    print(
+        "app::demo: opened Share via QR Code dialog (Sharing switch left off).",
+        flush=True,
+    )
+    return True
 
 
 def _wait_and_activate_share(
@@ -641,18 +485,12 @@ def _wait_and_activate_share(
     listener_ready = False
     while time.monotonic() < deadline and proc.poll() is None:
         if not action_ready:
-            probe = subprocess.run(
-                gdbus_describe_share_cmd(),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-            )
-            action_ready = probe.returncode == 0
-        if action_ready and not listener_ready:
-            node_pid = _find_builtin_dsh_pid(run_dir)
-            if node_pid is not None and _pid_has_listening_tcp(node_pid):
-                listener_ready = True
-                break
+            action_ready = _probe_share_action()
+        if action_ready and any(
+            _pid_has_listening_tcp(pid) for pid in _find_builtin_dsh_pids(run_dir)
+        ):
+            listener_ready = True
+            break
         time.sleep(0.2)
 
     if proc.poll() is not None:
@@ -669,35 +507,18 @@ def _wait_and_activate_share(
     time.sleep(settle_seconds)
     if proc.poll() is not None:
         return False
-
-    result = subprocess.run(
-        gdbus_activate_share_cmd(),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        print(
-            f"app::demo: warning: failed to activate win.share: {result.stderr.strip()}",
-            file=sys.stderr,
-            flush=True,
-        )
-        return False
-    print(
-        "app::demo: opened Share via QR Code dialog (Sharing switch left off).",
-        flush=True,
-    )
-    return True
+    return _activate_share_action()
 
 
 def _session_main(argv: list[str]) -> int:
-    """Run `dsh-adw` inside the private D-Bus session and trigger optional post-action."""
+    """Internal `dbus-run-session` trampoline: launch `dsh-adw` and optional action."""
     if len(argv) < 3:
         print("app::demo: invalid internal session invocation", file=sys.stderr)
         return 2
     binary, run_dir_str, post_action = argv[0], argv[1], argv[2]
     run_dir = Path(run_dir_str)
-    proc = subprocess.Popen([binary])
+    app_env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    proc = subprocess.Popen([binary], env=app_env)
 
     def _forward_signal(signum: int, _frame: object) -> None:
         """Forward termination signals to the `dsh-adw` child process."""
@@ -715,23 +536,33 @@ def _session_main(argv: list[str]) -> int:
         )
         thread.start()
 
-    return proc.wait()
+    rc = proc.wait()
+    return 128 + (-rc) if rc < 0 else rc
 
 
-def _wait_process_group_exit(
-    proc: subprocess.Popen[bytes],
-    pgid: int,
-    timeout: float,
-) -> bool:
-    """Poll until `proc` is reaped and no process remains in `pgid`."""
+def _live_pgid_members(pgid: int, proc_root: Path = Path("/proc")) -> list[int]:
+    """Return PIDs in process group `pgid` that are not zombies."""
+    members: list[int] = []
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            stat_text = (entry / "stat").read_text(encoding="utf-8")
+            fields = stat_text.rsplit(")", 1)[1].split()
+            state = fields[0]
+            entry_pgid = int(fields[2])
+        except OSError, IndexError, ValueError:
+            continue
+        if entry_pgid == pgid and state != "Z":
+            members.append(int(entry.name))
+    return members
+
+
+def _wait_pgid_drained(pgid: int, timeout: float) -> bool:
+    """Wait until no non-zombie process remains in process group `pgid`."""
     deadline = time.monotonic() + timeout
     while True:
-        proc.poll()
-        try:
-            os.killpg(pgid, 0)
-        except ProcessLookupError:
-            return True
-        except PermissionError:
+        if not _live_pgid_members(pgid):
             return True
         if time.monotonic() >= deadline:
             return False
@@ -744,26 +575,68 @@ def _terminate_process_group(
     term_timeout: float = 5.0,
     kill_timeout: float = 2.0,
 ) -> None:
-    """Terminate all members of a process group started with `start_new_session=True`.
+    """Terminate all live members in `proc`'s group and reap `proc`.
 
-    The group leader (`dbus-run-session`) can exit before grandchildren such as
-    `node` (`dsh web`) finish shutting down, so we keep signalling and polling
-    the group ID even after `proc.poll()` is non-None.
+    Caller must keep `proc` unreaped (e.g. via `os.waitid(..., WNOWAIT)`) until
+    this function runs so the kernel cannot reuse `proc.pid` as another PGID.
     """
     pgid = proc.pid
-    try:
-        os.killpg(pgid, signal.SIGTERM)
-    except ProcessLookupError, PermissionError:
-        proc.poll()
-        return
-    if _wait_process_group_exit(proc, pgid, term_timeout):
-        return
-    try:
-        os.killpg(pgid, signal.SIGKILL)
-    except ProcessLookupError, PermissionError:
-        proc.poll()
-        return
-    _wait_process_group_exit(proc, pgid, kill_timeout)
+    if _live_pgid_members(pgid):
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError, PermissionError:
+            pass
+        if not _wait_pgid_drained(pgid, term_timeout):
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except ProcessLookupError, PermissionError:
+                pass
+            _wait_pgid_drained(pgid, kill_timeout)
+    if proc.poll() is None:
+        try:
+            proc.wait(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _wait_leader_exited(
+    proc: subprocess.Popen[bytes],
+    received_signal: list[int],
+    *,
+    term_timeout: float = 5.0,
+) -> int:
+    """Wait for `proc` to exit without reaping it so `pgid` stays pinned."""
+    deadline: float | None = None
+    pgid = proc.pid
+    while True:
+        if received_signal and deadline is None:
+            deadline = time.monotonic() + term_timeout
+        try:
+            info = os.waitid(
+                os.P_PID,
+                proc.pid,
+                os.WEXITED | os.WNOWAIT | os.WNOHANG,
+            )
+        except ChildProcessError:
+            break
+        if info is not None:
+            break
+        if deadline is not None and time.monotonic() >= deadline:
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except ProcessLookupError, PermissionError:
+                pass
+            deadline = None
+        time.sleep(0.05)
+
+    _terminate_process_group(proc, term_timeout=term_timeout)
+    rc = proc.wait()
+    if received_signal:
+        return 128 + received_signal[0]
+    return 128 + (-rc) if rc < 0 else rc
+
+
+_TERM_TIMEOUT_SECONDS = 5.0
 
 
 def _launch_demo(
@@ -793,23 +666,31 @@ def _launch_demo(
         env=inner_env,
         start_new_session=True,
     )
+    pgid = proc.pid
+    received_signal: list[int] = []
 
     def _on_signal(signum: int, _frame: object) -> None:
-        """Forward signals to the private session process group."""
-        if proc.poll() is None:
-            try:
-                os.killpg(os.getpgid(proc.pid), signum)
-            except OSError:
-                pass
+        """Forward signals to `pgid`; escalate to SIGKILL on a repeated signal."""
+        if not received_signal:
+            received_signal.append(signum)
+            sig = signum
+        else:
+            sig = signal.SIGKILL
+        try:
+            os.killpg(pgid, sig)
+        except ProcessLookupError, PermissionError:
+            pass
 
     prev_sigint = signal.signal(signal.SIGINT, _on_signal)
     prev_sigterm = signal.signal(signal.SIGTERM, _on_signal)
     try:
-        return proc.wait()
+        return _wait_leader_exited(
+            proc, received_signal, term_timeout=_TERM_TIMEOUT_SECONDS
+        )
     finally:
         signal.signal(signal.SIGINT, prev_sigint)
         signal.signal(signal.SIGTERM, prev_sigterm)
-        _terminate_process_group(proc)
+        _terminate_process_group(proc, term_timeout=_TERM_TIMEOUT_SECONDS)
 
 
 def _check_host_tools(scenario: Scenario) -> None:
@@ -878,6 +759,7 @@ def handler(
     run_with_heartbeat: RunHeartbeatFn | None = None,
 ) -> int:
     """Parse arguments for `just app::demo` and run the selected isolated scenario."""
+    # Internal trampoline spawned by `_launch_demo()` inside `dbus-run-session`.
     if argv and argv[0] == "--_session":
         return _session_main(argv[1:])
 
@@ -896,25 +778,36 @@ def handler(
         return 2
 
     root = repo_root()
+
+    def _raise_sigterm(_signum: int, _frame: object) -> None:
+        """Convert SIGTERM during setup into KeyboardInterrupt so finally blocks run."""
+        raise KeyboardInterrupt
+
+    prev_sigterm = signal.signal(signal.SIGTERM, _raise_sigterm)
     try:
-        host_socket = resolve_host_wayland_socket()
-        _check_host_tools(scenario)
-        binary = ensure_binary(
-            root,
-            no_build=args.no_build,
-            rebuild=args.rebuild,
-            run_cmd_fn=run_with_heartbeat,
-        )
-        runtime_path: Path | None = None
-        if scenario.needs_runtime:
-            runtime_path = ensure_runtime(
+        try:
+            host_socket = resolve_host_wayland_socket()
+            _check_host_tools(scenario)
+            binary = ensure_binary(
                 root,
-                announce_fn=announce_runtime_sources,
+                no_build=args.no_build,
+                rebuild=args.rebuild,
                 run_cmd_fn=run_with_heartbeat,
             )
-    except (FileNotFoundError, RuntimeError, ValueError, PermissionError) as exc:
-        print(f"app::demo: {exc}", file=sys.stderr)
-        return 1
+            runtime_path: Path | None = None
+            if scenario.needs_runtime:
+                runtime_path = ensure_runtime(
+                    root,
+                    announce_fn=announce_runtime_sources,
+                    run_cmd_fn=run_with_heartbeat,
+                )
+        except KeyboardInterrupt:
+            return 143
+        except (FileNotFoundError, RuntimeError, ValueError, PermissionError) as exc:
+            print(f"app::demo: {exc}", file=sys.stderr)
+            return 1
+    finally:
+        signal.signal(signal.SIGTERM, prev_sigterm)
 
     with DemoRunDir(scenario.name) as run_dir:
         wayland_name = link_wayland_socket(run_dir, host_socket)
