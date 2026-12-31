@@ -592,27 +592,27 @@ msgstr "Install dsh to use this option."
 msgid "Attach to the dsh web that uses ~/.dsh"
 msgstr "Attach to the dsh web that uses ~/.dsh"
 
-#: src/ui/window/connect_content/connect_content.zig:600
+#: src/ui/window/connect_content/connect_content.zig:603
 msgid "Locating the Node.js release…"
 msgstr "Locating the Node.js release…"
 
-#: src/ui/window/connect_content/connect_content.zig:601
+#: src/ui/window/connect_content/connect_content.zig:604
 msgid "Downloading Node.js…"
 msgstr "Downloading Node.js…"
 
-#: src/ui/window/connect_content/connect_content.zig:602
+#: src/ui/window/connect_content/connect_content.zig:605
 msgid "Unpacking Node.js…"
 msgstr "Unpacking Node.js…"
 
-#: src/ui/window/connect_content/connect_content.zig:603
+#: src/ui/window/connect_content/connect_content.zig:606
 msgid "Installing dsh…"
 msgstr "Installing dsh…"
 
-#: src/ui/window/connect_content/connect_content.zig:604
+#: src/ui/window/connect_content/connect_content.zig:607
 msgid "Finishing the installation…"
 msgstr "Finishing the installation…"
 
-#: src/ui/window/connect_content/connect_content.zig:614
+#: src/ui/window/connect_content/connect_content.zig:617
 msgid "Preparing the built-in dsh web…"
 msgstr "Preparing the built-in dsh web…"
 

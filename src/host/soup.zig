@@ -62,6 +62,9 @@ extern fn g_cancellable_release_fd(cancel: *anyopaque) void;
 /// A null token is never cancelled.
 extern fn g_cancellable_is_cancelled(cancel: ?*anyopaque) c_int;
 
+/// Receives decoded byte counts while a response body is read.
+pub const BytesCallback = *const fn (?*anyopaque, u64, ?u64) void;
+
 /// Limits apply to the entire GET and its decoded response body.
 pub const Options = struct {
     /// Deadline including connection establishment and body reads.
@@ -78,6 +81,10 @@ pub const Options = struct {
     cancel: ?*anyopaque = null,
     /// Loopback requests must never go through a configured proxy.
     direct: bool = false,
+    /// Called after each decoded chunk with bytes read so far and Content-Length when known.
+    on_bytes: ?BytesCallback = null,
+    /// Opaque context passed to `on_bytes`.
+    bytes_context: ?*anyopaque = null,
 };
 
 /// Owned response, including the first cookie header when present.
@@ -161,9 +168,15 @@ fn transfer(allocator: std.mem.Allocator, url: [:0]const u8, options: Options, c
         return error.NetworkFailed;
     };
     defer g_object_unref(stream);
+    const response_headers = soup_message_get_response_headers(message);
+    const total: ?u64 = if (soup_message_headers_get_one(response_headers, "Content-Length")) |value|
+        std.fmt.parseInt(u64, std.mem.trim(u8, std.mem.span(value), " \t"), 10) catch null
+    else
+        null;
     var body: std.ArrayList(u8) = .empty;
     defer body.deinit(allocator);
     var buf: [16384]u8 = undefined;
+    var received: u64 = 0;
     while (true) {
         const count = g_input_stream_read(stream, &buf, buf.len, cancel, null);
         if (count < 0) return error.NetworkFailed;
@@ -171,8 +184,10 @@ fn transfer(allocator: std.mem.Allocator, url: [:0]const u8, options: Options, c
         const chunk = buf[0..@intCast(count)];
         if (chunk.len > options.max_bytes - body.items.len) return error.TooLarge;
         try body.appendSlice(allocator, chunk);
+        received += chunk.len;
+        if (options.on_bytes) |on_bytes| on_bytes(options.bytes_context, received, total);
     }
-    const header = soup_message_headers_get_one(soup_message_get_response_headers(message), "Set-Cookie");
+    const header = soup_message_headers_get_one(response_headers, "Set-Cookie");
     const cookie = if (header) |h| try allocator.dupeSentinel(u8, std.mem.span(h), 0) else null;
     errdefer if (cookie) |h| allocator.free(h);
     return .{ .status = soup_message_get_status(message), .body = try body.toOwnedSlice(allocator), .set_cookie = cookie };

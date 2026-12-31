@@ -590,7 +590,10 @@ pub const ConnectContent = extern struct {
         gtk.ProgressBar.setText(bar, stageText(progress.stage));
         gtk.ProgressBar.setShowText(bar, 1);
         if (progress.fraction) |fraction| {
+            self.cancelPulse();
             gtk.ProgressBar.setFraction(bar, fraction);
+        } else if (private(self).pulse == 0) {
+            private(self).pulse = glib.timeoutAdd(pulse_interval, &onPulse, self);
         }
     }
 
@@ -615,14 +618,19 @@ pub const ConnectContent = extern struct {
         data.pulse = glib.timeoutAdd(pulse_interval, &onPulse, self);
     }
 
-    /// Stops the progress animation and hides the bar.
-    fn stopPulse(self: *Self) void {
+    /// Stops the pulse timer without changing the bar's visibility.
+    fn cancelPulse(self: *Self) void {
         const data = private(self);
         if (data.pulse != 0) {
             _ = glib.Source.remove(data.pulse);
             data.pulse = 0;
         }
-        if (data.builtin_progress) |bar| gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, bar), 0);
+    }
+
+    /// Stops the progress animation and hides the bar.
+    fn stopPulse(self: *Self) void {
+        self.cancelPulse();
+        if (private(self).builtin_progress) |bar| gtk.Widget.setVisible(gobject.ext.as(gtk.Widget, bar), 0);
     }
 
     /// Advances the progress animation.

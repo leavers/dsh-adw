@@ -21,6 +21,14 @@ const complete_marker = ".complete";
 /// Runtime that the Flatpak image ships, read-only and already installed.
 const packaged_runtime = "/app/lib/dsh-adw/runtime";
 
+/// Node.js release bases; DSH_ADW_CN_MIRROR=1 switches the official one to npmmirror.
+const node_official_url = "https://nodejs.org/dist";
+const node_mirror_url = "https://cdn.npmmirror.com/binaries/node";
+/// npm registry for `@deepseek-ai/dsh`, always official even with DSH_ADW_CN_MIRROR.
+const npm_registry_url = "https://registry.npmjs.org/";
+/// Minimum interval between streaming download progress reports.
+const report_interval_us: i64 = 500_000;
+
 /// Progress reported while preparing the runtime.
 pub const Progress = struct {
     /// Stages in the order they run.
@@ -36,10 +44,35 @@ pub const Progress = struct {
         /// Finalizing installation and writing the completion marker.
         finish,
     };
+    /// Maximum URL length kept in a value snapshot.
+    const url_capacity = 256;
+
     /// Current installation stage.
     stage: Stage,
     /// Fraction of the current stage, or null while it cannot be measured.
-    fraction: ?f64,
+    fraction: ?f64 = null,
+    /// Bytes received in the download stage, when known.
+    downloaded: ?u64 = null,
+    /// Expected bytes in the download stage, when the server supplied it.
+    total: ?u64 = null,
+    /// Time spent in the current stage on the monotonic clock.
+    elapsed_ms: u64 = 0,
+    /// Length of the current URL in `url_buf`.
+    url_len: usize = 0,
+    /// Embedded URL buffer so value copies delivered asynchronously stay valid.
+    url_buf: [url_capacity]u8 = @splat(0),
+
+    /// Copies `url` into the snapshot buffer, truncating it to the capacity.
+    pub fn setUrl(self: *Progress, value: []const u8) void {
+        const len = @min(value.len, url_capacity);
+        @memcpy(self.url_buf[0..len], value[0..len]);
+        self.url_len = len;
+    }
+
+    /// Returns the current URL slice.
+    pub fn url(self: *const Progress) []const u8 {
+        return self.url_buf[0..self.url_len];
+    }
 };
 
 /// Callback for progress and log lines; runs on the worker thread.
@@ -74,6 +107,95 @@ pub const Runtime = struct {
         allocator.free(self.home);
     }
 };
+
+/// Returns the Node.js release base URL for the given mirror setting.
+fn nodeBaseUrl(cn_mirror: bool) []const u8 {
+    return if (cn_mirror) node_mirror_url else node_official_url;
+}
+
+/// Returns whether DSH_ADW_CN_MIRROR opts into the mainland China mirror.
+fn cnMirrorEnabled() bool {
+    const raw = glib.getenv("DSH_ADW_CN_MIRROR") orelse return false;
+    return std.mem.eql(u8, std.mem.span(raw), "1");
+}
+
+/// Converts received and total bytes to a fraction clamped to [0, 1].
+fn downloadFraction(received: u64, total: ?u64) ?f64 {
+    const whole = total orelse return null;
+    if (whole == 0) return 0.0;
+    const ratio = @as(f64, @floatFromInt(received)) / @as(f64, @floatFromInt(whole));
+    return @min(ratio, 1.0);
+}
+
+/// Returns monotonic elapsed milliseconds, clamped at zero.
+fn elapsedMs(started_us: i64, now_us: i64) u64 {
+    if (now_us <= started_us) return 0;
+    return @intCast(@divTrunc(now_us - started_us, 1000));
+}
+
+/// Builds and sends progress snapshots while tracking per-stage time and URL.
+const Tracker = struct {
+    /// Destination for emitted snapshots.
+    reporter: Reporter,
+    /// Current stage.
+    stage: Progress.Stage = .resolve,
+    /// Monotonic start of the current stage in microseconds.
+    started_us: i64 = 0,
+    /// Monotonic time of the last streaming report, when any.
+    last_report_us: ?i64 = null,
+    /// Borrowed URL of the current stage; copied into each snapshot.
+    url: []const u8 = "",
+    /// Bytes received in the download stage, when known.
+    downloaded: ?u64 = null,
+    /// Expected bytes in the download stage, when known.
+    total: ?u64 = null,
+    /// Current fraction, or null while unmeasured.
+    fraction: ?f64 = null,
+
+    /// Starts a stage and immediately reports what it is doing.
+    fn begin(self: *Tracker, stage: Progress.Stage, url: []const u8) void {
+        self.stage = stage;
+        self.started_us = glib.getMonotonicTime();
+        self.last_report_us = null;
+        self.url = url;
+        self.downloaded = null;
+        self.total = null;
+        self.fraction = null;
+        self.emit();
+    }
+
+    /// Reports a finished stage at fraction 1.0 with its elapsed time.
+    fn complete(self: *Tracker) void {
+        self.fraction = 1.0;
+        self.emit();
+    }
+
+    /// Sends a value snapshot with the URL embedded.
+    fn emit(self: *const Tracker) void {
+        var progress: Progress = .{
+            .stage = self.stage,
+            .fraction = self.fraction,
+            .downloaded = self.downloaded,
+            .total = self.total,
+            .elapsed_ms = elapsedMs(self.started_us, glib.getMonotonicTime()),
+        };
+        progress.setUrl(self.url);
+        self.reporter.send(progress);
+    }
+};
+
+/// Throttles streaming download callbacks into reporter updates.
+fn onDownloadBytes(context: ?*anyopaque, received: u64, total: ?u64) void {
+    const tracker: *Tracker = @ptrCast(@alignCast(context orelse return));
+    tracker.downloaded = received;
+    tracker.total = total;
+    const now = glib.getMonotonicTime();
+    const due = if (tracker.last_report_us) |last| now - last >= report_interval_us else true;
+    if (!due) return;
+    tracker.last_report_us = now;
+    tracker.fraction = downloadFraction(received, total);
+    tracker.emit();
+}
 
 /// A private `dsh web` process owned by this application.
 pub const Server = struct {
@@ -155,25 +277,34 @@ pub fn install(allocator: std.mem.Allocator, reporter: Reporter) !void {
     if (glib.fileTest(node_dir, .{ .is_symlink = true }) != 0) return error.InvalidPath;
     if (glib.mkdirWithParents(node_dir, 0o700) != 0) return error.DirectoryCreateFailed;
 
-    reporter.send(.{ .stage = .resolve, .fraction = null });
+    var tracker = Tracker{ .reporter = reporter };
+    const base_url = nodeBaseUrl(cnMirrorEnabled());
     const archive = try archiveName(allocator);
     defer allocator.free(archive);
-    const expected = try fetchChecksum(allocator, archive, reporter.cancel);
+    const checksums_url = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}/SHASUMS256.txt", .{ base_url, node_version }, 0);
+    defer allocator.free(checksums_url);
+    tracker.begin(.resolve, checksums_url);
+    const expected = try fetchChecksum(allocator, checksums_url, archive, reporter.cancel);
     defer allocator.free(expected);
+    tracker.complete();
 
-    reporter.send(.{ .stage = .download, .fraction = null });
     const tarball = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ runtime_dir, archive }, 0);
     defer allocator.free(tarball);
     defer _ = glib.unlink(tarball);
-    try download(allocator, tarball, expected, reporter.cancel);
+    const archive_url = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}/{s}", .{ base_url, node_version, archive }, 0);
+    defer allocator.free(archive_url);
+    tracker.begin(.download, archive_url);
+    try download(allocator, archive_url, tarball, expected, reporter.cancel, &tracker);
+    tracker.complete();
 
-    reporter.send(.{ .stage = .extract, .fraction = null });
+    tracker.begin(.extract, archive_url);
     const token = reporter.cancel orelse gio.Cancellable.new();
     defer if (reporter.cancel == null) token.unref();
     try installer.extract(tarball, node_dir, parent.handle, token);
     if (token.isCancelled() != 0) return error.Canceled;
+    tracker.complete();
 
-    reporter.send(.{ .stage = .install, .fraction = null });
+    tracker.begin(.install, npm_registry_url);
     try parent.deleteTree(io, "dsh");
     try parent.createDir(io, "dsh", .fromMode(0o700));
     const node = try std.fmt.allocPrintSentinel(allocator, "{s}/bin/node", .{node_dir}, 0);
@@ -182,13 +313,15 @@ pub fn install(allocator: std.mem.Allocator, reporter: Reporter) !void {
         .version = dsh_version,
         .integrity = dsh_integrity,
     }, .{ .node = node, .staging = dsh_dir, .usage_fd = parent.handle, .cancellable = token });
+    tracker.complete();
 
-    reporter.send(.{ .stage = .finish, .fraction = null });
+    tracker.begin(.finish, "");
     const marker = try std.fmt.allocPrintSentinel(allocator, "{s}/{s}", .{ runtime_dir, complete_marker }, 0);
     defer allocator.free(marker);
     if (glib.fileSetContents(marker, dsh_version.ptr, dsh_version.len, null) == 0) {
         return error.WriteFailed;
     }
+    tracker.complete();
 }
 
 /// Returns the Node.js archive name for the host architecture.
@@ -201,10 +334,8 @@ fn archiveName(allocator: std.mem.Allocator) ![:0]u8 {
     return std.fmt.allocPrintSentinel(allocator, "node-{s}-linux-{s}.tar.xz", .{ node_version, arch }, 0);
 }
 
-/// Reads the expected SHA-256 of `archive` from the Node.js checksum list.
-fn fetchChecksum(allocator: std.mem.Allocator, archive: []const u8, cancel: ?*gio.Cancellable) ![:0]u8 {
-    const url = try std.fmt.allocPrintSentinel(allocator, "https://nodejs.org/dist/{s}/SHASUMS256.txt", .{node_version}, 0);
-    defer allocator.free(url);
+/// Reads the expected SHA-256 of `archive` from the Node.js checksum list at `url`.
+fn fetchChecksum(allocator: std.mem.Allocator, url: [:0]const u8, archive: []const u8, cancel: ?*gio.Cancellable) ![:0]u8 {
     const response = try soup.get(allocator, url, .{ .cancel = cancel, .timeout_ms = 60_000, .max_bytes = 1024 * 1024 });
     defer response.deinit(allocator);
     if (response.status != 200) return error.NetworkFailed;
@@ -222,6 +353,36 @@ fn findChecksum(text: []const u8, name: []const u8) ?[]const u8 {
         return if (digest.len == 64) digest else null;
     }
     return null;
+}
+
+test "Progress copies URLs into value snapshots" {
+    const source = "https://cdn.npmmirror.com/binaries/node/v26.13.1/node-v26.13.1-linux-x64.tar.xz";
+    var progress: Progress = .{ .stage = .download };
+    progress.setUrl(source);
+    const copy = progress;
+    try std.testing.expectEqualStrings(source, copy.url());
+
+    const long: [Progress.url_capacity + 16]u8 = @splat('a');
+    progress.setUrl(&long);
+    try std.testing.expectEqual(@as(usize, Progress.url_capacity), progress.url().len);
+    try std.testing.expectEqualStrings(long[0..Progress.url_capacity], progress.url());
+}
+
+test "nodeBaseUrl selects the npmmirror mirror only when enabled" {
+    try std.testing.expectEqualStrings("https://nodejs.org/dist", nodeBaseUrl(false));
+    try std.testing.expectEqualStrings("https://cdn.npmmirror.com/binaries/node", nodeBaseUrl(true));
+}
+
+test "downloadFraction maps received bytes to a clamped fraction" {
+    try std.testing.expectEqual(@as(?f64, null), downloadFraction(1, null));
+    try std.testing.expectEqual(@as(?f64, 0.0), downloadFraction(0, 128));
+    try std.testing.expectEqual(@as(?f64, 0.5), downloadFraction(64, 128));
+    try std.testing.expectEqual(@as(?f64, 1.0), downloadFraction(200, 128));
+}
+
+test "elapsedMs clamps a backwards clock to zero" {
+    try std.testing.expectEqual(@as(u64, 0), elapsedMs(1000, 900));
+    try std.testing.expectEqual(@as(u64, 1), elapsedMs(1000, 2000));
 }
 
 test "findChecksum matches the exact file name" {
@@ -256,11 +417,15 @@ test "first install locks its runtime and excludes another installer" {
     try std.testing.expectError(error.Busy, lockRuntime(io, path));
 }
 
-/// Downloads a Node.js archive and verifies its SHA-256 before writing it.
-fn download(allocator: std.mem.Allocator, path: [:0]const u8, expected: []const u8, cancel: ?*gio.Cancellable) !void {
-    const url = try std.fmt.allocPrintSentinel(allocator, "https://nodejs.org/dist/{s}/{s}", .{ node_version, std.fs.path.basename(path) }, 0);
-    defer allocator.free(url);
-    const response = try soup.get(allocator, url, .{ .cancel = cancel, .timeout_ms = 900_000, .max_bytes = 128 * 1024 * 1024 });
+/// Downloads a Node.js archive from `url` and verifies its SHA-256 before writing it.
+fn download(allocator: std.mem.Allocator, url: [:0]const u8, path: [:0]const u8, expected: []const u8, cancel: ?*gio.Cancellable, tracker: *Tracker) !void {
+    const response = try soup.get(allocator, url, .{
+        .cancel = cancel,
+        .timeout_ms = 900_000,
+        .max_bytes = 128 * 1024 * 1024,
+        .on_bytes = &onDownloadBytes,
+        .bytes_context = tracker,
+    });
     defer response.deinit(allocator);
     if (response.status != 200) return error.NetworkFailed;
     const body = response.body;
@@ -268,6 +433,9 @@ fn download(allocator: std.mem.Allocator, path: [:0]const u8, expected: []const 
     defer glib.free(digest);
     if (!std.mem.eql(u8, std.mem.span(digest), expected)) return error.ChecksumMismatch;
     if (glib.fileSetContents(path, body.ptr, @intCast(body.len), null) == 0) return error.WriteFailed;
+    const size: u64 = @intCast(body.len);
+    tracker.downloaded = size;
+    tracker.total = size;
 }
 
 /// Returns the first loopback port from `first_port` upward that the OS accepts.
@@ -454,7 +622,24 @@ test "live install" {
 
 /// Prints install progress from the live test below.
 fn printProgress(_: ?*anyopaque, progress: *const Progress) callconv(.c) void {
-    std.debug.print("stage {s} {?d}\n", .{ @tagName(progress.stage), progress.fraction });
+    if (progress.fraction) |fraction| {
+        std.debug.print("stage {s} {d:.1}%", .{ @tagName(progress.stage), fraction * 100.0 });
+    } else {
+        std.debug.print("stage {s} pending", .{@tagName(progress.stage)});
+    }
+    if (progress.downloaded) |downloaded| {
+        if (progress.total) |total| {
+            std.debug.print(" bytes {d}/{d}", .{ downloaded, total });
+        } else {
+            std.debug.print(" bytes {d}", .{downloaded});
+        }
+    }
+    if (progress.url().len != 0) std.debug.print(" url {s}", .{progress.url()});
+    std.debug.print(" elapsed {d:.1}s", .{@as(f64, @floatFromInt(progress.elapsed_ms)) / 1000.0});
+    if (progress.stage == .install and progress.fraction == null) {
+        std.debug.print(" (installing @deepseek-ai/dsh from {s}; DSH_ADW_CN_MIRROR does not affect npm)", .{npm_registry_url});
+    }
+    std.debug.print("\n", .{});
 }
 
 /// Cancel after the worker has entered a silent pipe read or a post-EOF wait.
