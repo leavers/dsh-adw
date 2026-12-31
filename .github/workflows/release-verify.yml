@@ -67,9 +67,9 @@ jobs:
       matrix:
         include:
           - shard: session
-            paths: tests/e2e/session
+            marker: suite_e2e_session
           - shard: ui
-            paths: tests/e2e/tabs tests/e2e/webview tests/e2e/window
+            marker: suite_e2e_ui
     env:
       REBUILD_IMAGE: ${{ needs.e2e-plan.outputs.rebuild }}
     steps:
@@ -119,7 +119,7 @@ jobs:
       - name: Run GNOME Shell E2E shard (${{ matrix.shard }})
         env:
           IMAGE: ${{ steps.image.outputs.name }}
-          PATHS: ${{ matrix.paths }}
+          MARKER: ${{ matrix.marker }}
         run: |
           set -eu
           docker run --rm \
@@ -128,13 +128,11 @@ jobs:
             -v "$RUNNER_TEMP/e2e-cache:/root/.cache/dsh-adw/e2e" \
             -w /work \
             -e DSH_ADW_E2E_CACHE=/root/.cache/dsh-adw/e2e \
-            -e GITHUB_ACTIONS \
-            -e GITHUB_JOB \
-            -e PYTEST_PATHS="$PATHS" \
+            -e PYTEST_MARKER="$MARKER" \
             "$IMAGE" \
             sh -ec '
               /opt/e2e-venv/bin/python -m pytest --e2e-prepare --sandbox direct
-              /opt/e2e-venv/bin/python -m pytest $PYTEST_PATHS --sandbox direct
+              /opt/e2e-venv/bin/python -m pytest tests/e2e -m "$PYTEST_MARKER" --enforce-duration --sandbox direct
             '
 
       - name: Fix ownership of container-written cache and logs
@@ -220,28 +218,23 @@ jobs:
       - name: Run Weston and Flatpak-specific tests
         timeout-minutes: 5
         run: >-
-          uv run --locked pytest
-          tests/ci/test_cli.py
-          tests/ci/test_connect.py
-          tests/ci/test_prefs.py
-          tests/ci/test_tray.py
-          tests/ci/flatpak/test_flatpak.py
-          -n 0 --sandbox direct
+          uv run --locked pytest tests/ci
+          -m "suite_flatpak and not suite_ci_mutter and not domain_background"
+          --enforce-duration -n 0 --sandbox direct
 
       - name: Run Mutter chat and QR share tests inside Flatpak
         timeout-minutes: 5
         run: >-
-          uv run --locked pytest
-          tests/ci/test_chat.py
-          tests/ci/test_qr_share.py
-          -n 0 --sandbox direct
+          uv run --locked pytest tests/ci
+          -m "suite_flatpak and suite_ci_mutter"
+          --enforce-duration -n 0 --sandbox direct
 
       - name: Run Flatpak Background Apps portal test
         timeout-minutes: 3
         run: >-
-          uv run --locked pytest
-          tests/ci/flatpak/test_flatpak_background.py
-          -n 0 --sandbox direct
+          uv run --locked pytest tests/ci
+          -m "suite_flatpak and domain_background"
+          --enforce-duration -n 0 --sandbox direct
 
       - name: Upload Flatpak test diagnostics
         if: failure()
@@ -448,9 +441,10 @@ jobs:
           PYTHONPATH: tests
         run: >-
           /opt/e2e-venv/bin/python -m pytest
-          -c /dev/null --noconftest
-          -p common.ci_guards.plugin
-          tests/ci/package/test_install_script.py -q
+          -c pyproject.toml --noconftest
+          -p common.duration_guard.plugin
+          tests/ci/package/test_install_script.py
+          -m "suite_install_script" --enforce-duration -q
 
       - name: Install ReleaseSafe RPM
         run: dnf -y -q install /tmp/release-artifacts/*.rpm
@@ -471,15 +465,9 @@ jobs:
       - name: Run full CI suite against installed ReleaseSafe binary
         timeout-minutes: 8
         run: >-
-          /opt/e2e-venv/bin/python -m pytest
-          tests/ci/test_cli.py
-          tests/ci/test_connect.py
-          tests/ci/test_prefs.py
-          tests/ci/test_tray.py
-          tests/ci/test_chat.py
-          tests/ci/test_qr_share.py
-          tests/ci/test_user_dsh.py
-          -n 0 --sandbox direct
+          /opt/e2e-venv/bin/python -m pytest tests/ci
+          -m "(suite_ci_weston_cli or suite_ci_weston_prefs or suite_ci_mutter or suite_user_dsh) and not target_flatpak and not domain_background"
+          --enforce-duration -n 0 --sandbox direct
 
       - name: Upload installed ReleaseSafe diagnostics
         if: failure()
@@ -598,3 +586,4 @@ jobs:
         env:
           SMOKE_PREPARED: ${{ github.workspace }}/smoke
           RUNTIME_CACHE: ${{ github.workspace }}/cache/dsh-adw/runtime
+          SMOKE_LOCALES: ${{ matrix.locales }}

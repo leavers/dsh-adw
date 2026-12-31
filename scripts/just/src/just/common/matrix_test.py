@@ -424,7 +424,6 @@ def _run_matrix_pytest_inner(
         "E2E_PREFIX": str(prefix),
         "E2E_STATE": str(state),
         "E2E_LOGS": str(logs),
-        "GITHUB_JOB": "matrix",
         **env_extra,
     }
     proc = subprocess.run(
@@ -436,6 +435,9 @@ def _run_matrix_pytest_inner(
             "tests/common/session.py",
             "test",
             "tests/ci/matrix/test_matrix_compat.py",
+            "-m",
+            "suite_matrix",
+            "--enforce-duration",
             "-k",
             test_name,
             "--compositor",

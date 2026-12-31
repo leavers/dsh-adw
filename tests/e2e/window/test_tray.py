@@ -2,8 +2,17 @@
 
 from subprocess import Popen
 
+import pytest
 from common.desktop import Desktop, Node, call, wait_for
 from jeepney.wrappers import DBusErrorResponse
+
+pytestmark = [
+    pytest.mark.domain_window,
+    pytest.mark.domain_tray,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 BUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
 ITEM = "org.kde.StatusNotifierItem"

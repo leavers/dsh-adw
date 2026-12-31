@@ -212,6 +212,7 @@ jobs:
         env:
           SMOKE_PREPARED: ${{ github.workspace }}/smoke
           RUNTIME_CACHE: ${{ github.workspace }}/cache/dsh-adw/runtime
+          SMOKE_LOCALES: ${{ matrix.locales }}
 
   # One context to require: the matrix names change with smoke-images.jsonl, so
   # requiring those directly would strand a pull request on the first image edit.

@@ -4,9 +4,18 @@ from __future__ import annotations
 
 from time import monotonic
 
+import pytest
 from common.a11y import find_app, find_node, wait_for
 from common.compositors import StartedCompositor
 from jeepney.io.blocking import DBusConnection
+
+pytestmark = [
+    pytest.mark.domain_packaging,
+    pytest.mark.domain_session,
+    pytest.mark.tier_core,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_package,
+]
 
 TITLE = "DeepSeek Harness"
 BUDGET = 30  # seconds for the page to render once the app is running

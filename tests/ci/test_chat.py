@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from common.a11y import wait_for
 from common.desktop import Desktop, launch_app
 from common.marks import compositor, requires
@@ -17,7 +18,15 @@ from .helpers import (
     send_prompt,
 )
 
-pytestmark = [compositor("mutter"), requires("a11y", "input")]
+pytestmark = [
+    compositor("mutter"),
+    requires("a11y", "input"),
+    pytest.mark.domain_chat,
+    pytest.mark.tier_core,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_ci_mutter,
+    pytest.mark.suite_flatpak,
+]
 
 
 def test_builtin_dsh_chat_turns_retry_and_stop(

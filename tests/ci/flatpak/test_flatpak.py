@@ -11,18 +11,20 @@ from common.a11y import wait_for
 from common.desktop import Desktop, launch_app
 from common.dsh_runtime import runtime_versions
 from common.marks import compositor
-from common.target import APP_ID, AppTarget
+from common.target import APP_ID
 
 from ..helpers import ci_env, gsettings, has_text
 
 pytestmark = [
-    pytest.mark.skipif(
-        not AppTarget.current().is_flatpak,
-        reason="Flatpak-specific assertions run only under DSH_ADW_TARGET=flatpak",
-    )
+    pytest.mark.domain_packaging,
+    pytest.mark.domain_connect,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_flatpak,
+    pytest.mark.target_flatpak,
 ]
 
 
+@pytest.mark.tier_core
 def test_flatpak_bundled_runtime_and_pnpm(tmp_path: Path) -> None:
     """The Flatpak image ships pinned Node.js, `@deepseek-ai/dsh`, and `pnpm`."""
     expected_node, expected_dsh = runtime_versions()
@@ -60,6 +62,7 @@ def _has_dsh_dom(desktop: Desktop, root: tuple[str, str]) -> bool:
 
 
 @compositor("weston")
+@pytest.mark.tier_core
 def test_flatpak_builtin_renders_without_external_runtime(
     desktop: Desktop, tmp_path: Path
 ) -> None:
@@ -76,6 +79,7 @@ def test_flatpak_builtin_renders_without_external_runtime(
 
 
 @compositor("weston")
+@pytest.mark.tier_standard
 def test_flatpak_user_dsh_uses_host_dsh_dir(desktop: Desktop, tmp_path: Path) -> None:
     """When `~/.dsh` exists, Flatpak `user-dsh` runs the bundled Node against it."""
     (tmp_path / ".dsh").mkdir()
@@ -95,6 +99,7 @@ def test_flatpak_user_dsh_uses_host_dsh_dir(desktop: Desktop, tmp_path: Path) ->
 
 
 @compositor("weston")
+@pytest.mark.tier_edge
 def test_flatpak_user_dsh_degrades_without_dsh_dir(
     desktop: Desktop, tmp_path: Path
 ) -> None:

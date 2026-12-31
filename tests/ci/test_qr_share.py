@@ -11,6 +11,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from time import sleep
 
+import pytest
 from common.a11y import connect_a11y, find_app, get_a11y, wait_for, walk_tree
 from common.compositors import DISPLAY
 from common.desktop import Desktop, Node, launch_app, press
@@ -29,7 +30,15 @@ from .helpers import (
     open_builtin_workspace,
 )
 
-pytestmark = [compositor("mutter"), requires("a11y", "input", "capture")]
+pytestmark = [
+    compositor("mutter"),
+    requires("a11y", "input", "capture"),
+    pytest.mark.domain_qr_share,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_ci_mutter,
+    pytest.mark.suite_flatpak,
+]
 
 
 def _displayed_share_url(desktop: Desktop, root: Node) -> str:

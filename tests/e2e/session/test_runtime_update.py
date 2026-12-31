@@ -22,6 +22,15 @@ from runtime_fixture import (
     install_package,
 )
 
+pytestmark = [
+    pytest.mark.domain_session,
+    pytest.mark.domain_update,
+    pytest.mark.tier_standard,
+    pytest.mark.tier_edge,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_session,
+]
+
 STABLE = "1.0.0"
 RC = "2.0.0-rc.1"
 

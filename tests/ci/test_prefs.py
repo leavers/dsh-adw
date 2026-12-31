@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from common.a11y import APP_OBJ, wait_for
 from common.desktop import Desktop, launch_app, win_action
 from common.marks import compositor
@@ -16,9 +17,16 @@ from .helpers import (
     start_html_server,
 )
 
-pytestmark = [compositor("weston")]
+pytestmark = [
+    compositor("weston"),
+    pytest.mark.domain_prefs,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_ci_weston_prefs,
+    pytest.mark.suite_flatpak,
+]
 
 
+@pytest.mark.tier_core
 def test_remember_connection_persists_across_restart(
     desktop: Desktop, tmp_path: Path
 ) -> None:
@@ -52,6 +60,7 @@ def test_remember_connection_persists_across_restart(
             )
 
 
+@pytest.mark.tier_standard
 def test_preferences_custom_fonts_and_hide_header_bar(
     desktop: Desktop, tmp_path: Path
 ) -> None:

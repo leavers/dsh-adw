@@ -5,7 +5,16 @@ import re
 import socket
 from subprocess import Popen
 
+import pytest
 from common.desktop import Desktop, Node, call, wait_for
+
+pytestmark = [
+    pytest.mark.domain_session,
+    pytest.mark.domain_qr_share,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_session,
+]
 
 LAN = "192.168.1.20"
 TAILSCALE = "100.65.133.104"

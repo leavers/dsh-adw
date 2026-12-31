@@ -82,12 +82,16 @@ def _script_env(
     return env, prefix
 
 
+@pytest.mark.domain_packaging
+@pytest.mark.tier_core
+@pytest.mark.focus_correctness
+@pytest.mark.suite_install_script
 @pytest.mark.parametrize("layout", ["tree", "xdg"])
 def test_install_uninstall_and_purge(tmp_path: Path, layout: str) -> None:
     """Install from a release archive, run `--version`, uninstall, then purge."""
     raw_dir = os.environ.get("DSH_ADW_ARCHIVE_DIR")
     if not raw_dir:
-        pytest.skip("set DSH_ADW_ARCHIVE_DIR to test scripts/install.sh")
+        pytest.fail("DSH_ADW_ARCHIVE_DIR must be set to test scripts/install.sh")
     web_root, version = _stage_archive_server(Path(raw_dir), tmp_path)
 
     with _serve_directory(web_root) as base_url:

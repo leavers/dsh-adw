@@ -13,6 +13,13 @@ from typing import Any
 
 import pytest
 
+pytestmark = [
+    pytest.mark.domain_matrix,
+    pytest.mark.tier_core,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_unit,
+]
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = ROOT / "scripts" / "ci" / "compat_matrix.py"
 spec = importlib.util.spec_from_file_location("compat_matrix", SCRIPT_PATH)

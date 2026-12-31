@@ -3,6 +3,7 @@
 from subprocess import Popen
 from time import sleep
 
+import pytest
 from common.desktop import (
     BUTTON_RIGHT,
     COMPOSER,
@@ -13,6 +14,13 @@ from common.desktop import (
     wait_for,
     win_action,
 )
+
+pytestmark = [
+    pytest.mark.domain_webview,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 MENU_ITEMS = 6
 UNDO = 0

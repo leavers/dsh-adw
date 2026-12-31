@@ -13,6 +13,14 @@ from common.narration import NarrationCue
 from runtime_fixture import Launch, Runtime
 from test_share import exchange, share_url
 
+pytestmark = [
+    pytest.mark.domain_session,
+    pytest.mark.tier_standard,
+    pytest.mark.tier_edge,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_session,
+]
+
 
 @pytest.fixture
 def runtime(

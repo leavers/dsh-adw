@@ -12,7 +12,7 @@ from typing import override
 
 from common import dsh_runtime
 
-from .base import BaseSandbox, RunOptions, github_env
+from .base import BaseSandbox, RunOptions
 
 
 class BwrapSandbox(BaseSandbox):
@@ -36,7 +36,6 @@ class BwrapSandbox(BaseSandbox):
             "LANGUAGE": "en",
             **dsh_runtime.host_zig_env(self.cache),
             **(options.extra_env or {}),
-            **github_env(),
         }
         ready_runtime = runtime if dsh_runtime.runtime_ready(runtime, dsh) else None
         if ready_runtime is not None:

@@ -2,7 +2,16 @@
 
 from subprocess import Popen
 
+import pytest
 from common.desktop import Desktop, wait_for
+
+pytestmark = [
+    pytest.mark.domain_session,
+    pytest.mark.domain_chat,
+    pytest.mark.tier_core,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_session,
+]
 
 
 def test_pointer_click_opens_the_chat_page(desktop: Desktop, app: Popen[bytes]):

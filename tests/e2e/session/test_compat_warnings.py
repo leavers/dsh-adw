@@ -16,6 +16,14 @@ from common.narration import NarrationCue
 from common.target import AppTarget
 from runtime_fixture import ed25519_keypair, ed25519_sign
 
+pytestmark = [
+    pytest.mark.domain_session,
+    pytest.mark.domain_update,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_session,
+]
+
 BASELINE = "0.2.2-rc.5"
 UNVERIFIED = "0.9.9-alpha.1"
 WARNING = (

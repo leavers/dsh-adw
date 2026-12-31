@@ -6,6 +6,13 @@ from unittest.mock import Mock
 import common.sandbox.podman as podman
 import pytest
 
+pytestmark = [
+    pytest.mark.domain_infra,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_unit,
+]
+
 
 def test_prepare_builds_with_staged_dockerfile(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

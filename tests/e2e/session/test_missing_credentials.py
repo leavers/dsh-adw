@@ -2,6 +2,7 @@
 
 from subprocess import Popen
 
+import pytest
 from common.desktop import (
     COMPOSER,
     Desktop,
@@ -10,6 +11,14 @@ from common.desktop import (
     transcript,
     wait_for,
 )
+
+pytestmark = [
+    pytest.mark.domain_session,
+    pytest.mark.domain_connect,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_session,
+]
 
 
 def test_builtin_dsh_rejects_message_without_credentials(

@@ -216,7 +216,7 @@ jobs:
       - run: sh scripts/ci/ci-setup.sh unit-tests
       - name: Run unit tests
         timeout-minutes: 5
-        run: just test::unit-tests
+        run: just test::unit-tests --enforce-duration
 
   ci-weston:
     name: Weston tests (${{ matrix.name }})
@@ -227,9 +227,9 @@ jobs:
       matrix:
         include:
           - name: cli-connect
-            tests: tests/ci/test_cli.py tests/ci/test_connect.py
+            marker: suite_ci_weston_cli and not target_flatpak
           - name: prefs-tray
-            tests: tests/ci/test_prefs.py tests/ci/test_tray.py tests/ci/test_background.py
+            marker: suite_ci_weston_prefs and not target_flatpak
     env:
       DSH_ADW_E2E_CACHE: ~/.cache/dsh-adw/e2e
     steps:
@@ -311,7 +311,9 @@ jobs:
           echo "E2E_PREFIX=$RUNNER_TEMP/dsh-adw-prefix" >> "$GITHUB_ENV"
       - name: Run Weston CI tests
         timeout-minutes: 2
-        run: just test::ci ${{ matrix.tests }} -n 2 --dist loadfile --sandbox direct
+        run: >-
+          just test::ci -m "${{ matrix.marker }}" --enforce-duration
+          -n 2 --dist loadfile --sandbox direct
 
   ci-mutter:
     name: Mutter chat tests
@@ -382,10 +384,14 @@ jobs:
           echo "E2E_PREFIX=$RUNNER_TEMP/dsh-adw-prefix" >> "$GITHUB_ENV"
       - name: Run Mutter CI tests
         timeout-minutes: 2
-        run: just test::ci tests/ci/test_chat.py tests/ci/test_qr_share.py -n 0 --sandbox direct
+        run: >-
+          just test::ci -m "suite_ci_mutter and not target_flatpak"
+          --enforce-duration -n 0 --sandbox direct
       - name: Recover an interrupted user-installed dsh
         timeout-minutes: 1
-        run: just test::ci tests/ci/test_user_dsh.py -n 0 --sandbox direct
+        run: >-
+          just test::ci -m "suite_user_dsh and not target_flatpak"
+          --enforce-duration -n 0 --sandbox direct
       - name: Upload Mutter CI diagnostics
         if: failure()
         uses: actions/upload-artifact@v7

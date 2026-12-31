@@ -5,13 +5,20 @@ from __future__ import annotations
 import socket
 from pathlib import Path
 
+import pytest
 from common.a11y import wait_for
 from common.desktop import Desktop, launch_app
 from common.marks import compositor
 
 from .helpers import ci_env, dsh_html, has_text, start_html_server
 
-pytestmark = [compositor("weston")]
+pytestmark = [
+    compositor("weston"),
+    pytest.mark.domain_connect,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_ci_weston_cli,
+    pytest.mark.suite_flatpak,
+]
 
 
 def _unused_port() -> int:
@@ -20,6 +27,7 @@ def _unused_port() -> int:
         return int(sock.getsockname()[1])
 
 
+@pytest.mark.tier_core
 def test_manual_url_connect_success(desktop: Desktop, tmp_path: Path) -> None:
     """Entering a valid `dsh web` URL opens the page inside the window."""
     routes = {"/": (200, dsh_html("MANUAL_CONNECTED_OK"))}
@@ -40,6 +48,7 @@ def test_manual_url_connect_success(desktop: Desktop, tmp_path: Path) -> None:
         )
 
 
+@pytest.mark.tier_standard
 def test_manual_url_failure_toasts(desktop: Desktop, tmp_path: Path) -> None:
     """Distinguish foreign servers, missing or rejected tokens, and offline URLs."""
     routes = {

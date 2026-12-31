@@ -2,7 +2,15 @@
 
 from subprocess import Popen
 
+import pytest
 from common.desktop import Desktop, Node, press, wait_for
+
+pytestmark = [
+    pytest.mark.domain_window,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 
 def window_height(desktop: Desktop, root: Node):

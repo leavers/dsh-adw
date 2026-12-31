@@ -10,6 +10,14 @@ import pytest
 from common.app_state import click_button, launch_app_in_state, open_preferences_with
 from common.desktop import Desktop, Node, call, wait_for
 
+pytestmark = [
+    pytest.mark.domain_webview,
+    pytest.mark.domain_prefs,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
+
 PAGE_TITLE = "Permission Test"
 HTML = f"""<!doctype html>
 <html>

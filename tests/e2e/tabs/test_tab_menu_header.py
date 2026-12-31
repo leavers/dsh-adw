@@ -2,7 +2,16 @@
 
 from time import sleep
 
+import pytest
 from common.desktop import Desktop, Node, wait_for
+
+pytestmark = [
+    pytest.mark.domain_tabs,
+    pytest.mark.domain_window,
+    pytest.mark.tier_edge,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 HIDE_HEADER = "Hide the Header Bar"
 NEW_TAB = "New Tab"

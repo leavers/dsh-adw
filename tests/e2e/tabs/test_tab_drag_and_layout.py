@@ -1,5 +1,6 @@
 """Tab drag tear-off, reordering, overflow scroll, and header-bar geometry."""
 
+import pytest
 from common.desktop import Desktop, Node, wait_for, win_action
 from e2e.tab_helpers import (
     F11,
@@ -12,6 +13,14 @@ from e2e.tab_helpers import (
     wheel,
     window_count,
 )
+
+pytestmark = [
+    pytest.mark.domain_tabs,
+    pytest.mark.domain_window,
+    pytest.mark.tier_standard,
+    pytest.mark.focus_correctness,
+    pytest.mark.suite_e2e_ui,
+]
 
 
 def test_dragging_a_tab_out_opens_a_new_window(browser: Node, desktop: Desktop):
