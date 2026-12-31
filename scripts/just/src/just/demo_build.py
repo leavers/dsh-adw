@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Protocol
 
 STAMP_REL = Path(".zig-cache/dsh-adw-demo-build.json")
+BUILD_LOCK_REL = Path(".zig-cache/dsh-adw-demo-build.lock")
 SCHEMAS_REL = Path("zig-out/share/glib-2.0/schemas/gschemas.compiled")
 
 _NODE_VERSION_RE = re.compile(r'^const node_version = "(v[0-9.]+)";', re.MULTILINE)
@@ -92,10 +93,10 @@ def cache_root(env: Mapping[str, str] | None = None) -> Path:
     """Resolve the shared E2E cache root without touching the production cache."""
     source = os.environ if env is None else env
     if override := source.get("DSH_ADW_E2E_CACHE"):
-        root = Path(override).expanduser()
+        root = Path(override).expanduser().resolve()
         root.mkdir(parents=True, exist_ok=True)
         return root
-    root = Path(tempfile.gettempdir()) / f"dsh-adw-e2e-{os.getuid()}"
+    root = Path(tempfile.gettempdir()).resolve() / f"dsh-adw-e2e-{os.getuid()}"
     return ensure_private_dir(root, mode=0o700)
 
 
@@ -169,19 +170,30 @@ def read_stamp(root: Path) -> dict[str, str] | None:
         return None
     if not isinstance(data, dict):
         return None
-    if not isinstance(data.get("inputs"), str) or not isinstance(
-        data.get("binary"), str
+    inputs = data.get("inputs")
+    binary = data.get("binary")
+    schemas = data.get("schemas")
+    if (
+        not isinstance(inputs, str)
+        or not isinstance(binary, str)
+        or not isinstance(schemas, str)
     ):
         return None
-    return {"inputs": data["inputs"], "binary": data["binary"]}
+    return {"inputs": inputs, "binary": binary, "schemas": schemas}
 
 
-def write_stamp(root: Path, inputs_digest: str, binary_digest: str) -> None:
+def write_stamp(
+    root: Path, inputs_digest: str, binary_digest: str, schemas_digest: str
+) -> None:
     """Atomically write the demo build stamp file."""
     path = root / STAMP_REL
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(
-        {"inputs": inputs_digest, "binary": binary_digest},
+        {
+            "inputs": inputs_digest,
+            "binary": binary_digest,
+            "schemas": schemas_digest,
+        },
         indent=2,
         sort_keys=True,
     )
@@ -208,33 +220,34 @@ def _run_default(
     return subprocess.run([str(p) for p in cmd], cwd=cwd, env=merged_env).returncode
 
 
-def ensure_binary(
+def _stamp_matches(root: Path, binary: Path, schemas: Path, inputs_digest: str) -> bool:
+    """Return True when the saved stamp matches current inputs, binary, and schema."""
+    if not (binary.is_file() and os.access(binary, os.X_OK) and schemas.is_file()):
+        return False
+    stamp = read_stamp(root)
+    if stamp is None or stamp["inputs"] != inputs_digest:
+        return False
+    return (
+        hash_file(binary) == stamp["binary"] and hash_file(schemas) == stamp["schemas"]
+    )
+
+
+def _build_binary_locked(
     root: Path,
     *,
-    no_build: bool = False,
-    rebuild: bool = False,
-    run_cmd_fn: RunHeartbeatFn | None = None,
+    rebuild: bool,
+    run_cmd_fn: RunHeartbeatFn | None,
 ) -> Path:
-    """Ensure `zig-out/bin/dsh-adw` is built, skipping when the stamp matches."""
+    """Check the stamp under the build lock and run `zig build` if stale."""
     binary = root / "zig-out/bin/dsh-adw"
-    if no_build:
-        if not (binary.is_file() and os.access(binary, os.X_OK)):
-            raise FileNotFoundError(
-                f"--no-build requested, but binary is missing: {binary}"
-            )
-        return binary
-
+    schemas = root / SCHEMAS_REL
     inputs_digest = compute_build_inputs_digest(root)
-    schemas_ok = (root / SCHEMAS_REL).is_file()
-    if not rebuild and schemas_ok and binary.is_file() and os.access(binary, os.X_OK):
-        stamp = read_stamp(root)
-        if stamp is not None and stamp["inputs"] == inputs_digest:
-            if hash_file(binary) == stamp["binary"]:
-                print(
-                    "app::demo: build up to date (stamp matched), skipping zig build",
-                    flush=True,
-                )
-                return binary
+    if not rebuild and _stamp_matches(root, binary, schemas, inputs_digest):
+        print(
+            "app::demo: build up to date (stamp matched), skipping zig build",
+            flush=True,
+        )
+        return binary
 
     if shutil.which("zig") is None:
         raise FileNotFoundError("zig is required to build dsh-adw")
@@ -246,8 +259,44 @@ def ensure_binary(
         raise RuntimeError(f"zig build failed with exit code {rc}")
     if not (binary.is_file() and os.access(binary, os.X_OK)):
         raise RuntimeError(f"zig build did not produce {binary}")
-    write_stamp(root, inputs_digest, hash_file(binary))
+    if not schemas.is_file():
+        raise RuntimeError(f"zig build did not produce {schemas}")
+    write_stamp(root, inputs_digest, hash_file(binary), hash_file(schemas))
     return binary
+
+
+def ensure_binary(
+    root: Path,
+    *,
+    no_build: bool = False,
+    rebuild: bool = False,
+    run_cmd_fn: RunHeartbeatFn | None = None,
+) -> Path:
+    """Ensure `zig-out/bin/dsh-adw` is built, skipping when the stamp matches."""
+    binary = root / "zig-out/bin/dsh-adw"
+    schemas = root / SCHEMAS_REL
+    if no_build:
+        if not (binary.is_file() and os.access(binary, os.X_OK)):
+            raise FileNotFoundError(
+                f"--no-build requested, but binary is missing: {binary}"
+            )
+        if not schemas.is_file():
+            raise FileNotFoundError(
+                f"--no-build requested, but compiled schema is missing: {schemas}"
+            )
+        return binary
+
+    lock_path = root / BUILD_LOCK_REL
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        return _build_binary_locked(root, rebuild=rebuild, run_cmd_fn=run_cmd_fn)
+    finally:
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        finally:
+            os.close(lock_fd)
 
 
 def _announce_runtime_sources(announce_fn: AnnounceFn | None) -> None:

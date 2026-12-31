@@ -76,6 +76,30 @@ def _process_exited_or_zombie(pid: int) -> bool:
     return stat_text.rsplit(")", 1)[1].split()[0] == "Z"
 
 
+def _run_while_lock_held(lock_path: Path, prepare_fn, action_fn):
+    """Run `action_fn` in a worker thread while holding `lock_path` until ready."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    fcntl.flock(lock_fd, fcntl.LOCK_EX)
+    result: list[object] = []
+    err: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            result.append(action_fn())
+        except BaseException as exc:
+            err.append(exc)
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    time.sleep(0.1)
+    prepare_fn()
+    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+    os.close(lock_fd)
+    thread.join(timeout=5)
+    return result, err
+
+
 class DemoScenarioTests(unittest.TestCase):
     def test_scenarios_match_spec(self) -> None:
         self.assertEqual(
@@ -113,10 +137,16 @@ class DemoScenarioTests(unittest.TestCase):
         self.assertIn("--list", err.getvalue())
 
     def test_no_build_and_rebuild_are_mutually_exclusive(self) -> None:
-        err = io.StringIO()
-        with redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
-            demo.handler(["default", "--no-build", "--rebuild"])
-        self.assertEqual(ctx.exception.code, 2)
+        for args in (
+            ["default", "--no-build", "--rebuild"],
+            ["--list", "--no-build"],
+            ["--list", "--rebuild"],
+        ):
+            with self.subTest(args=args):
+                err = io.StringIO()
+                with redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+                    demo.handler(args)
+                self.assertEqual(ctx.exception.code, 2)
 
 
 class DemoEnvironmentTests(unittest.TestCase):
@@ -201,28 +231,38 @@ class DemoRuntimeContractTests(unittest.TestCase):
         from common import dsh_runtime
 
         self.assertEqual(
-            demo.runtime_versions(REPO_ROOT),
+            demo_build.runtime_versions(REPO_ROOT),
             dsh_runtime.runtime_versions(),
         )
 
     def test_runtime_ready_checks_marker_files_and_corrupt_marker(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             rt = _make_fake_runtime(Path(tmp) / "rt", "0.4.0-rc.1")
-            self.assertTrue(demo.runtime_ready(rt, "0.4.0-rc.1"))
-            self.assertFalse(demo.runtime_ready(rt, "0.3.0"))
+            self.assertTrue(demo_build.runtime_ready(rt, "0.4.0-rc.1"))
+            self.assertFalse(demo_build.runtime_ready(rt, "0.3.0"))
             (rt / ".complete").write_bytes(b"\xff\xfe")
-            self.assertFalse(demo.runtime_ready(rt, "0.4.0-rc.1"))
+            self.assertFalse(demo_build.runtime_ready(rt, "0.4.0-rc.1"))
             (rt / ".complete").unlink()
-            self.assertFalse(demo.runtime_ready(rt, "0.4.0-rc.1"))
+            self.assertFalse(demo_build.runtime_ready(rt, "0.4.0-rc.1"))
 
     def test_cache_root_override_and_symlink_rejection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             override = Path(tmp) / "custom-cache"
             self.assertEqual(
-                demo.cache_root({"DSH_ADW_E2E_CACHE": str(override)}),
-                override,
+                demo_build.cache_root({"DSH_ADW_E2E_CACHE": str(override)}),
+                override.resolve(),
             )
             self.assertTrue(override.is_dir())
+
+            rel_cache = Path("relative-demo-cache")
+            old_cwd = os.getcwd()
+            try:
+                os.chdir(tmp)
+                resolved = demo_build.cache_root({"DSH_ADW_E2E_CACHE": str(rel_cache)})
+            finally:
+                os.chdir(old_cwd)
+            self.assertTrue(resolved.is_absolute())
+            self.assertEqual(resolved, (Path(tmp) / rel_cache).resolve())
 
             victim = Path(tmp) / "victim"
             victim.mkdir(mode=0o755)
@@ -235,7 +275,7 @@ class DemoRuntimeContractTests(unittest.TestCase):
                 ),
                 self.assertRaises(PermissionError),
             ):
-                demo.cache_root({})
+                demo_build.cache_root({})
             self.assertEqual(stat.S_IMODE(victim.stat().st_mode), 0o755)
 
 
@@ -259,17 +299,17 @@ class DemoRuntimePrepareTests(unittest.TestCase):
                 return 0
 
             with mock.patch("shutil.which", return_value="/usr/bin/zig"):
-                rt = demo.ensure_runtime(
+                rt = demo_build.ensure_runtime(
                     root,
                     cache=cache,
                     announce_fn=fake_announce,
                     run_cmd_fn=fake_runner,
                 )
-                self.assertTrue(demo.runtime_ready(rt, "0.4.0-rc.1"))
+                self.assertTrue(demo_build.runtime_ready(rt, "0.4.0-rc.1"))
                 self.assertEqual(announced, [True])
                 self.assertEqual(calls, [["zig", "build", "e2e-runtime"]])
                 # Second call reuses cache without invoking zig.
-                rt2 = demo.ensure_runtime(
+                rt2 = demo_build.ensure_runtime(
                     root,
                     cache=cache,
                     announce_fn=fake_announce,
@@ -294,7 +334,9 @@ class DemoRuntimePrepareTests(unittest.TestCase):
                 mock.patch("shutil.which", return_value="/usr/bin/zig"),
                 self.assertRaises(RuntimeError),
             ):
-                demo.ensure_runtime(root, cache=cache, run_cmd_fn=incomplete_runner)
+                demo_build.ensure_runtime(
+                    root, cache=cache, run_cmd_fn=incomplete_runner
+                )
             self.assertEqual(list((cache / "runtime").glob(".staging-*")), [])
 
             def failing_runner(cmd, *, cwd=None, env=None):
@@ -304,7 +346,7 @@ class DemoRuntimePrepareTests(unittest.TestCase):
                 mock.patch("shutil.which", return_value="/usr/bin/zig"),
                 self.assertRaises(RuntimeError),
             ):
-                demo.ensure_runtime(root, cache=cache, run_cmd_fn=failing_runner)
+                demo_build.ensure_runtime(root, cache=cache, run_cmd_fn=failing_runner)
             self.assertEqual(list((cache / "runtime").glob(".staging-*")), [])
 
     def test_ensure_runtime_rechecks_after_lock(self) -> None:
@@ -312,33 +354,18 @@ class DemoRuntimePrepareTests(unittest.TestCase):
             root = _make_fake_repo(Path(tmp) / "repo")
             cache = Path(tmp) / "cache"
             runtime_dir = cache / "runtime"
-            runtime_dir.mkdir(parents=True)
-            lock_path = runtime_dir / ".lock"
-            lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
-            fcntl.flock(lock_fd, fcntl.LOCK_EX)
             calls: list[list[str]] = []
-            result: list[Path] = []
-            err: list[BaseException] = []
-
-            def worker() -> None:
-                try:
-                    result.append(
-                        demo.ensure_runtime(
-                            root,
-                            cache=cache,
-                            run_cmd_fn=lambda cmd, **_kw: calls.append(list(cmd)) or 0,
-                        )
-                    )
-                except BaseException as exc:
-                    err.append(exc)
-
-            t = threading.Thread(target=worker)
-            t.start()
-            time.sleep(0.1)
-            _make_fake_runtime(runtime_dir / "v26.13.1-0.4.0-rc.1", "0.4.0-rc.1")
-            fcntl.flock(lock_fd, fcntl.LOCK_UN)
-            os.close(lock_fd)
-            t.join(timeout=5)
+            result, err = _run_while_lock_held(
+                runtime_dir / ".lock",
+                lambda: _make_fake_runtime(
+                    runtime_dir / "v26.13.1-0.4.0-rc.1", "0.4.0-rc.1"
+                ),
+                lambda: demo_build.ensure_runtime(
+                    root,
+                    cache=cache,
+                    run_cmd_fn=lambda cmd, **_kw: calls.append(list(cmd)) or 0,
+                ),
+            )
             self.assertEqual(err, [])
             self.assertEqual(len(result), 1)
             self.assertEqual(calls, [])
@@ -359,50 +386,84 @@ class DemoBuildStampTests(unittest.TestCase):
                 mock.patch("shutil.which", return_value="/usr/bin/zig"),
                 mock.patch.object(demo_build, "host_zig_env", return_value={}),
             ):
-                demo.ensure_binary(root, run_cmd_fn=fake_runner)
+                demo_build.ensure_binary(root, run_cmd_fn=fake_runner)
                 self.assertEqual(len(calls), 1)
                 self.assertTrue((root / demo_build.STAMP_REL).is_file())
 
                 # Second call hits stamp.
-                demo.ensure_binary(root, run_cmd_fn=fake_runner)
+                demo_build.ensure_binary(root, run_cmd_fn=fake_runner)
                 self.assertEqual(len(calls), 1)
 
                 # Source change invalidates stamp.
                 (root / "src/main.zig").write_text(
                     "pub fn main() void { _ = 1; }\n", encoding="utf-8"
                 )
-                demo.ensure_binary(root, run_cmd_fn=fake_runner)
+                demo_build.ensure_binary(root, run_cmd_fn=fake_runner)
                 self.assertEqual(len(calls), 2)
 
                 # Binary content change invalidates stamp.
                 (root / "zig-out/bin/dsh-adw").write_bytes(b"#!/bin/sh\necho changed\n")
                 (root / "zig-out/bin/dsh-adw").chmod(0o755)
-                demo.ensure_binary(root, run_cmd_fn=fake_runner)
+                demo_build.ensure_binary(root, run_cmd_fn=fake_runner)
                 self.assertEqual(len(calls), 3)
+
+                # Compiled schema content change invalidates stamp.
+                (root / demo_build.SCHEMAS_REL).write_bytes(b"tamper")
+                demo_build.ensure_binary(root, run_cmd_fn=fake_runner)
+                self.assertEqual(len(calls), 4)
 
                 # Missing compiled schema invalidates stamp hit.
                 (root / demo_build.SCHEMAS_REL).unlink()
-                demo.ensure_binary(root, run_cmd_fn=fake_runner)
-                self.assertEqual(len(calls), 4)
+                demo_build.ensure_binary(root, run_cmd_fn=fake_runner)
+                self.assertEqual(len(calls), 5)
 
                 # Corrupt stamp JSON triggers rebuild.
                 (root / demo_build.STAMP_REL).write_text("{bad json", encoding="utf-8")
-                demo.ensure_binary(root, run_cmd_fn=fake_runner)
-                self.assertEqual(len(calls), 5)
+                demo_build.ensure_binary(root, run_cmd_fn=fake_runner)
+                self.assertEqual(len(calls), 6)
 
                 # --rebuild ignores stamp.
-                demo.ensure_binary(root, rebuild=True, run_cmd_fn=fake_runner)
-                self.assertEqual(len(calls), 6)
+                demo_build.ensure_binary(root, rebuild=True, run_cmd_fn=fake_runner)
+                self.assertEqual(len(calls), 7)
 
                 # --no-build skips runner.
-                demo.ensure_binary(root, no_build=True, run_cmd_fn=fake_runner)
-                self.assertEqual(len(calls), 6)
+                demo_build.ensure_binary(root, no_build=True, run_cmd_fn=fake_runner)
+                self.assertEqual(len(calls), 7)
 
-    def test_no_build_errors_when_binary_missing(self) -> None:
+    def test_ensure_binary_rechecks_stamp_after_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _make_fake_repo(Path(tmp) / "repo")
+            calls: list[list[str]] = []
+
+            def prepare() -> None:
+                binary = _make_fake_binary(root)
+                schemas = root / demo_build.SCHEMAS_REL
+                demo_build.write_stamp(
+                    root,
+                    demo_build.compute_build_inputs_digest(root),
+                    demo_build.hash_file(binary),
+                    demo_build.hash_file(schemas),
+                )
+
+            _result, err = _run_while_lock_held(
+                root / demo_build.BUILD_LOCK_REL,
+                prepare,
+                lambda: demo_build.ensure_binary(
+                    root,
+                    run_cmd_fn=lambda cmd, **_kw: calls.append(list(cmd)) or 0,
+                ),
+            )
+            self.assertEqual(err, [])
+            self.assertEqual(calls, [])
+
+    def test_no_build_errors_when_binary_or_schema_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = _make_fake_repo(Path(tmp) / "repo")
             with self.assertRaises(FileNotFoundError):
-                demo.ensure_binary(root, no_build=True)
+                demo_build.ensure_binary(root, no_build=True)
+            _make_fake_binary(root, with_schemas=False)
+            with self.assertRaises(FileNotFoundError):
+                demo_build.ensure_binary(root, no_build=True)
 
 
 class DemoRunDirAndLockTests(unittest.TestCase):
@@ -428,6 +489,9 @@ class DemoRunDirAndLockTests(unittest.TestCase):
             stale.mkdir(mode=0o700)
             (stale / demo.DEMO_MARKER).write_text("{}", encoding="utf-8")
 
+            markerless = base / "run-777777-nomarker"
+            markerless.mkdir(mode=0o700)
+
             active = base / "run-888888-cafebabe"
             active.mkdir(mode=0o700)
             active_marker = active / demo.DEMO_MARKER
@@ -448,6 +512,7 @@ class DemoRunDirAndLockTests(unittest.TestCase):
                 ):
                     captured_run = run_dir
                     self.assertFalse(stale.exists())
+                    self.assertFalse(markerless.exists())
                     self.assertTrue(active.exists())
                     self.assertTrue(run_dir.is_dir())
                     demo.link_runtime(run_dir, shared_cache)
@@ -617,11 +682,39 @@ class DemoProcessGroupCleanupTests(unittest.TestCase):
         self.assertEqual(rc, 143)
         self.assertTrue(_process_exited_or_zombie(leader.pid))
 
-    def test_launch_demo_does_not_reterminate_reaped_leader(self) -> None:
+    def test_wait_leader_exited_sends_sigkill_once_and_bounds_wait(self) -> None:
+        fake_proc = mock.MagicMock()
+        fake_proc.pid = 424242
+        fake_proc.wait.side_effect = subprocess.TimeoutExpired(["fake"], 1.0)
+        with (
+            mock.patch.object(demo.os, "waitid", return_value=None),
+            mock.patch.object(demo.os, "killpg") as killpg_mock,
+            mock.patch.object(demo, "_terminate_process_group") as term_mock,
+            mock.patch.object(demo.time, "sleep"),
+            mock.patch.object(
+                demo.time,
+                "monotonic",
+                side_effect=[0.0, 0.0, 0.1, 0.15, 0.25],
+            ),
+        ):
+            rc = demo._wait_leader_exited(
+                fake_proc,
+                [signal.SIGTERM],
+                term_timeout=0.05,
+                kill_timeout=0.05,
+            )
+        self.assertEqual(rc, 143)
+        killpg_mock.assert_called_once_with(424242, signal.SIGKILL)
+        term_mock.assert_called_once()
+
+    def test_launch_demo_blocks_signals_around_popen_and_skips_reaped_leader(
+        self,
+    ) -> None:
         fake_proc = mock.MagicMock()
         fake_proc.pid = 424242
         fake_proc.returncode = 0
         with (
+            mock.patch.object(demo.signal, "pthread_sigmask") as sigmask_mock,
             mock.patch.object(demo.subprocess, "Popen", return_value=fake_proc),
             mock.patch.object(demo, "_wait_leader_exited", return_value=0) as wait_mock,
             mock.patch.object(demo, "_terminate_process_group") as term_mock,
@@ -633,6 +726,8 @@ class DemoProcessGroupCleanupTests(unittest.TestCase):
                 {},
             )
         self.assertEqual(rc, 0)
+        self.assertEqual(sigmask_mock.call_args_list[0].args[0], signal.SIG_BLOCK)
+        self.assertEqual(sigmask_mock.call_args_list[-1].args[0], signal.SIG_SETMASK)
         wait_mock.assert_called_once()
         term_mock.assert_not_called()
 

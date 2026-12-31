@@ -21,17 +21,9 @@ from .common.cli import RecipeHelp, make_parser, repo_root
 from .demo_build import (
     AnnounceFn,
     RunHeartbeatFn,
-    cache_root,
-    compute_build_inputs_digest,
     ensure_binary,
     ensure_private_dir,
     ensure_runtime,
-    host_cache_dir,
-    host_zig_env,
-    read_stamp,
-    runtime_ready,
-    runtime_versions,
-    write_stamp,
 )
 
 APP_ID = "io.github.leavers.dsh-adw"
@@ -59,15 +51,6 @@ _KEEP_ENV_EXACT = frozenset(
         "XDG_SESSION_TYPE",
     }
 )
-_REMOVE_ENV_EXACT = frozenset(
-    {
-        "DBUS_SESSION_BUS_ADDRESS",
-        "DESKTOP_STARTUP_ID",
-        "DSH_HOME",
-        "VIRTUAL_ENV",
-        "XDG_ACTIVATION_TOKEN",
-    }
-)
 
 __all__ = [
     "APP_ID",
@@ -77,25 +60,15 @@ __all__ = [
     "DemoRunDir",
     "Scenario",
     "build_isolated_env",
-    "cache_root",
-    "compute_build_inputs_digest",
     "demo_base_dir",
-    "ensure_binary",
-    "ensure_runtime",
     "format_scenarios_list",
     "gdbus_activate_share_cmd",
     "gdbus_describe_share_cmd",
     "handler",
-    "host_cache_dir",
-    "host_zig_env",
     "link_runtime",
     "link_wayland_socket",
-    "read_stamp",
     "resolve_host_wayland_socket",
-    "runtime_ready",
-    "runtime_versions",
     "write_keyfile",
-    "write_stamp",
 ]
 
 
@@ -106,8 +79,12 @@ class Scenario:
     name: str
     description: str
     default_mode: str
-    needs_runtime: bool = False
     post_action: str | None = None
+
+    @property
+    def needs_runtime(self) -> bool:
+        """Whether this scenario requires the built-in `dsh` runtime cache."""
+        return self.default_mode == "builtin-dsh"
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -115,14 +92,12 @@ SCENARIOS: dict[str, Scenario] = {
         name="default",
         description="Open the initialization connection page (default-mode='none').",
         default_mode="none",
-        needs_runtime=False,
         post_action=None,
     ),
     "builtin": Scenario(
         name="builtin",
         description="Start directly into the built-in dsh main view.",
         default_mode="builtin-dsh",
-        needs_runtime=True,
         post_action=None,
     ),
     "builtin::share-qr": Scenario(
@@ -132,7 +107,6 @@ SCENARIOS: dict[str, Scenario] = {
             "(Sharing switch remains off)."
         ),
         default_mode="builtin-dsh",
-        needs_runtime=True,
         post_action="win.share",
     ),
 }
@@ -147,13 +121,13 @@ def format_scenarios_list() -> str:
 
 def demo_base_dir(tmp_root: Path | None = None) -> Path:
     """Return `$TMPDIR/dsh-adw-demo-<UID>`, rejecting symlinks and wrong owners."""
-    root = tmp_root if tmp_root is not None else Path(tempfile.gettempdir())
+    root = (tmp_root if tmp_root is not None else Path(tempfile.gettempdir())).resolve()
     base = root / f"dsh-adw-demo-{os.getuid()}"
     return ensure_private_dir(base, mode=0o700)
 
 
 def _reclaim_stale_runs(base: Path) -> None:
-    """Remove `run-*` directories whose `.dsh-adw-demo-v1` lock is unheld."""
+    """Remove stale `run-*` directories while the caller holds the base lock."""
     for entry in base.iterdir():
         if (
             not entry.is_dir()
@@ -162,6 +136,10 @@ def _reclaim_stale_runs(base: Path) -> None:
         ):
             continue
         marker = entry / DEMO_MARKER
+        if not marker.exists() and not marker.is_symlink():
+            # Created before SIGKILL wrote the marker; safe under base `.lock`.
+            shutil.rmtree(entry, ignore_errors=True)
+            continue
         if not marker.is_file() or marker.is_symlink():
             continue
         try:
@@ -308,8 +286,6 @@ def build_isolated_env(
     source = os.environ if host_env is None else host_env
     env: dict[str, str] = {}
     for key, value in source.items():
-        if key in _REMOVE_ENV_EXACT:
-            continue
         if key in _KEEP_ENV_EXACT or key.startswith("LC_"):
             env[key] = value
     env.update(
@@ -604,12 +580,15 @@ def _wait_leader_exited(
     received_signal: list[int],
     *,
     term_timeout: float = 5.0,
+    kill_timeout: float = 2.0,
 ) -> int:
     """Wait for `proc` to exit without reaping it so `pgid` stays pinned."""
     deadline: float | None = None
+    kill_deadline: float | None = None
+    kill_sent = False
     pgid = proc.pid
     while True:
-        if received_signal and deadline is None:
+        if received_signal and not kill_sent and deadline is None:
             deadline = time.monotonic() + term_timeout
         try:
             info = os.waitid(
@@ -621,18 +600,27 @@ def _wait_leader_exited(
             break
         if info is not None:
             break
-        if deadline is not None and time.monotonic() >= deadline:
+        now = time.monotonic()
+        if not kill_sent and deadline is not None and now >= deadline:
             try:
                 os.killpg(pgid, signal.SIGKILL)
             except ProcessLookupError, PermissionError:
                 pass
-            deadline = None
+            kill_sent = True
+            kill_deadline = now + kill_timeout
+        elif kill_sent and kill_deadline is not None and now >= kill_deadline:
+            break
         time.sleep(0.05)
 
-    _terminate_process_group(proc, term_timeout=term_timeout)
-    rc = proc.wait()
+    _terminate_process_group(proc, term_timeout=term_timeout, kill_timeout=kill_timeout)
+    try:
+        rc = proc.wait(timeout=1.0)
+    except subprocess.TimeoutExpired:
+        rc = None
     if received_signal:
         return 128 + received_signal[0]
+    if rc is None:
+        return 1
     return 128 + (-rc) if rc < 0 else rc
 
 
@@ -660,29 +648,39 @@ def _launch_demo(
         str(run_dir),
         scenario.post_action or "none",
     ]
-    proc = subprocess.Popen(
-        cmd,
-        cwd=repo_root(),
-        env=inner_env,
-        start_new_session=True,
-    )
-    pgid = proc.pid
+    blocked = {signal.SIGINT, signal.SIGTERM}
+    prev_mask = signal.pthread_sigmask(signal.SIG_BLOCK, blocked)
     received_signal: list[int] = []
+    prev_sigint = signal.getsignal(signal.SIGINT)
+    prev_sigterm = signal.getsignal(signal.SIGTERM)
+    proc: subprocess.Popen[bytes] | None = None
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=repo_root(),
+            env=inner_env,
+            start_new_session=True,
+        )
+        pgid = proc.pid
 
-    def _on_signal(signum: int, _frame: object) -> None:
-        """Forward signals to `pgid`; escalate to SIGKILL on a repeated signal."""
-        if not received_signal:
-            received_signal.append(signum)
-            sig = signum
-        else:
-            sig = signal.SIGKILL
-        try:
-            os.killpg(pgid, sig)
-        except ProcessLookupError, PermissionError:
-            pass
+        def _on_signal(signum: int, _frame: object) -> None:
+            """Forward signals to `pgid`; escalate to SIGKILL on a repeated signal."""
+            if not received_signal:
+                received_signal.append(signum)
+                sig = signum
+            else:
+                sig = signal.SIGKILL
+            try:
+                os.killpg(pgid, sig)
+            except ProcessLookupError, PermissionError:
+                pass
 
-    prev_sigint = signal.signal(signal.SIGINT, _on_signal)
-    prev_sigterm = signal.signal(signal.SIGTERM, _on_signal)
+        signal.signal(signal.SIGINT, _on_signal)
+        signal.signal(signal.SIGTERM, _on_signal)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, prev_mask)
+
+    assert proc is not None
     try:
         return _wait_leader_exited(
             proc, received_signal, term_timeout=_TERM_TIMEOUT_SECONDS
@@ -734,18 +732,18 @@ def _build_parser():
         default="default",
         help="Scenario name (default: default). Use --list to show all scenarios.",
     )
-    parser.add_argument(
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
         "--list",
         action="store_true",
         help="List available demo scenarios and exit without building or launching.",
     )
-    build_group = parser.add_mutually_exclusive_group()
-    build_group.add_argument(
+    mode_group.add_argument(
         "--no-build",
         action="store_true",
         help="Skip building and run the existing zig-out/bin/dsh-adw binary.",
     )
-    build_group.add_argument(
+    mode_group.add_argument(
         "--rebuild",
         action="store_true",
         help="Ignore the build stamp and run an incremental `zig build`.",
@@ -755,6 +753,46 @@ def _build_parser():
 
 class _Terminated(BaseException):
     """Raised on SIGTERM during setup so finally blocks clean up staging dirs."""
+
+
+@dataclass(frozen=True)
+class _DemoHooks:
+    """Optional caller hooks injected by `app.py` for build/runtime steps."""
+
+    announce_runtime_sources: AnnounceFn | None = None
+    run_with_heartbeat: RunHeartbeatFn | None = None
+
+
+def _run_scenario(
+    root: Path,
+    scenario: Scenario,
+    args: object,
+    hooks: _DemoHooks,
+) -> int:
+    """Prepare prerequisites, build/link isolated state, and launch the scenario."""
+    host_socket = resolve_host_wayland_socket()
+    _check_host_tools(scenario)
+    binary = ensure_binary(
+        root,
+        no_build=bool(getattr(args, "no_build", False)),
+        rebuild=bool(getattr(args, "rebuild", False)),
+        run_cmd_fn=hooks.run_with_heartbeat,
+    )
+    runtime_path: Path | None = None
+    if scenario.needs_runtime:
+        runtime_path = ensure_runtime(
+            root,
+            announce_fn=hooks.announce_runtime_sources,
+            run_cmd_fn=hooks.run_with_heartbeat,
+        )
+    with DemoRunDir(scenario.name) as run_dir:
+        wayland_name = link_wayland_socket(run_dir, host_socket)
+        write_keyfile(run_dir, scenario.default_mode)
+        if runtime_path is not None:
+            link_runtime(run_dir, runtime_path)
+        env = build_isolated_env(root, run_dir, wayland_name)
+        print(f"app::demo: launching scenario '{scenario.name}'...", flush=True)
+        return _launch_demo(binary, run_dir, scenario, env)
 
 
 def handler(
@@ -783,6 +821,10 @@ def handler(
         return 2
 
     root = repo_root()
+    hooks = _DemoHooks(
+        announce_runtime_sources=announce_runtime_sources,
+        run_with_heartbeat=run_with_heartbeat,
+    )
 
     def _raise_sigterm(_signum: int, _frame: object) -> None:
         """Convert SIGTERM during setup into `_Terminated` so finally blocks run."""
@@ -790,40 +832,16 @@ def handler(
 
     prev_sigterm = signal.signal(signal.SIGTERM, _raise_sigterm)
     try:
-        try:
-            host_socket = resolve_host_wayland_socket()
-            _check_host_tools(scenario)
-            binary = ensure_binary(
-                root,
-                no_build=args.no_build,
-                rebuild=args.rebuild,
-                run_cmd_fn=run_with_heartbeat,
-            )
-            runtime_path: Path | None = None
-            if scenario.needs_runtime:
-                runtime_path = ensure_runtime(
-                    root,
-                    announce_fn=announce_runtime_sources,
-                    run_cmd_fn=run_with_heartbeat,
-                )
-        except _Terminated:
-            return 143
-        except KeyboardInterrupt:
-            return 130
-        except (FileNotFoundError, RuntimeError, ValueError, PermissionError) as exc:
-            print(f"app::demo: {exc}", file=sys.stderr)
-            return 1
+        return _run_scenario(root, scenario, args, hooks)
+    except _Terminated:
+        return 143
+    except KeyboardInterrupt:
+        return 130
+    except (FileNotFoundError, RuntimeError, ValueError, PermissionError) as exc:
+        print(f"app::demo: {exc}", file=sys.stderr)
+        return 1
     finally:
         signal.signal(signal.SIGTERM, prev_sigterm)
-
-    with DemoRunDir(scenario.name) as run_dir:
-        wayland_name = link_wayland_socket(run_dir, host_socket)
-        write_keyfile(run_dir, scenario.default_mode)
-        if runtime_path is not None:
-            link_runtime(run_dir, runtime_path)
-        env = build_isolated_env(root, run_dir, wayland_name)
-        print(f"app::demo: launching scenario '{scenario.name}'...", flush=True)
-        return _launch_demo(binary, run_dir, scenario, env)
 
 
 if __name__ == "__main__":
