@@ -617,6 +617,39 @@ class DemoProcessGroupCleanupTests(unittest.TestCase):
         self.assertEqual(rc, 143)
         self.assertTrue(_process_exited_or_zombie(leader.pid))
 
+    def test_launch_demo_does_not_reterminate_reaped_leader(self) -> None:
+        fake_proc = mock.MagicMock()
+        fake_proc.pid = 424242
+        fake_proc.returncode = 0
+        with (
+            mock.patch.object(demo.subprocess, "Popen", return_value=fake_proc),
+            mock.patch.object(demo, "_wait_leader_exited", return_value=0) as wait_mock,
+            mock.patch.object(demo, "_terminate_process_group") as term_mock,
+        ):
+            rc = demo._launch_demo(
+                Path("/bin/true"),
+                Path("/tmp/fake-run"),
+                demo.SCENARIOS["default"],
+                {},
+            )
+        self.assertEqual(rc, 0)
+        wait_mock.assert_called_once()
+        term_mock.assert_not_called()
+
+    def test_setup_signal_exit_codes_distinguish_sigint_and_sigterm(self) -> None:
+        with (
+            mock.patch.object(
+                demo, "resolve_host_wayland_socket", side_effect=KeyboardInterrupt
+            ),
+        ):
+            self.assertEqual(demo.handler(["default"]), 130)
+        with (
+            mock.patch.object(
+                demo, "resolve_host_wayland_socket", side_effect=demo._Terminated
+            ),
+        ):
+            self.assertEqual(demo.handler(["default"]), 143)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -690,7 +690,8 @@ def _launch_demo(
     finally:
         signal.signal(signal.SIGINT, prev_sigint)
         signal.signal(signal.SIGTERM, prev_sigterm)
-        _terminate_process_group(proc, term_timeout=_TERM_TIMEOUT_SECONDS)
+        if proc.returncode is None:
+            _terminate_process_group(proc, term_timeout=_TERM_TIMEOUT_SECONDS)
 
 
 def _check_host_tools(scenario: Scenario) -> None:
@@ -752,6 +753,10 @@ def _build_parser():
     return parser
 
 
+class _Terminated(BaseException):
+    """Raised on SIGTERM during setup so finally blocks clean up staging dirs."""
+
+
 def handler(
     argv: list[str],
     *,
@@ -780,8 +785,8 @@ def handler(
     root = repo_root()
 
     def _raise_sigterm(_signum: int, _frame: object) -> None:
-        """Convert SIGTERM during setup into KeyboardInterrupt so finally blocks run."""
-        raise KeyboardInterrupt
+        """Convert SIGTERM during setup into `_Terminated` so finally blocks run."""
+        raise _Terminated
 
     prev_sigterm = signal.signal(signal.SIGTERM, _raise_sigterm)
     try:
@@ -801,8 +806,10 @@ def handler(
                     announce_fn=announce_runtime_sources,
                     run_cmd_fn=run_with_heartbeat,
                 )
-        except KeyboardInterrupt:
+        except _Terminated:
             return 143
+        except KeyboardInterrupt:
+            return 130
         except (FileNotFoundError, RuntimeError, ValueError, PermissionError) as exc:
             print(f"app::demo: {exc}", file=sys.stderr)
             return 1
