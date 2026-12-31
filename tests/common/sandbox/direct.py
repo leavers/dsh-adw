@@ -93,15 +93,14 @@ class DirectSandbox(BaseSandbox):
             env.update(E2E_STATE=path, E2E_LOGS=str(logs))
             if options.show:
                 env["E2E_PARENT_WAYLAND"] = str(dsh_runtime.parent_socket())
-            status = 1
-            try:
-                proc = subprocess.run(
-                    [sys.executable, session_py, "test", *options.args],
-                    cwd=dsh_runtime.ROOT,
-                    env=env,
-                    check=False,
-                )
-                status = proc.returncode
-                return status
-            finally:
-                dsh_runtime.finish_logs(logs, status)
+            return dsh_runtime.run_with_logs(
+                logs,
+                lambda: (
+                    subprocess.run(
+                        [sys.executable, session_py, "test", *options.args],
+                        cwd=dsh_runtime.ROOT,
+                        env=env,
+                        check=False,
+                    ).returncode
+                ),
+            )

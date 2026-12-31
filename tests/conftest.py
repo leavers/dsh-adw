@@ -29,6 +29,7 @@ from common.marks import (
 from common.narration import CliOptions, load_config, parse_hold, validate_cli_options
 from common.sandbox import RunOptions, get_sandbox
 from common.services.process import spawn
+from common.services.user_interrupt import format_interrupt_message
 from common.target import AppTarget
 
 pytest_plugins = ("common.duration_guard.plugin",)
@@ -305,13 +306,19 @@ def pytest_cmdline_main(config: pytest.Config) -> int | pytest.ExitCode | None:
     try:
         request = _parse_request(config)
         return _dispatch_request(config, request)
-    except KeyboardInterrupt:
+    except KeyboardInterrupt as error:
+        print(f"E2E: {format_interrupt_message(error)}", file=sys.stderr)
         return pytest.ExitCode.INTERRUPTED
     except (OSError, ValueError, CalledProcessError) as error:
         print(f"E2E: {error}", file=sys.stderr)
         return pytest.ExitCode.TESTS_FAILED
     finally:
         signal.signal(signal.SIGTERM, previous)
+
+
+def pytest_keyboard_interrupt(excinfo: pytest.ExceptionInfo[BaseException]) -> None:
+    """Print an explicit reason when user interruption aborts the inner session."""
+    print(f"E2E: {format_interrupt_message(excinfo.value)}", file=sys.stderr)
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:

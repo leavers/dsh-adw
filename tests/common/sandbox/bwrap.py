@@ -97,8 +97,7 @@ class BwrapSandbox(BaseSandbox):
             command += ["--ro-bind", viewer, socket]
             env["E2E_PARENT_WAYLAND"] = socket
 
-        status = 1
-        try:
+        def launch() -> int:
             with subprocess.Popen(
                 [
                     *command,
@@ -111,10 +110,9 @@ class BwrapSandbox(BaseSandbox):
                 env=env,
             ) as process:
                 try:
-                    status = process.wait()
+                    return process.wait()
                 finally:
                     if process.poll() is None:
                         process.kill()
-            return status
-        finally:
-            dsh_runtime.finish_logs(logs, status)
+
+        return dsh_runtime.run_with_logs(logs, launch)

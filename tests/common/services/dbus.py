@@ -10,6 +10,8 @@ from jeepney import DBusAddress, new_method_call
 from jeepney.io.blocking import DBusConnection
 from jeepney.wrappers import DBusErrorResponse, unwrap_msg
 
+from common.services.user_interrupt import check_active_viewer
+
 Endpoint = tuple[str, str, str]
 
 
@@ -31,10 +33,12 @@ def wait_for[T](
     deadline = monotonic() + timeout
     last_error: Exception | None = None
     while monotonic() < deadline:
+        check_active_viewer()
         try:
             if result := check():
                 return result
         except (DBusErrorResponse, TimeoutError, OSError) as error:
             last_error = error
+        check_active_viewer()
         sleep(0.1)
     raise AssertionError(f"Timed out waiting for {description}") from last_error

@@ -240,14 +240,12 @@ class PodmanSandbox(BaseSandbox):
                 "E2E image or runtime missing; run just test::e2e-prepare."
             )
         logs = Path(mkdtemp(prefix=dsh_runtime.run_prefix("logs"), dir=self.cache))
-        status = 1
-        try:
-            status = self.container(
+        return dsh_runtime.run_with_logs(
+            logs,
+            lambda: self.container(
                 state, self._test_args(logs, options), "test", *options.args
-            )
-            return status
-        finally:
-            dsh_runtime.finish_logs(logs, status)
+            ),
+        )
 
     @override
     def run(self, options: RunOptions) -> int:

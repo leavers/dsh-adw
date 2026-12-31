@@ -41,13 +41,14 @@ class GnomeShellCompositor(BaseCompositor):
             "--wayland-display",
             DISPLAY,
         ]
-        if show and (viewer := launch_env.get("E2E_PARENT_WAYLAND")):
+        has_viewer = bool(show and (viewer := launch_env.get("E2E_PARENT_WAYLAND")))
+        if has_viewer:
             launch_env["WAYLAND_DISPLAY"] = viewer
             args += ["--devkit"]
         else:
             args += ["--headless", "--virtual-monitor", "1280x800"]
         process, log = spawn(stack, "gnome-shell", args, launch_env)
-        return StartedCompositor(process, lambda: log_tail(log))
+        return StartedCompositor(process, lambda: log_tail(log), viewer=has_viewer)
 
     def screenshot(
         self, session: DBusConnection, path: str | Path, *, node_id: int | None = None

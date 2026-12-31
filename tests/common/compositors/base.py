@@ -22,6 +22,7 @@ class StartedCompositor:
 
     process: Popen[bytes]
     log_tail: Callable[[], str]
+    viewer: bool = False
 
 
 class BaseCompositor(ABC):
