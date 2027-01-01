@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-29T22:48:14Z",
+  "updated_at": "2027-01-01T12:56:25Z",
   "transpose": true,
   "dsh": [
     "0.2.1-alpha.4",
@@ -30,7 +30,8 @@
     "0.4.0-alpha.3",
     "0.4.0-rc.1",
     "0.4.0-rc.2",
-    "0.4.1-alpha.1"
+    "0.4.1-alpha.1",
+    "0.4.1-alpha.2"
   ],
   "clients": {
     "0.0.7": [
